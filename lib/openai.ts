@@ -42,7 +42,7 @@ export class OpenAIService {
           'Authorization': `Bearer ${this.apiKey}`,
         },
         body: JSON.stringify({
-          model: 'gpt-3.5-turbo',
+          model: 'gpt-5-nano-2025-08-07',
           messages: [
             {
               role: 'system',

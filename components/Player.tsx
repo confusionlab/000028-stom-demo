@@ -6,6 +6,7 @@ import { SplitText } from "gsap/SplitText";
 import { ScrollToPlugin } from "gsap/ScrollToPlugin";
 import { TextBlock, HeadingBlock, TextInputBlock } from './blocks';
 import { openaiService, AIProcessingConfig } from '../lib/openai';
+import DebugModal from './DebugModal';
 
 // Register GSAP plugins
 gsap.registerPlugin(SplitText, ScrollToPlugin);
@@ -38,6 +39,7 @@ export default function Player({ data }: PlayerProps) {
   const [isWaitingForInput, setIsWaitingForInput] = useState(false);
   const [currentInput, setCurrentInput] = useState("");
   const [isAnimating, setIsAnimating] = useState(false);
+  const [isDebugModalOpen, setIsDebugModalOpen] = useState(false);
   const textBlocksRef = useRef<(HTMLDivElement | null)[]>([]);
   const singleLineInputRef = useRef<HTMLInputElement | null>(null);
   const suppressEnterUntilRef = useRef<number>(0);
@@ -87,6 +89,11 @@ export default function Player({ data }: PlayerProps) {
 
   useEffect(() => {
     const handleKeyPress = (event: KeyboardEvent) => {
+      if (event.key === "1") {
+        setIsDebugModalOpen(true);
+        return;
+      }
+      
       if (event.key === "Enter") {
         if (isWaitingForInput) {
           // Only submit on Command+Enter (Mac) or Ctrl+Enter (Windows/Linux)
@@ -379,6 +386,13 @@ export default function Player({ data }: PlayerProps) {
           {isWaitingForInput ? "⌘+Enter" : "Enter"}
         </div>
       )}
+      
+      {/* Debug Modal */}
+      <DebugModal 
+        isOpen={isDebugModalOpen}
+        onClose={() => setIsDebugModalOpen(false)}
+        data={variables}
+      />
     </div>
   );
 }
