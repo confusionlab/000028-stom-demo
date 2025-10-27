@@ -47,6 +47,18 @@ export default function Home() {
               }
               setIsWaitingForInput(false);
               setCurrentInput("");
+              
+              // Automatically move to next item if available
+              if (currentIndex < fearData.flow.length) {
+                const nextItem = fearData.flow[currentIndex];
+                setDisplayedItems(prev => [...prev, nextItem]);
+                setCurrentIndex(prev => prev + 1);
+                
+                // If next item is also text-input, wait for input
+                if (nextItem.type === "text-input") {
+                  setIsWaitingForInput(true);
+                }
+              }
             }
           } else if (currentIndex < fearData.flow.length) {
           const currentItem = fearData.flow[currentIndex];
@@ -170,7 +182,7 @@ export default function Home() {
                           ref={inputRef}
                           value={currentInput}
                           onChange={(e) => setCurrentInput(e.target.value)}
-                          className="w-full p-4 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 font-serif text-lg resize-none"
+                          className="w-full p-0 border-0 bg-transparent text-gray-800 dark:text-gray-200 font-serif text-3xl resize-none focus:outline-none"
                           rows={6}
                           placeholder="Enter each point on a new line..."
                         />
@@ -179,7 +191,7 @@ export default function Home() {
                           ref={inputRef}
                           value={currentInput}
                           onChange={(e) => setCurrentInput(e.target.value)}
-                          className="w-full p-4 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 font-serif text-lg resize-none"
+                          className="w-full p-0 border-0 bg-transparent text-gray-800 dark:text-gray-200 font-serif text-3xl resize-none focus:outline-none"
                           rows={8}
                           placeholder="Write your response here..."
                         />
@@ -189,7 +201,7 @@ export default function Home() {
                           type="text"
                           value={currentInput}
                           onChange={(e) => setCurrentInput(e.target.value)}
-                          className="w-full p-4 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 font-serif text-lg"
+                          className="w-full p-0 border-0 bg-transparent text-gray-800 dark:text-gray-200 font-serif text-3xl focus:outline-none"
                           placeholder="Enter your response..."
                         />
                       )}
