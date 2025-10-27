@@ -35,3 +35,9 @@ body {
   -ms-overflow-style: none;  /* IE and Edge */
   scrollbar-width: none;  /* Firefox */
 }
+
+/* Prevent word breaking in GSAP SplitText character elements */
+.char {
+  display: inline-block;
+  white-space: nowrap;
+}

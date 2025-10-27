@@ -40,14 +40,14 @@ export default function Home() {
       
       if (latestElement) {
         // Animate the new text block
-        const split = new SplitText(latestElement, { type: "chars" });
-        const chars = split.chars;
+        const split = new SplitText(latestElement, { type: "words" });
+        const words = split.words;
         
         // Set initial state
-        gsap.set(chars, { opacity: 0, y: 50 });
+        gsap.set(words, { opacity: 0, y: 50 });
         
-        // Animate letters in
-        gsap.to(chars, {
+        // Animate words in
+        gsap.to(words, {
           opacity: 1,
           y: 0,
           duration: 0.8,
@@ -78,7 +78,7 @@ export default function Home() {
             <div
               key={index}
               ref={el => { textBlocksRef.current[index] = el; }}
-              className="p-12 text-2xl text-gray-800 dark:text-gray-200"
+              className="p-12 text-2xl text-gray-800 dark:text-gray-200 whitespace-normal break-normal"
             >
               {item.content}
             </div>
