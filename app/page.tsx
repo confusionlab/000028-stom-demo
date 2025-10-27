@@ -56,18 +56,16 @@ export default function Home() {
         });
 
         // Auto-scroll to center the latest text
-        setTimeout(() => {
-          const windowHeight = window.innerHeight;
-          const elementTop = latestElement.offsetTop;
-          const elementHeight = latestElement.offsetHeight;
-          const scrollTo = elementTop - (windowHeight / 2) + (elementHeight / 2);
-          
-          gsap.to(window, {
-            scrollTo: scrollTo,
-            duration: 1,
-            ease: "power2.inOut"
-          });
-        }, 200);
+        const windowHeight = window.innerHeight;
+        const elementTop = latestElement.offsetTop;
+        const elementHeight = latestElement.offsetHeight;
+        const scrollTo = elementTop - (windowHeight / 2) + (elementHeight / 2);
+        
+        gsap.to(window, {
+          scrollTo: scrollTo,
+          duration: 1,
+          ease: "power2.inOut"
+        });
       }
     }
   }, [displayedItems]);
