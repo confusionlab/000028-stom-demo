@@ -90,6 +90,20 @@ export default function Home() {
     }
   }, [isWaitingForInput]);
 
+  // Auto-show first block on page load
+  useEffect(() => {
+    if (currentIndex === 0 && fearData.flow.length > 0) {
+      const firstItem = fearData.flow[0];
+      setDisplayedItems([firstItem]);
+      setCurrentIndex(1);
+      
+      // If first item is text-input, wait for input
+      if (firstItem.type === "text-input") {
+        setIsWaitingForInput(true);
+      }
+    }
+  }, []);
+
   useEffect(() => {
     if (displayedItems.length > 0) {
       const latestIndex = displayedItems.length - 1;
@@ -230,9 +244,11 @@ export default function Home() {
       </main>
       
       {/* Fixed Enter indicator */}
-      <div className="fixed bottom-6 right-6 text-xs text-gray-400 dark:text-gray-500 font-inter">
-        {isWaitingForInput ? "⌘+Enter" : "Enter"}
-      </div>
+      {currentIndex < fearData.flow.length && (
+        <div className="fixed bottom-6 right-6 text-xs text-gray-400 dark:text-gray-500 font-inter">
+          {isWaitingForInput ? "⌘+Enter" : "Enter"}
+        </div>
+      )}
     </div>
   );
 }
