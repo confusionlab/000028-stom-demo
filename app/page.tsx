@@ -112,6 +112,25 @@ export default function Home() {
     }
   }, []);
 
+  // Scroll to top on page load/reload
+  useEffect(() => {
+    // Use GSAP for more reliable scrolling
+    gsap.to(window, {
+      scrollTo: 0,
+      duration: 0,
+      ease: "none"
+    });
+    
+    // Also use setTimeout as backup
+    setTimeout(() => {
+      gsap.to(window, {
+        scrollTo: 0,
+        duration: 0,
+        ease: "none"
+      });
+    }, 100);
+  }, []);
+
   useEffect(() => {
     if (displayedItems.length > 0) {
       const latestIndex = displayedItems.length - 1;
@@ -191,7 +210,7 @@ export default function Home() {
   return (
     <div className="min-h-screen bg-zinc-50 font-sans dark:bg-black">
       <main className="w-full max-w-4xl mx-auto px-8">
-        <div className="flex flex-col gap-16 pb-[50vh]">
+        <div className={`flex flex-col gap-16 ${displayedItems.length > 1 ? 'pb-[50vh]' : ''}`}>
           {displayedItems.map((item, index) => (
             <div
               key={index}
