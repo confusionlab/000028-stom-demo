@@ -61,12 +61,7 @@ export default function TextInputBlock({
       <div className="prompt-text text-gray-600 dark:text-gray-400 italic">
         {prompt}
       </div>
-      {value && (
-        <div className="text-gray-800 dark:text-gray-200 font-serif text-3xl leading-relaxed">
-          {renderValue()}
-        </div>
-      )}
-      {isActive && (
+      {isActive ? (
         <div className="space-y-2">
           {inputType === "bullet-points" ? (
             <DraftEditor
@@ -94,6 +89,12 @@ export default function TextInputBlock({
             />
           )}
         </div>
+      ) : (
+        value && (
+          <div className="text-gray-800 dark:text-gray-200 font-serif text-3xl leading-relaxed">
+            {renderValue()}
+          </div>
+        )
       )}
     </div>
   );
