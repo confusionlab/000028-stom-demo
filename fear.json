@@ -1,38 +1,63 @@
-[
-  {
-    "type": "text",
-    "content": "\"Neurosis is always a substitute for legitimate suffering.\"\n— Carl Jung"
-  },
-  {
-    "type": "text",
-    "content": "Among the many forces of nature that brought you here on this earth, there's one that doesn't get as nearly as much credit as it deserves."
-  },
-  {
-    "type": "text",
-    "content": "Fear."
-  },
-  {
-    "type": "text",
-    "content": "Fear brought you here. Without the beckoning hand of adrenalin, you would've been gorged on by tigers, or worse yet, abandoned by your tribe to starve to death. Fear was your guardian angel, always looking after you."
-  },
-  {
-    "type": "text",
-    "content": "But somewhere along the way, we gave fear a bad rep. Worrying, rumination, anxiety. It's not a good look. A badge of shame, a weakness."
-  },
-  {
-    "type": "text",
-    "content": "But really, fear can be just as much a badge of honor. Real fear is only possible when something real is at stake. To fear means to care."
-  },
-  {
-    "type": "text",
-    "content": "So why do we fear… fear?"
-  },
-  {
-    "type": "text",
-    "content": "What if the problem wasn't in fear itself? What if the problem was instead the object of fear? What if we're fearing the wrong thing?"
-  },
-  {
-    "type": "text",
-    "content": "Today we will dig into your guts, sample your deepest fear, and put it on a microscope. Cheers."
+{
+  "flow": [
+    {
+      "type": "text",
+      "content": "\"Neurosis is always a substitute for legitimate suffering.\"\n— Carl Jung"
+    },
+    {
+      "type": "text",
+      "content": "Among the many forces of nature that brought you here on this earth, there's one that doesn't get as nearly as much credit as it deserves."
+    },
+    {
+      "type": "text",
+      "content": "Fear."
+    },
+    {
+      "type": "text-input",
+      "prompt": "What is your biggest fear?",
+      "inputType": "paragraph",
+      "variable": "biggest_fear"
+    },
+    {
+      "type": "text",
+      "content": "Fear brought you here. Without the beckoning hand of adrenalin, you would've been gorged on by tigers, or worse yet, abandoned by your tribe to starve to death. Fear was your guardian angel, always looking after you."
+    },
+    {
+      "type": "text-input",
+      "prompt": "List 3 situations where fear helped you:",
+      "inputType": "bullet-points",
+      "variable": "fear_helpful_situations"
+    },
+    {
+      "type": "text",
+      "content": "But somewhere along the way, we gave fear a bad rep. Worrying, rumination, anxiety. It's not a good look. A badge of shame, a weakness."
+    },
+    {
+      "type": "text-input",
+      "prompt": "What do you fear about fear itself?",
+      "inputType": "single-line",
+      "variable": "fear_of_fear"
+    },
+    {
+      "type": "text",
+      "content": "But really, fear can be just as much a badge of honor. Real fear is only possible when something real is at stake. To fear means to care."
+    },
+    {
+      "type": "text",
+      "content": "So why do we fear… fear?"
+    },
+    {
+      "type": "text",
+      "content": "What if the problem wasn't in fear itself? What if the problem was instead the object of fear? What if we're fearing the wrong thing?"
+    },
+    {
+      "type": "text",
+      "content": "Today we will dig into your guts, sample your deepest fear, and put it on a microscope. Cheers."
+    }
+  ],
+  "variables": {
+    "biggest_fear": "",
+    "fear_helpful_situations": "",
+    "fear_of_fear": ""
   }
-]
+}

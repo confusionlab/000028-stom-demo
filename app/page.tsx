@@ -9,29 +9,60 @@ import fearData from "../fear.json";
 // Register GSAP plugins
 gsap.registerPlugin(SplitText, ScrollToPlugin);
 
-interface FearItem {
-  type: string;
-  content: string;
+interface FlowItem {
+  type: "text" | "text-input";
+  content?: string;
+  prompt?: string;
+  inputType?: "bullet-points" | "paragraph" | "single-line";
+  variable?: string;
+}
+
+interface FearData {
+  flow: FlowItem[];
+  variables: Record<string, string>;
 }
 
 export default function Home() {
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [displayedItems, setDisplayedItems] = useState<FearItem[]>([]);
+  const [displayedItems, setDisplayedItems] = useState<FlowItem[]>([]);
+  const [variables, setVariables] = useState<Record<string, string>>(fearData.variables);
+  const [isWaitingForInput, setIsWaitingForInput] = useState(false);
+  const [currentInput, setCurrentInput] = useState("");
   const textBlocksRef = useRef<(HTMLDivElement | null)[]>([]);
 
   useEffect(() => {
     const handleKeyPress = (event: KeyboardEvent) => {
-      if (event.key === "Enter") {
-        if (currentIndex < fearData.length) {
-          setDisplayedItems(prev => [...prev, fearData[currentIndex]]);
+        if (event.key === "Enter") {
+          if (isWaitingForInput) {
+            // Only submit on Command+Enter (Mac) or Ctrl+Enter (Windows/Linux)
+            if (event.metaKey || event.ctrlKey) {
+              // Save the input and continue
+              const currentItem = fearData.flow[currentIndex - 1];
+              if (currentItem?.type === "text-input" && currentItem.variable) {
+                setVariables(prev => ({
+                  ...prev,
+                  [currentItem.variable!]: currentInput
+                }));
+              }
+              setIsWaitingForInput(false);
+              setCurrentInput("");
+            }
+          } else if (currentIndex < fearData.flow.length) {
+          const currentItem = fearData.flow[currentIndex];
+          setDisplayedItems(prev => [...prev, currentItem]);
           setCurrentIndex(prev => prev + 1);
+          
+          // If it's a text-input, wait for user input
+          if (currentItem.type === "text-input") {
+            setIsWaitingForInput(true);
+          }
         }
       }
     };
 
     window.addEventListener("keydown", handleKeyPress);
     return () => window.removeEventListener("keydown", handleKeyPress);
-  }, [currentIndex]);
+  }, [currentIndex, isWaitingForInput, currentInput]);
 
   useEffect(() => {
     if (displayedItems.length > 0) {
@@ -92,12 +123,69 @@ export default function Home() {
               ref={el => { textBlocksRef.current[index] = el; }}
               className="p-12 text-3xl text-gray-800 dark:text-gray-200 whitespace-normal break-normal font-serif"
             >
-              {item.content.split('\n').map((line, lineIndex) => (
-                <span key={lineIndex}>
-                  {line}
-                  {lineIndex < item.content.split('\n').length - 1 && <br />}
-                </span>
-              ))}
+              {item.type === "text" && item.content && (
+                item.content.split('\n').map((line, lineIndex) => (
+                  <span key={lineIndex}>
+                    {line}
+                    {lineIndex < item.content!.split('\n').length - 1 && <br />}
+                  </span>
+                ))
+              )}
+              {item.type === "text-input" && (
+                <div className="space-y-4">
+                  <div className="text-gray-600 dark:text-gray-400 italic">
+                    {item.prompt}
+                  </div>
+                  {variables[item.variable!] && (
+                    <div className="text-gray-700 dark:text-gray-300">
+                      {item.inputType === "bullet-points" ? (
+                        <ul className="list-disc list-inside space-y-2">
+                          {variables[item.variable!].split('\n').map((point, i) => (
+                            <li key={i}>{point.trim()}</li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <div className="whitespace-pre-wrap">
+                          {variables[item.variable!]}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  {/* Show input field if this is the current item waiting for input */}
+                  {isWaitingForInput && index === displayedItems.length - 1 && (
+                    <div className="space-y-2">
+                      {item.inputType === "bullet-points" ? (
+                        <textarea
+                          value={currentInput}
+                          onChange={(e) => setCurrentInput(e.target.value)}
+                          className="w-full p-4 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 font-serif text-lg resize-none"
+                          rows={6}
+                          placeholder="Enter each point on a new line..."
+                        />
+                      ) : item.inputType === "paragraph" ? (
+                        <textarea
+                          value={currentInput}
+                          onChange={(e) => setCurrentInput(e.target.value)}
+                          className="w-full p-4 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 font-serif text-lg resize-none"
+                          rows={8}
+                          placeholder="Write your response here..."
+                        />
+                      ) : (
+                        <input
+                          type="text"
+                          value={currentInput}
+                          onChange={(e) => setCurrentInput(e.target.value)}
+                          className="w-full p-4 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 font-serif text-lg"
+                          placeholder="Enter your response..."
+                        />
+                      )}
+                      <div className="text-sm text-gray-500 dark:text-gray-400 font-inter">
+                        Press ⌘+Enter to continue
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           ))}
         </div>
