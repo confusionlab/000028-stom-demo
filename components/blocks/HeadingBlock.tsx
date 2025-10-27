@@ -16,6 +16,7 @@ export default function HeadingBlock({ topText, mainText }: HeadingBlockProps) {
       if (containerRef.current) {
         const windowHeight = window.innerHeight;
         const headingHeight = containerRef.current.offsetHeight;
+        // Calculate padding to center the heading in the viewport
         const calculatedPadding = Math.max(0, (windowHeight - headingHeight) / 2);
         setPaddingTop(calculatedPadding);
       }

@@ -222,12 +222,21 @@ export default function Player({ data }: PlayerProps) {
           gsap.set(latestElement, { opacity: 1 });
         }
 
-        // Auto-scroll to center the latest text (skip for first element since we positioned it manually)
+        // Auto-scroll to center the latest text
         if (latestIndex > 0) {
           const windowHeight = window.innerHeight;
           const elementTop = latestElement.offsetTop;
           const elementHeight = latestElement.offsetHeight;
-          const scrollTo = elementTop - (windowHeight / 2) + (elementHeight / 2);
+          
+          let scrollTo;
+          if (currentItem?.type === "heading") {
+            // For headings, scroll to show the heading at the top of viewport
+            // since the heading centers itself with padding
+            scrollTo = elementTop;
+          } else {
+            // For other blocks, use normal centering
+            scrollTo = elementTop - (windowHeight / 2) + (elementHeight / 2);
+          }
           
           gsap.to(window, {
             scrollTo: scrollTo,
