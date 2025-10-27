@@ -13,11 +13,13 @@ import DraftEditor from "../components/DraftEditor";
 gsap.registerPlugin(SplitText, ScrollToPlugin);
 
 interface FlowItem {
-  type: "text" | "text-input";
+  type: "text" | "text-input" | "heading";
   content?: string;
   prompt?: string;
   inputType?: "bullet-points" | "paragraph" | "single-line";
   variable?: string;
+  topText?: string;
+  mainText?: string;
 }
 
 interface FearData {
@@ -175,8 +177,8 @@ export default function Home() {
         // Animate the new text block
         const currentItem = fearData.flow[currentIndex - 1];
         
-        if (currentItem?.type === "text") {
-          // Only animate text blocks, not input fields
+        if (currentItem?.type === "text" || currentItem?.type === "heading") {
+          // Only animate text blocks and headings, not input fields
           setIsAnimating(true);
           const split = new SplitText(latestElement, { type: "words" });
           const words = split.words;
@@ -388,6 +390,16 @@ export default function Home() {
                       )}
                     </div>
                   )}
+                </div>
+              )}
+              {item.type === "heading" && (
+                <div className="text-center space-y-2">
+                  <div className="text-sm text-gray-700 dark:text-gray-400 uppercase tracking-wider">
+                    {item.topText}
+                  </div>
+                  <div className="text-7xl text-gray-900 dark:text-gray-100">
+                    {item.mainText}
+                  </div>
                 </div>
               )}
             </div>

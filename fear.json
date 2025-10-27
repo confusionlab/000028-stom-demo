@@ -1,6 +1,11 @@
 {
   "flow": [
     {
+      "type": "heading",
+      "topText": "Chapter 1",
+      "mainText": "Hello, Fear"
+    },
+    {
       "type": "text",
       "content": "\"Neurosis is always a substitute for legitimate suffering.\"\n— Carl Jung"
     },
