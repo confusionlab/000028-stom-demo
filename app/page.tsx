@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useLayoutEffect } from "react";
 import { gsap } from "gsap";
 import { SplitText } from "gsap/SplitText";
 import { ScrollToPlugin } from "gsap/ScrollToPlugin";
@@ -35,6 +35,22 @@ export default function Home() {
   const textBlocksRef = useRef<(HTMLDivElement | null)[]>([]);
   const singleLineInputRef = useRef<HTMLInputElement | null>(null);
   const suppressEnterUntilRef = useRef<number>(0);
+  const dimmingLockUntilRef = useRef<number>(0);
+  const animatingCountRef = useRef(0);
+
+  const setAnimatingTrue = () => {
+    animatingCountRef.current += 1;
+    if (animatingCountRef.current === 1) {
+      setIsAnimating(true);
+    }
+  };
+
+  const setAnimatingComplete = () => {
+    animatingCountRef.current = Math.max(0, animatingCountRef.current - 1);
+    if (animatingCountRef.current === 0) {
+      setIsAnimating(false);
+    }
+  };
 
   useEffect(() => {
     const handleKeyPress = (event: KeyboardEvent) => {
@@ -59,10 +75,16 @@ export default function Home() {
               // Automatically move to next item if available
               if (currentIndex < fearData.flow.length) {
                 const nextItem = fearData.flow[currentIndex] as FlowItem;
+                // Force dim state immediately to avoid flash before animation hook runs
+                setAnimatingTrue();
+          // Force dim state immediately to avoid flash before animation hook runs
+          setAnimatingTrue();
                 setDisplayedItems((prev: FlowItem[]) => [...prev, nextItem]);
                 setCurrentIndex(prev => prev + 1);
                 // brief suppression window to avoid ghost Enter creating newline in new editor
                 suppressEnterUntilRef.current = Date.now() + 300;
+                // lock dimming state briefly to avoid flicker during rapid transitions
+                dimmingLockUntilRef.current = Date.now() + 800;
                 
                 // If next item is also text-input, wait for input
                 if (nextItem.type === "text-input") {
@@ -75,10 +97,14 @@ export default function Home() {
           event.preventDefault();
           event.stopPropagation();
           const currentItem = fearData.flow[currentIndex] as FlowItem;
+          // Force dim state immediately to avoid flash before animation hook runs
+          setAnimatingTrue();
           setDisplayedItems((prev: FlowItem[]) => [...prev, currentItem]);
           setCurrentIndex(prev => prev + 1);
           // brief suppression window to avoid ghost Enter creating newline in new editor
           suppressEnterUntilRef.current = Date.now() + 300;
+          // lock dimming state briefly to avoid flicker during rapid transitions
+          dimmingLockUntilRef.current = Date.now() + 800;
           
           // If it's a text-input, wait for user input
           if (currentItem.type === "text-input") {
@@ -167,13 +193,13 @@ export default function Home() {
               stagger: 0.015,
               ease: "power2.out",
               onComplete: () => {
-                setIsAnimating(false);
+                setAnimatingComplete();
               }
             });
           }, 200);
         } else if (currentItem?.type === "text-input") {
           // For text-input blocks, animate the prompt text immediately
-          setIsAnimating(true);
+          setAnimatingTrue();
           const promptElement = latestElement.querySelector('.prompt-text');
           if (promptElement) {
             const split = new SplitText(promptElement, { type: "words" });
@@ -190,12 +216,12 @@ export default function Home() {
               stagger: 0.01,
               ease: "power2.out",
               onComplete: () => {
-                setIsAnimating(false);
+                setAnimatingComplete();
               }
             });
           } else {
             // If no prompt element, just set animating to false
-            setIsAnimating(false);
+            setAnimatingComplete();
           }
           
           // Ensure the rest of the element is visible
@@ -219,35 +245,28 @@ export default function Home() {
     }
   }, [displayedItems]);
 
-  // Handle opacity animations for blocks
-  useEffect(() => {
+  // Handle opacity animations for blocks (dim true/false)
+  useLayoutEffect(() => {
     const updateOpacity = () => {
       if (displayedItems.length === 0) return;
 
-      // Use second-to-last block if animating, otherwise use latest
-      const referenceIndex = isAnimating && displayedItems.length > 1 
-        ? displayedItems.length - 2 
-        : displayedItems.length - 1;
-      
-      const referenceElement = textBlocksRef.current[referenceIndex];
-      
-      if (!referenceElement) return;
+      const latestIndex = displayedItems.length - 1;
+      const latestElement = textBlocksRef.current[latestIndex];
+      if (!latestElement) return;
 
       const windowHeight = window.innerHeight;
-      const referenceElementRect = referenceElement.getBoundingClientRect();
-      const referenceElementTop = referenceElementRect.top;
-      
+      const latestRect = latestElement.getBoundingClientRect();
+      const latestTop = latestRect.top;
+
       // Check if reference block is above 50vh (relative to viewport)
-      const isReferenceAbove50vh = referenceElementTop < windowHeight * 0.5;
-      
-      // Debug logging
-      console.log('Reference element top:', referenceElementTop, '50vh:', windowHeight * 0.5, 'Above 50vh:', isReferenceAbove50vh, 'Animating:', isAnimating);
-      
-      // Animate all blocks
+      const isReferenceAbove50vh = latestTop < windowHeight * 0.5;
+      const isDimmingLocked = Date.now() < dimmingLockUntilRef.current;
+      const shouldDim = isDimmingLocked || isReferenceAbove50vh;
+
       textBlocksRef.current.forEach((element, index) => {
         if (!element) return;
         
-        if (isReferenceAbove50vh) {
+        if (shouldDim) {
           // If reference block is above 50vh, latest block is full opacity, others are 20%
           const latestIndex = displayedItems.length - 1;
           const targetOpacity = index === latestIndex ? 1 : 0.25;
@@ -255,7 +274,8 @@ export default function Home() {
           gsap.to(element, {
             opacity: targetOpacity,
             duration: 0.5,
-            ease: "power2.out"
+            ease: "power2.out",
+            overwrite: "auto"
           });
         } else {
           // Otherwise, make everything full opacity
@@ -263,26 +283,17 @@ export default function Home() {
           gsap.to(element, {
             opacity: 1,
             duration: 0.5,
-            ease: "power2.out"
+            ease: "power2.out",
+            overwrite: "auto"
           });
         }
       });
     };
 
-    // Update opacity on scroll and when displayedItems change
-    const handleScroll = () => {
-      updateOpacity();
-    };
-
-    // Initial update
+    const handleScroll = () => updateOpacity();
     updateOpacity();
-
-    // Add scroll listener
     window.addEventListener('scroll', handleScroll);
-    
-    return () => {
-      window.removeEventListener('scroll', handleScroll);
-    };
+    return () => window.removeEventListener('scroll', handleScroll);
   }, [displayedItems, isAnimating]);
 
   return (
@@ -319,10 +330,10 @@ export default function Home() {
                               const plainText = contentState.getPlainText();
                               
                               // Convert to bullet points manually
-                              const lines = plainText.split('\n').filter(line => line.trim() !== '');
+                              const lines = plainText.split('\n').filter((line: string) => line.trim() !== '');
                               return (
                                 <ul className="bullet-list-item">
-                                  {lines.map((line, index) => (
+                                  {lines.map((line: string, index: number) => (
                                     <li key={index}>{line}</li>
                                   ))}
                                 </ul>
