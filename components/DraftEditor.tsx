@@ -69,8 +69,20 @@ export default function DraftEditor({ value, onChange, placeholder, inputType, s
     setEditorState(newEditorState);
     const contentState = newEditorState.getCurrentContent();
     
+    // Clean up empty blocks before storing
+    const blockMap = contentState.getBlockMap();
+    const cleanedBlocks = blockMap.filter(block => {
+      // Only keep blocks that have text content
+      return block.getText().trim() !== '';
+    });
+    
+    // Create new content state with cleaned blocks
+    const cleanedContentState = contentState.merge({
+      blockMap: cleanedBlocks
+    });
+    
     // Store as Draft.js raw content to preserve formatting
-    const raw = convertToRaw(contentState);
+    const raw = convertToRaw(cleanedContentState);
     onChange(JSON.stringify(raw));
   };
 

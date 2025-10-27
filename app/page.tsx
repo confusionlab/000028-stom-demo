@@ -219,9 +219,9 @@ export default function Home() {
                             __html: (() => {
                               try {
                                 const rawContent = JSON.parse(variables[item.variable!]);
-                                // Filter out empty blocks
+                                // Filter out empty blocks (including empty bullet points)
                                 const filteredBlocks = rawContent.blocks.filter(block => 
-                                  block.text.trim() !== '' || block.type === 'unordered-list-item'
+                                  block.text.trim() !== ''
                                 );
                                 const filteredContent = { ...rawContent, blocks: filteredBlocks };
                                 const contentState = convertFromRaw(filteredContent);
