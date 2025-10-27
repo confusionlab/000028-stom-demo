@@ -5,6 +5,7 @@ import { gsap } from "gsap";
 import { SplitText } from "gsap/SplitText";
 import { ScrollToPlugin } from "gsap/ScrollToPlugin";
 import { TextBlock, HeadingBlock, TextInputBlock } from './blocks';
+import { openaiService, AIProcessingConfig } from '../lib/openai';
 
 // Register GSAP plugins
 gsap.registerPlugin(SplitText, ScrollToPlugin);
@@ -15,13 +16,14 @@ interface FlowItem {
   prompt?: string;
   inputType?: "bullet-points" | "paragraph" | "single-line";
   data?: string;
+  ai?: AIProcessingConfig;
   topText?: string;
   mainText?: string;
 }
 
 interface FearData {
   flow: FlowItem[];
-  data: Record<string, string>;
+  data: Record<string, string | string[] | Record<string, any>>;
 }
 
 interface PlayerProps {
@@ -32,7 +34,7 @@ export default function Player({ data }: PlayerProps) {
   const typedData = data as FearData;
   const [currentIndex, setCurrentIndex] = useState(0);
   const [displayedItems, setDisplayedItems] = useState<FlowItem[]>([]);
-  const [variables, setVariables] = useState<Record<string, string>>(typedData.data);
+  const [variables, setVariables] = useState<Record<string, string | string[] | Record<string, any>>>(typedData.data);
   const [isWaitingForInput, setIsWaitingForInput] = useState(false);
   const [currentInput, setCurrentInput] = useState("");
   const [isAnimating, setIsAnimating] = useState(false);
@@ -56,6 +58,33 @@ export default function Player({ data }: PlayerProps) {
     }
   };
 
+  const processWithAI = async (inputData: string, aiConfig: AIProcessingConfig) => {
+    try {
+      const result = await openaiService.processText(aiConfig.prompt, inputData, variables as Record<string, string>);
+      
+      if (result.success && result.data !== undefined) {
+        setVariables(prev => ({
+          ...prev,
+          [aiConfig.data]: result.data!
+        }));
+      } else {
+        console.error('AI processing failed:', result.error);
+        // Still save the original input data even if AI processing fails
+        setVariables(prev => ({
+          ...prev,
+          [aiConfig.data]: inputData
+        }));
+      }
+    } catch (error) {
+      console.error('AI processing error:', error);
+      // Fallback to saving original input data
+      setVariables(prev => ({
+        ...prev,
+        [aiConfig.data]: inputData
+      }));
+    }
+  };
+
   useEffect(() => {
     const handleKeyPress = (event: KeyboardEvent) => {
       if (event.key === "Enter") {
@@ -68,10 +97,16 @@ export default function Player({ data }: PlayerProps) {
             // Save the input and continue
             const currentItem = typedData.flow[currentIndex - 1] as FlowItem;
             if (currentItem?.type === "text-input" && currentItem.data) {
+              // Save the original input data
               setVariables(prev => ({
                 ...prev,
                 [currentItem.data!]: currentInput
               }));
+              
+              // Process with AI if configured
+              if (currentItem.ai) {
+                processWithAI(currentInput, currentItem.ai);
+              }
             }
             setIsWaitingForInput(false);
             setCurrentInput("");
@@ -302,7 +337,7 @@ export default function Player({ data }: PlayerProps) {
     
     switch (item.type) {
       case "text":
-        return <TextBlock content={item.content!} />;
+        return <TextBlock content={item.content} data={item.data} variables={variables} />;
       case "heading":
         return <HeadingBlock topText={item.topText!} mainText={item.mainText!} />;
       case "text-input":
@@ -311,7 +346,7 @@ export default function Player({ data }: PlayerProps) {
             prompt={item.prompt!}
             inputType={item.inputType!}
             data={item.data!}
-            value={isActive ? currentInput : variables[item.data!] || ""}
+            value={isActive ? currentInput : (typeof variables[item.data!] === 'string' ? variables[item.data!] as string : "")}
             onChange={setCurrentInput}
             isActive={isActive}
             suppressUntilTs={suppressEnterUntilRef.current}
