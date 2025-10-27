@@ -147,7 +147,7 @@ export default function Home() {
             });
           }, 200);
         } else if (currentItem?.type === "text-input") {
-          // For text-input blocks, animate the prompt text
+          // For text-input blocks, animate the prompt text immediately
           const promptElement = latestElement.querySelector('.prompt-text');
           if (promptElement) {
             const split = new SplitText(promptElement, { type: "words" });
@@ -156,16 +156,14 @@ export default function Home() {
             // Set initial state
             gsap.set(words, { opacity: 0, y: 50 });
             
-            // Animate words in with delay
-            setTimeout(() => {
-              gsap.to(words, {
-                opacity: 1,
-                y: 0,
-                duration: 0.8,
-                stagger: 0.01,
-                ease: "power2.out"
-              });
-            }, 200);
+            // Animate words in immediately (no delay)
+            gsap.to(words, {
+              opacity: 1,
+              y: 0,
+              duration: 0.8,
+              stagger: 0.01,
+              ease: "power2.out"
+            });
           }
           
           // Ensure the rest of the element is visible

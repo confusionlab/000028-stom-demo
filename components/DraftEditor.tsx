@@ -54,14 +54,14 @@ export default function DraftEditor({ value, onChange, placeholder, inputType, s
       // Set initial state
       gsap.set(containerRef.current, { opacity: 0 });
       
-      // Animate to full opacity with delay to match text animation
+      // Animate to full opacity after prompt text finishes (0.8s duration)
       setTimeout(() => {
         gsap.to(containerRef.current, {
           opacity: 1,
-          duration: 0.5,
+          duration: 0.8,
           ease: "power2.out"
         });
-      }, 200);
+      }, 500); // Wait for prompt text animation to complete
     }
   }, []);
 
