@@ -207,19 +207,37 @@ export default function Home() {
                   {isWaitingForInput && index === displayedItems.length - 1 && (
                     <div className="space-y-2">
                       {item.inputType === "bullet-points" ? (
-                        <textarea
-                          ref={inputRef}
-                          value={currentInput}
-                          onChange={(e) => {
-                            setCurrentInput(e.target.value);
-                            // Auto-resize textarea
-                            e.target.style.height = 'auto';
-                            e.target.style.height = Math.max(e.target.scrollHeight, 144) + 'px'; // 144px = 6 rows * 24px
-                          }}
-                          className="w-full p-0 border-0 bg-transparent text-gray-800 dark:text-gray-200 font-serif text-3xl resize-none focus:outline-none overflow-hidden"
-                          style={{ minHeight: '144px' }}
-                          placeholder="Enter each point on a new line..."
-                        />
+                        <div className="relative">
+                          {/* Hidden textarea for input */}
+                          <textarea
+                            ref={inputRef}
+                            value={currentInput}
+                            onChange={(e) => {
+                              setCurrentInput(e.target.value);
+                              // Auto-resize textarea
+                              e.target.style.height = 'auto';
+                              e.target.style.height = Math.max(e.target.scrollHeight, 144) + 'px';
+                            }}
+                            className="absolute inset-0 w-full p-0 border-0 bg-transparent text-transparent font-serif text-3xl resize-none focus:outline-none overflow-hidden"
+                            style={{ minHeight: '144px' }}
+                            placeholder="Enter each point on a new line..."
+                          />
+                          {/* Visible bullet point display */}
+                          <div 
+                            className="w-full p-0 text-gray-800 dark:text-gray-200 font-serif text-3xl"
+                            style={{ minHeight: '144px', whiteSpace: 'pre-wrap' }}
+                          >
+                            <ul className="list-disc list-inside space-y-2">
+                              {currentInput ? (
+                                currentInput.split('\n').map((point, i) => (
+                                  <li key={i}>{point.trim()}</li>
+                                ))
+                              ) : (
+                                <li className="text-gray-400">Enter each point on a new line...</li>
+                              )}
+                            </ul>
+                          </div>
+                        </div>
                       ) : item.inputType === "paragraph" ? (
                         <textarea
                           ref={inputRef}
