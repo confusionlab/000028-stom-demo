@@ -83,15 +83,18 @@ body {
 
 /* Bullet list styling for submitted text */
 .bullet-list-item {
-  list-style-type: disc;
-  margin-left: 1.5rem;
+  list-style: none; /* remove default bullets on UL */
+  padding-left: 0;  /* remove default UL padding */
+  margin-left: 0;   /* let LI control indentation */
   font-family: var(--font-eb-garamond), serif;
   font-size: 1.875rem; /* text-3xl */
   line-height: 1.625; /* leading-relaxed */
 }
 
 .bullet-list-item li {
-  margin-bottom: 0.5rem;
+  list-style-type: disc; /* match Draft.js */
+  margin-left: 1.5em;    /* match Draft.js indent */
+  margin-bottom: 0em; /* match Draft.js spacing */
   font-family: var(--font-eb-garamond), serif;
   font-size: 1.875rem; /* text-3xl */
   line-height: 1.625; /* leading-relaxed */

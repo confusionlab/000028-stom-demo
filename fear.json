@@ -29,6 +29,12 @@
       "variable": "fear_helpful_situations"
     },
     {
+      "type": "text-input",
+      "prompt": "List 3 situations where fear helped you the most:",
+      "inputType": "bullet-points",
+      "variable": "fear_helpful_situations2"
+    },
+    {
       "type": "text",
       "content": "But somewhere along the way, we gave fear a bad rep. Worrying, rumination, anxiety. It's not a good look. A badge of shame, a weakness."
     },
@@ -58,6 +64,7 @@
   "variables": {
     "biggest_fear": "",
     "fear_helpful_situations": "",
+    "fear_helpful_situations2": "",
     "fear_of_fear": ""
   }
 }
