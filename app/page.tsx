@@ -270,11 +270,10 @@ export default function Home() {
           // If reference block is above 50vh, latest block is full opacity, others are 20%
           const latestIndex = displayedItems.length - 1;
           const targetOpacity = index === latestIndex ? 1 : 0.25;
-          console.log(`Block ${index}: opacity ${targetOpacity}`);
           gsap.to(element, {
             opacity: targetOpacity,
-            duration: 0.5,
-            ease: "power2.out",
+            duration: 0.2,
+            ease: "power1.inOut",
             overwrite: "auto"
           });
         } else {
