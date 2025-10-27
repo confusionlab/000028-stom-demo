@@ -207,6 +207,69 @@ export default function Home() {
     }
   }, [displayedItems]);
 
+  // Handle opacity animations for blocks
+  useEffect(() => {
+    const updateOpacity = () => {
+      if (displayedItems.length === 0) return;
+
+      const latestIndex = displayedItems.length - 1;
+      const latestElement = textBlocksRef.current[latestIndex];
+      
+      if (!latestElement) return;
+
+      const windowHeight = window.innerHeight;
+      const latestElementRect = latestElement.getBoundingClientRect();
+      const latestElementTop = latestElementRect.top;
+      const latestElementHeight = latestElementRect.height;
+      const latestElementBottom = latestElementTop + latestElementHeight;
+      
+      // Check if latest block is above 50vh (relative to viewport)
+      const isLatestAbove50vh = latestElementTop < windowHeight * 0.5;
+      
+      // Debug logging
+      console.log('Latest element top:', latestElementTop, '50vh:', windowHeight * 0.5, 'Above 50vh:', isLatestAbove50vh);
+      
+      // Animate all blocks
+      textBlocksRef.current.forEach((element, index) => {
+        if (!element) return;
+        
+        if (isLatestAbove50vh) {
+          // If latest block is above 50vh, latest block is full opacity, others are 50%
+          const targetOpacity = index === latestIndex ? 1 : 0.5;
+          console.log(`Block ${index}: opacity ${targetOpacity}`);
+          gsap.to(element, {
+            opacity: targetOpacity,
+            duration: 0.5,
+            ease: "power2.out"
+          });
+        } else {
+          // Otherwise, make everything full opacity
+          console.log(`Block ${index}: opacity 1 (below 50vh)`);
+          gsap.to(element, {
+            opacity: 1,
+            duration: 0.5,
+            ease: "power2.out"
+          });
+        }
+      });
+    };
+
+    // Update opacity on scroll and when displayedItems change
+    const handleScroll = () => {
+      updateOpacity();
+    };
+
+    // Initial update
+    updateOpacity();
+
+    // Add scroll listener
+    window.addEventListener('scroll', handleScroll);
+    
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+    };
+  }, [displayedItems]);
+
   return (
     <div className="min-h-screen bg-zinc-50 font-sans dark:bg-black">
       <main className="w-full max-w-4xl mx-auto px-8">
