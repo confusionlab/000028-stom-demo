@@ -11,9 +11,10 @@ interface DraftEditorProps {
   placeholder?: string;
   inputType: 'bullet-points' | 'paragraph' | 'single-line';
   suppressUntilTs?: number; // timestamp in ms; ignore Enter until after this
+  className?: string;
 }
 
-export default function DraftEditor({ value, onChange, placeholder, inputType, suppressUntilTs }: DraftEditorProps) {
+export default function DraftEditor({ value, onChange, placeholder, inputType, suppressUntilTs, className }: DraftEditorProps) {
   const [editorState, setEditorState] = useState(() => {
     if (value) {
       try {
@@ -171,7 +172,7 @@ export default function DraftEditor({ value, onChange, placeholder, inputType, s
   };
 
   return (
-    <div ref={containerRef} className="w-full" onKeyDown={handleKeyDown}>
+    <div ref={containerRef} className={`w-full ${className}`} onKeyDown={handleKeyDown}>
       <Editor
         ref={editorRef}
         editorState={editorState}

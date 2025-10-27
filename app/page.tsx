@@ -276,7 +276,7 @@ export default function Home() {
                         <DraftEditor
                           value={currentInput}
                           onChange={setCurrentInput}
-                          placeholder="• Enter each point on a new line..."
+                          placeholder="        Enter each point on a new line..."
                           inputType="bullet-points"
                           suppressUntilTs={suppressEnterUntilRef.current}
                         />
