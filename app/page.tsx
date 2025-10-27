@@ -80,6 +80,9 @@ export default function Home() {
   // Auto-focus input when waiting for input
   useEffect(() => {
     if (isWaitingForInput && inputRef.current) {
+      // Set initial opacity to 0 for fade-in animation
+      gsap.set(inputRef.current, { opacity: 0 });
+      
       // Small delay to ensure DOM is updated
       setTimeout(() => {
         inputRef.current?.focus();
@@ -115,7 +118,19 @@ export default function Home() {
             y: 0,
             duration: 0.8,
             stagger: 0.01,
-            ease: "power2.out"
+            ease: "power2.out",
+            onComplete: () => {
+              // After text animation completes, fade in input field if it's a text-input
+              const currentItem = fearData.flow[currentIndex - 1];
+              if (currentItem?.type === "text-input" && inputRef.current) {
+                gsap.set(inputRef.current, { opacity: 0 });
+                gsap.to(inputRef.current, {
+                  opacity: 1,
+                  duration: 0.5,
+                  ease: "power2.out"
+                });
+              }
+            }
           });
         }, 200);
 
