@@ -41,3 +41,8 @@ body {
   display: inline-block;
   white-space: nowrap;
 }
+
+/* EB Garamond font for serif text */
+.font-serif {
+  font-family: var(--font-eb-garamond), serif;
+}

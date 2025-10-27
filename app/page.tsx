@@ -90,7 +90,7 @@ export default function Home() {
             <div
               key={index}
               ref={el => { textBlocksRef.current[index] = el; }}
-              className="p-12 text-2xl text-gray-800 dark:text-gray-200 whitespace-normal break-normal"
+              className="p-12 text-2xl text-gray-800 dark:text-gray-200 whitespace-normal break-normal font-serif"
             >
               {item.content}
             </div>
