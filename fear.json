@@ -2,7 +2,7 @@
   "flow": [
     {
       "type": "heading",
-      "topText": "Chapter 1",
+      "topText": "Introduction",
       "mainText": "Hello, Fear"
     },
     {
@@ -18,36 +18,12 @@
       "content": "Fear."
     },
     {
-      "type": "text-input",
-      "prompt": "What is your biggest fear?",
-      "inputType": "paragraph",
-      "data": "biggest_fear"
-    },
-    {
       "type": "text",
       "content": "Fear brought you here. Without the beckoning hand of adrenalin, you would've been gorged on by tigers, or worse yet, abandoned by your tribe to starve to death. Fear was your guardian angel, always looking after you."
     },
     {
-      "type": "text-input",
-      "prompt": "List 3 situations where fear helped you:",
-      "inputType": "bullet-points",
-      "data": "fear_helpful_situations"
-    },
-    {
-      "type": "text-input",
-      "prompt": "List 3 situations where fear helped you the most:",
-      "inputType": "bullet-points",
-      "data": "fear_helpful_situations2"
-    },
-    {
       "type": "text",
       "content": "But somewhere along the way, we gave fear a bad rep. Worrying, rumination, anxiety. It's not a good look. A badge of shame, a weakness."
-    },
-    {
-      "type": "text-input",
-      "prompt": "What do you fear about fear itself?",
-      "inputType": "single-line",
-      "data": "fear_of_fear"
     },
     {
       "type": "text",
@@ -64,6 +40,11 @@
     {
       "type": "text",
       "content": "Today we will dig into your guts, sample your deepest fear, and put it on a microscope. Cheers."
+    },
+    {
+      "type": "heading",
+      "topText": "Chapter 1",
+      "mainText": "Trivial Fear"
     }
   ],
   "data": {

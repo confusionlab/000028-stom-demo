@@ -166,14 +166,6 @@ export default function Player({ data }: PlayerProps) {
       const latestElement = textBlocksRef.current[latestIndex];
       
       if (latestElement) {
-        // For the first element, adjust its position to be centered
-        if (latestIndex === 0) {
-          const windowHeight = window.innerHeight;
-          const elementHeight = latestElement.offsetHeight;
-          const centerOffset = (windowHeight - elementHeight) / 2;
-          latestElement.style.marginTop = `${centerOffset}px`;
-        }
-
         // Animate the new text block
         const currentItem = typedData.flow[currentIndex - 1];
         
@@ -329,7 +321,7 @@ export default function Player({ data }: PlayerProps) {
             <div
               key={index}
               ref={el => { textBlocksRef.current[index] = el; }}
-              className="p-12 text-3xl text-gray-800 dark:text-gray-200 whitespace-normal break-normal font-serif"
+              className="text-3xl text-gray-800 dark:text-gray-200 whitespace-normal break-normal font-serif"
             >
               {renderBlock(item, index)}
             </div>
