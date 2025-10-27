@@ -205,9 +205,6 @@ export default function Home() {
                           placeholder="Enter your response..."
                         />
                       )}
-                      <div className="text-sm text-gray-500 dark:text-gray-400 font-inter">
-                        Press ⌘+Enter to continue
-                      </div>
                     </div>
                   )}
                 </div>
@@ -219,7 +216,7 @@ export default function Home() {
       
       {/* Fixed Enter indicator */}
       <div className="fixed bottom-6 right-6 text-xs text-gray-400 dark:text-gray-500 font-inter">
-        Enter
+        {isWaitingForInput ? "⌘+Enter" : "Enter"}
       </div>
     </div>
   );
