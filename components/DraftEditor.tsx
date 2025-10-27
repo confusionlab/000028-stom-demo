@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { Editor, EditorState, RichUtils, ContentState, convertToRaw, convertFromRaw } from 'draft-js';
+import { gsap } from 'gsap';
 import 'draft-js/dist/Draft.css';
 
 interface DraftEditorProps {
@@ -38,11 +39,29 @@ export default function DraftEditor({ value, onChange, placeholder, inputType, s
   });
 
   const editorRef = useRef<Editor>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
 
   // Auto-focus when component mounts
   useEffect(() => {
     if (editorRef.current) {
       editorRef.current.focus();
+    }
+  }, []);
+
+  // Add fade-in animation when component mounts
+  useEffect(() => {
+    if (containerRef.current) {
+      // Set initial state
+      gsap.set(containerRef.current, { opacity: 0 });
+      
+      // Animate to full opacity with delay to match text animation
+      setTimeout(() => {
+        gsap.to(containerRef.current, {
+          opacity: 1,
+          duration: 0.5,
+          ease: "power2.out"
+        });
+      }, 200);
     }
   }, []);
 
@@ -111,7 +130,7 @@ export default function DraftEditor({ value, onChange, placeholder, inputType, s
   };
 
   return (
-    <div className="w-full" onKeyDown={handleKeyDown}>
+    <div ref={containerRef} className="w-full" onKeyDown={handleKeyDown}>
       <Editor
         ref={editorRef}
         editorState={editorState}

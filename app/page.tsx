@@ -126,30 +126,51 @@ export default function Home() {
         }
 
         // Animate the new text block
-        const split = new SplitText(latestElement, { type: "words" });
-        const words = split.words;
+        const currentItem = fearData.flow[currentIndex - 1];
         
-        // Set initial state
-        gsap.set(words, { opacity: 0, y: 50 });
-        
-        // Animate words in with delay
-        setTimeout(() => {
-          gsap.to(words, {
-            opacity: 1,
-            y: 0,
-            duration: 0.8,
-            stagger: 0.01,
-            ease: "power2.out",
-            onComplete: () => {
-              // After text animation completes, fade in input field if it's a text-input
-              const currentItem = fearData.flow[currentIndex - 1];
-              if (currentItem?.type === "text-input") {
-                // Draft.js will handle the fade-in automatically
-                // The editor will be visible and focused
-              }
-            }
-          });
-        }, 200);
+        if (currentItem?.type === "text") {
+          // Only animate text blocks, not input fields
+          const split = new SplitText(latestElement, { type: "words" });
+          const words = split.words;
+          
+          // Set initial state
+          gsap.set(words, { opacity: 0, y: 50 });
+          
+          // Animate words in with delay
+          setTimeout(() => {
+            gsap.to(words, {
+              opacity: 1,
+              y: 0,
+              duration: 0.8,
+              stagger: 0.01,
+              ease: "power2.out"
+            });
+          }, 200);
+        } else if (currentItem?.type === "text-input") {
+          // For text-input blocks, animate the prompt text
+          const promptElement = latestElement.querySelector('.prompt-text');
+          if (promptElement) {
+            const split = new SplitText(promptElement, { type: "words" });
+            const words = split.words;
+            
+            // Set initial state
+            gsap.set(words, { opacity: 0, y: 50 });
+            
+            // Animate words in with delay
+            setTimeout(() => {
+              gsap.to(words, {
+                opacity: 1,
+                y: 0,
+                duration: 0.8,
+                stagger: 0.01,
+                ease: "power2.out"
+              });
+            }, 200);
+          }
+          
+          // Ensure the rest of the element is visible
+          gsap.set(latestElement, { opacity: 1 });
+        }
 
         // Auto-scroll to center the latest text (skip for first element since we positioned it manually)
         if (latestIndex > 0) {
@@ -188,7 +209,7 @@ export default function Home() {
               )}
               {item.type === "text-input" && (
                 <div className="space-y-4">
-                  <div className="text-gray-600 dark:text-gray-400 italic">
+                  <div className="prompt-text text-gray-600 dark:text-gray-400 italic">
                     {item.prompt}
                   </div>
                   {variables[item.variable!] && (
