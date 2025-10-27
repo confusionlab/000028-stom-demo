@@ -210,18 +210,28 @@ export default function Home() {
                         <textarea
                           ref={inputRef}
                           value={currentInput}
-                          onChange={(e) => setCurrentInput(e.target.value)}
-                          className="w-full p-0 border-0 bg-transparent text-gray-800 dark:text-gray-200 font-serif text-3xl resize-none focus:outline-none"
-                          rows={6}
+                          onChange={(e) => {
+                            setCurrentInput(e.target.value);
+                            // Auto-resize textarea
+                            e.target.style.height = 'auto';
+                            e.target.style.height = Math.max(e.target.scrollHeight, 144) + 'px'; // 144px = 6 rows * 24px
+                          }}
+                          className="w-full p-0 border-0 bg-transparent text-gray-800 dark:text-gray-200 font-serif text-3xl resize-none focus:outline-none overflow-hidden"
+                          style={{ minHeight: '144px' }}
                           placeholder="Enter each point on a new line..."
                         />
                       ) : item.inputType === "paragraph" ? (
                         <textarea
                           ref={inputRef}
                           value={currentInput}
-                          onChange={(e) => setCurrentInput(e.target.value)}
-                          className="w-full p-0 border-0 bg-transparent text-gray-800 dark:text-gray-200 font-serif text-3xl resize-none focus:outline-none"
-                          rows={8}
+                          onChange={(e) => {
+                            setCurrentInput(e.target.value);
+                            // Auto-resize textarea
+                            e.target.style.height = 'auto';
+                            e.target.style.height = Math.max(e.target.scrollHeight, 192) + 'px'; // 192px = 8 rows * 24px
+                          }}
+                          className="w-full p-0 border-0 bg-transparent text-gray-800 dark:text-gray-200 font-serif text-3xl resize-none focus:outline-none overflow-hidden"
+                          style={{ minHeight: '192px' }}
                           placeholder="Write your response here..."
                         />
                       ) : (
