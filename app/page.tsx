@@ -74,8 +74,8 @@ export default function Home() {
 
   return (
     <div className="min-h-screen bg-zinc-50 font-sans dark:bg-black">
-      <main className="w-full max-w-4xl mx-auto px-8 py-16">
-        <div className="flex flex-col gap-16">
+      <main className="w-full max-w-4xl mx-auto px-8">
+        <div className="flex flex-col gap-16 pt-[50vh] pb-[50vh]">
           {displayedItems.map((item, index) => (
             <div
               key={index}
