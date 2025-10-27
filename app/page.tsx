@@ -39,6 +39,14 @@ export default function Home() {
       const latestElement = textBlocksRef.current[latestIndex];
       
       if (latestElement) {
+        // For the first element, adjust its position to be centered
+        if (latestIndex === 0) {
+          const windowHeight = window.innerHeight;
+          const elementHeight = latestElement.offsetHeight;
+          const centerOffset = (windowHeight - elementHeight) / 2;
+          latestElement.style.marginTop = `${centerOffset}px`;
+        }
+
         // Animate the new text block
         const split = new SplitText(latestElement, { type: "words" });
         const words = split.words;
@@ -46,26 +54,30 @@ export default function Home() {
         // Set initial state
         gsap.set(words, { opacity: 0, y: 50 });
         
-        // Animate words in
-        gsap.to(words, {
-          opacity: 1,
-          y: 0,
-          duration: 0.8,
-          stagger: 0.01,
-          ease: "power2.out"
-        });
+        // Animate words in with delay
+        setTimeout(() => {
+          gsap.to(words, {
+            opacity: 1,
+            y: 0,
+            duration: 0.8,
+            stagger: 0.01,
+            ease: "power2.out"
+          });
+        }, 200);
 
-        // Auto-scroll to center the latest text
-        const windowHeight = window.innerHeight;
-        const elementTop = latestElement.offsetTop;
-        const elementHeight = latestElement.offsetHeight;
-        const scrollTo = elementTop - (windowHeight / 2) + (elementHeight / 2);
-        
-        gsap.to(window, {
-          scrollTo: scrollTo,
-          duration: 1,
-          ease: "power2.inOut"
-        });
+        // Auto-scroll to center the latest text (skip for first element since we positioned it manually)
+        if (latestIndex > 0) {
+          const windowHeight = window.innerHeight;
+          const elementTop = latestElement.offsetTop;
+          const elementHeight = latestElement.offsetHeight;
+          const scrollTo = elementTop - (windowHeight / 2) + (elementHeight / 2);
+          
+          gsap.to(window, {
+            scrollTo: scrollTo,
+            duration: 1,
+            ease: "power2.inOut"
+          });
+        }
       }
     }
   }, [displayedItems]);
@@ -73,7 +85,7 @@ export default function Home() {
   return (
     <div className="min-h-screen bg-zinc-50 font-sans dark:bg-black">
       <main className="w-full max-w-4xl mx-auto px-8">
-        <div className="flex flex-col gap-16 pt-[50vh] pb-[50vh]">
+        <div className="flex flex-col gap-16 pb-[50vh]">
           {displayedItems.map((item, index) => (
             <div
               key={index}
