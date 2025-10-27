@@ -40,18 +40,18 @@ export default function Home() {
       
       if (latestElement) {
         // Animate the new text block
-        const split = new SplitText(latestElement, { type: "words" });
-        const words = split.words;
+        const split = new SplitText(latestElement, { type: "chars" });
+        const chars = split.chars;
         
         // Set initial state
-        gsap.set(words, { opacity: 0, y: 50 });
+        gsap.set(chars, { opacity: 0, y: 50 });
         
-        // Animate words in
-        gsap.to(words, {
+        // Animate letters in
+        gsap.to(chars, {
           opacity: 1,
           y: 0,
           duration: 0.8,
-          stagger: 0.1,
+          stagger: 0.01,
           ease: "power2.out"
         });
 
@@ -80,7 +80,7 @@ export default function Home() {
             <div
               key={index}
               ref={el => { textBlocksRef.current[index] = el; }}
-              className="p-12 bg-gradient-to-br from-gray-100 to-gray-200 dark:from-gray-800 dark:to-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 text-2xl text-gray-800 dark:text-gray-200 shadow-lg transform transition-all duration-300 hover:scale-105"
+              className="p-12 text-2xl text-gray-800 dark:text-gray-200"
             >
               {item.content}
             </div>
