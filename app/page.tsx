@@ -29,6 +29,7 @@ export default function Home() {
   const [isWaitingForInput, setIsWaitingForInput] = useState(false);
   const [currentInput, setCurrentInput] = useState("");
   const textBlocksRef = useRef<(HTMLDivElement | null)[]>([]);
+  const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     const handleKeyPress = (event: KeyboardEvent) => {
@@ -63,6 +64,16 @@ export default function Home() {
     window.addEventListener("keydown", handleKeyPress);
     return () => window.removeEventListener("keydown", handleKeyPress);
   }, [currentIndex, isWaitingForInput, currentInput]);
+
+  // Auto-focus input when waiting for input
+  useEffect(() => {
+    if (isWaitingForInput && inputRef.current) {
+      // Small delay to ensure DOM is updated
+      setTimeout(() => {
+        inputRef.current?.focus();
+      }, 100);
+    }
+  }, [isWaitingForInput]);
 
   useEffect(() => {
     if (displayedItems.length > 0) {
@@ -156,6 +167,7 @@ export default function Home() {
                     <div className="space-y-2">
                       {item.inputType === "bullet-points" ? (
                         <textarea
+                          ref={inputRef}
                           value={currentInput}
                           onChange={(e) => setCurrentInput(e.target.value)}
                           className="w-full p-4 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 font-serif text-lg resize-none"
@@ -164,6 +176,7 @@ export default function Home() {
                         />
                       ) : item.inputType === "paragraph" ? (
                         <textarea
+                          ref={inputRef}
                           value={currentInput}
                           onChange={(e) => setCurrentInput(e.target.value)}
                           className="w-full p-4 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-800 dark:text-gray-200 font-serif text-lg resize-none"
@@ -172,6 +185,7 @@ export default function Home() {
                         />
                       ) : (
                         <input
+                          ref={inputRef}
                           type="text"
                           value={currentInput}
                           onChange={(e) => setCurrentInput(e.target.value)}
