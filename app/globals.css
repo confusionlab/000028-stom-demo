@@ -81,17 +81,31 @@ body {
   outline: none;
 }
 
-/* Bullet list styling for submitted text */
+/* Bullet list styling for submitted text - more specific targeting */
 .text-gray-800 ul,
-.dark .text-gray-200 ul {
-  list-style-type: disc;
-  margin-left: 1.5rem;
-  padding-left: 0;
+.dark .text-gray-200 ul,
+div[class*="text-gray-800"] ul,
+div[class*="text-gray-200"] ul {
+  list-style-type: disc !important;
+  margin-left: 1.5rem !important;
+  padding-left: 0 !important;
+  font-family: var(--font-eb-garamond), serif !important;
+  font-size: 1.875rem !important; /* text-3xl */
+  line-height: 1.625 !important; /* leading-relaxed */
+  color: inherit !important;
 }
 
 .text-gray-800 li,
-.dark .text-gray-200 li {
-  margin-bottom: 0.5rem;
+.dark .text-gray-200 li,
+div[class*="text-gray-800"] li,
+div[class*="text-gray-200"] li {
+  margin-bottom: 0.5rem !important;
+  font-family: var(--font-eb-garamond), serif !important;
+  font-size: 1.875rem !important; /* text-3xl */
+  line-height: 1.625 !important; /* leading-relaxed */
+  color: inherit !important;
+  list-style-type: disc !important;
+  display: list-item !important;
 }
 
 .DraftEditor-editor .public-DraftStyleDefault-unorderedListItem {
