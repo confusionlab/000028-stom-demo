@@ -3,10 +3,11 @@
 import { useState, useEffect, useRef } from "react";
 import { gsap } from "gsap";
 import { SplitText } from "gsap/SplitText";
+import { ScrollToPlugin } from "gsap/ScrollToPlugin";
 import fearData from "../fear.json";
 
-// Register SplitText plugin
-gsap.registerPlugin(SplitText);
+// Register GSAP plugins
+gsap.registerPlugin(SplitText, ScrollToPlugin);
 
 interface FearItem {
   type: string;
@@ -16,7 +17,6 @@ interface FearItem {
 export default function Home() {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [displayedItems, setDisplayedItems] = useState<FearItem[]>([]);
-  const containerRef = useRef<HTMLDivElement>(null);
   const textBlocksRef = useRef<(HTMLDivElement | null)[]>([]);
 
   useEffect(() => {
@@ -57,58 +57,34 @@ export default function Home() {
 
         // Auto-scroll to center the latest text
         setTimeout(() => {
-          if (containerRef.current) {
-            const containerHeight = containerRef.current.offsetHeight;
-            const elementTop = latestElement.offsetTop;
-            const elementHeight = latestElement.offsetHeight;
-            const scrollTo = elementTop - (containerHeight / 2) + (elementHeight / 2);
-            
-            gsap.to(containerRef.current, {
-              scrollTop: scrollTo,
-              duration: 1,
-              ease: "power2.inOut"
-            });
-          }
+          const windowHeight = window.innerHeight;
+          const elementTop = latestElement.offsetTop;
+          const elementHeight = latestElement.offsetHeight;
+          const scrollTo = elementTop - (windowHeight / 2) + (elementHeight / 2);
+          
+          gsap.to(window, {
+            scrollTo: scrollTo,
+            duration: 1,
+            ease: "power2.inOut"
+          });
         }, 200);
       }
     }
   }, [displayedItems]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-center py-32 px-16 bg-white dark:bg-black">
-        <div className="flex flex-col items-center gap-6 text-center">
-          <h1 className="text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50 mb-8">
-            Press Enter to reveal text blocks
-          </h1>
-          
-          <div 
-            ref={containerRef}
-            className="flex flex-col gap-8 w-full max-w-2xl max-h-[60vh] overflow-y-auto scrollbar-hide"
-            style={{ scrollBehavior: 'smooth' }}
-          >
-            {displayedItems.map((item, index) => (
-              <div
-                key={index}
-                ref={el => { textBlocksRef.current[index] = el; }}
-                className="p-8 bg-gradient-to-br from-gray-100 to-gray-200 dark:from-gray-800 dark:to-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 text-xl text-gray-800 dark:text-gray-200 shadow-lg transform transition-all duration-300 hover:scale-105"
-              >
-                {item.content}
-              </div>
-            ))}
-          </div>
-
-          {currentIndex < fearData.length && (
-            <p className="text-sm text-gray-500 dark:text-gray-400 mt-4 animate-pulse">
-              Press Enter to continue ({currentIndex + 1}/{fearData.length})
-            </p>
-          )}
-
-          {currentIndex >= fearData.length && displayedItems.length > 0 && (
-            <p className="text-sm text-gray-500 dark:text-gray-400 mt-4">
-              All text blocks revealed!
-            </p>
-          )}
+    <div className="min-h-screen bg-zinc-50 font-sans dark:bg-black">
+      <main className="w-full max-w-4xl mx-auto px-8 py-16">
+        <div className="flex flex-col gap-16">
+          {displayedItems.map((item, index) => (
+            <div
+              key={index}
+              ref={el => { textBlocksRef.current[index] = el; }}
+              className="p-12 bg-gradient-to-br from-gray-100 to-gray-200 dark:from-gray-800 dark:to-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 text-2xl text-gray-800 dark:text-gray-200 shadow-lg transform transition-all duration-300 hover:scale-105"
+            >
+              {item.content}
+            </div>
+          ))}
         </div>
       </main>
     </div>
