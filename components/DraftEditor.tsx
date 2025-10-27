@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from 'react';
-import { Editor, EditorState, RichUtils, convertFromRaw, convertToRaw } from 'draft-js';
+import { Editor, EditorState, RichUtils, convertFromRaw, convertToRaw, ContentState } from 'draft-js';
 import 'draft-js/dist/Draft.css';
 
 interface DraftEditorProps {
@@ -15,13 +15,9 @@ interface DraftEditorProps {
 export default function DraftEditor({ value, onChange, placeholder, inputType, onFocus }: DraftEditorProps) {
   const [editorState, setEditorState] = useState(() => {
     if (value) {
-      try {
-        const contentState = convertFromRaw(JSON.parse(value));
-        return EditorState.createWithContent(contentState);
-      } catch {
-        // If parsing fails, create empty editor
-        return EditorState.createEmpty();
-      }
+      // Create editor state from plain text
+      const contentState = ContentState.createFromText(value);
+      return EditorState.createWithContent(contentState);
     }
     return EditorState.createEmpty();
   });
@@ -38,7 +34,10 @@ export default function DraftEditor({ value, onChange, placeholder, inputType, o
     setEditorState(newEditorState);
     const contentState = newEditorState.getCurrentContent();
     const raw = convertToRaw(contentState);
-    onChange(JSON.stringify(raw));
+    
+    // Convert to plain text for storage
+    const plainText = contentState.getPlainText();
+    onChange(plainText);
   };
 
   const handleKeyCommand = (command: string) => {
