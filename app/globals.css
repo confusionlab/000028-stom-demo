@@ -51,3 +51,59 @@ body {
 .font-inter {
   font-family: var(--font-inter), sans-serif;
 }
+
+/* Draft.js custom styles */
+.DraftEditor-root {
+  font-family: var(--font-eb-garamond), serif;
+  font-size: 1.875rem; /* text-3xl */
+  color: rgb(31 41 55); /* text-gray-800 */
+  line-height: 1.5;
+}
+
+.dark .DraftEditor-root {
+  color: rgb(229 231 235); /* text-gray-200 */
+}
+
+.DraftEditor-editorContainer {
+  position: relative;
+}
+
+.DraftEditor-editor {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  outline: none;
+  resize: none;
+  min-height: 144px;
+}
+
+.DraftEditor-editor:focus {
+  outline: none;
+}
+
+/* Bullet list styling */
+.bullet-list-item {
+  list-style-type: disc;
+  margin-left: 1.5rem;
+}
+
+.DraftEditor-editor .public-DraftStyleDefault-unorderedListItem {
+  list-style-type: disc;
+  margin-left: 1.5rem;
+}
+
+.DraftEditor-editor .public-DraftStyleDefault-orderedListItem {
+  list-style-type: decimal;
+  margin-left: 1.5rem;
+}
+
+.DraftEditor-editor .public-DraftStyleDefault-listItem {
+  margin-bottom: 0.5rem;
+}
+
+/* Placeholder styling */
+.DraftEditor-editor .public-DraftEditorPlaceholder-root {
+  color: rgb(156 163 175); /* text-gray-400 */
+  position: absolute;
+  pointer-events: none;
+}

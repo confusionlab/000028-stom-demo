@@ -5,6 +5,7 @@ import { gsap } from "gsap";
 import { SplitText } from "gsap/SplitText";
 import { ScrollToPlugin } from "gsap/ScrollToPlugin";
 import fearData from "../fear.json";
+import DraftEditor from "../components/DraftEditor";
 
 // Register GSAP plugins
 gsap.registerPlugin(SplitText, ScrollToPlugin);
@@ -79,13 +80,10 @@ export default function Home() {
 
   // Auto-focus input when waiting for input
   useEffect(() => {
-    if (isWaitingForInput && inputRef.current) {
-      // Set initial opacity to 0 for fade-in animation
-      gsap.set(inputRef.current, { opacity: 0 });
-      
+    if (isWaitingForInput) {
       // Small delay to ensure DOM is updated
       setTimeout(() => {
-        inputRef.current?.focus();
+        // Draft.js will handle focus automatically
       }, 100);
     }
   }, [isWaitingForInput]);
@@ -136,13 +134,9 @@ export default function Home() {
             onComplete: () => {
               // After text animation completes, fade in input field if it's a text-input
               const currentItem = fearData.flow[currentIndex - 1];
-              if (currentItem?.type === "text-input" && inputRef.current) {
-                gsap.set(inputRef.current, { opacity: 0 });
-                gsap.to(inputRef.current, {
-                  opacity: 1,
-                  duration: 0.5,
-                  ease: "power2.out"
-                });
+              if (currentItem?.type === "text-input") {
+                // Draft.js will handle the fade-in automatically
+                // The editor will be visible and focused
               }
             }
           });
@@ -207,50 +201,28 @@ export default function Home() {
                   {isWaitingForInput && index === displayedItems.length - 1 && (
                     <div className="space-y-2">
                       {item.inputType === "bullet-points" ? (
-                        <div className="relative">
-                          {/* Hidden textarea for input */}
-                          <textarea
-                            ref={inputRef}
-                            value={currentInput}
-                            onChange={(e) => {
-                              setCurrentInput(e.target.value);
-                              // Auto-resize textarea
-                              e.target.style.height = 'auto';
-                              e.target.style.height = Math.max(e.target.scrollHeight, 144) + 'px';
-                            }}
-                            className="absolute inset-0 w-full p-0 border-0 bg-transparent text-transparent font-serif text-3xl resize-none focus:outline-none overflow-hidden"
-                            style={{ minHeight: '144px' }}
-                            placeholder="Enter each point on a new line..."
-                          />
-                          {/* Visible bullet point display */}
-                          <div 
-                            className="w-full p-0 text-gray-800 dark:text-gray-200 font-serif text-3xl"
-                            style={{ minHeight: '144px', whiteSpace: 'pre-wrap' }}
-                          >
-                            <ul className="list-disc list-inside space-y-2">
-                              {currentInput ? (
-                                currentInput.split('\n').map((point, i) => (
-                                  <li key={i}>{point.trim()}</li>
-                                ))
-                              ) : (
-                                <li className="text-gray-400">Enter each point on a new line...</li>
-                              )}
-                            </ul>
-                          </div>
-                        </div>
-                      ) : item.inputType === "paragraph" ? (
-                        <textarea
-                          ref={inputRef}
+                        <DraftEditor
                           value={currentInput}
-                          onChange={(e) => {
-                            setCurrentInput(e.target.value);
-                            // Auto-resize textarea
-                            e.target.style.height = 'auto';
-                            e.target.style.height = Math.max(e.target.scrollHeight, 192) + 'px'; // 192px = 8 rows * 24px
+                          onChange={setCurrentInput}
+                          placeholder="• Enter each point on a new line..."
+                          inputType="bullet-points"
+                          onFocus={() => {
+                            if (inputRef.current) {
+                              inputRef.current.focus();
+                            }
                           }}
-                          className="w-full p-0 border-0 bg-transparent text-gray-800 dark:text-gray-200 font-serif text-3xl resize-none focus:outline-none overflow-hidden"
-                          style={{ minHeight: '192px' }}
+                        />
+                      ) : item.inputType === "paragraph" ? (
+                        <DraftEditor
+                          value={currentInput}
+                          onChange={setCurrentInput}
                           placeholder="Write your response here..."
+                          inputType="paragraph"
+                          onFocus={() => {
+                            if (inputRef.current) {
+                              inputRef.current.focus();
+                            }
+                          }}
                         />
                       ) : (
                         <input
