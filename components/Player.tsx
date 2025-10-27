@@ -14,14 +14,14 @@ interface FlowItem {
   content?: string;
   prompt?: string;
   inputType?: "bullet-points" | "paragraph" | "single-line";
-  variable?: string;
+  data?: string;
   topText?: string;
   mainText?: string;
 }
 
 interface FearData {
   flow: FlowItem[];
-  variables: Record<string, string>;
+  data: Record<string, string>;
 }
 
 interface PlayerProps {
@@ -32,7 +32,7 @@ export default function Player({ data }: PlayerProps) {
   const typedData = data as FearData;
   const [currentIndex, setCurrentIndex] = useState(0);
   const [displayedItems, setDisplayedItems] = useState<FlowItem[]>([]);
-  const [variables, setVariables] = useState<Record<string, string>>(typedData.variables);
+  const [variables, setVariables] = useState<Record<string, string>>(typedData.data);
   const [isWaitingForInput, setIsWaitingForInput] = useState(false);
   const [currentInput, setCurrentInput] = useState("");
   const [isAnimating, setIsAnimating] = useState(false);
@@ -67,10 +67,10 @@ export default function Player({ data }: PlayerProps) {
             event.stopPropagation();
             // Save the input and continue
             const currentItem = typedData.flow[currentIndex - 1] as FlowItem;
-            if (currentItem?.type === "text-input" && currentItem.variable) {
+            if (currentItem?.type === "text-input" && currentItem.data) {
               setVariables(prev => ({
                 ...prev,
-                [currentItem.variable!]: currentInput
+                [currentItem.data!]: currentInput
               }));
             }
             setIsWaitingForInput(false);
@@ -309,8 +309,8 @@ export default function Player({ data }: PlayerProps) {
           <TextInputBlock
             prompt={item.prompt!}
             inputType={item.inputType!}
-            variable={item.variable!}
-            value={isActive ? currentInput : variables[item.variable!] || ""}
+            data={item.data!}
+            value={isActive ? currentInput : variables[item.data!] || ""}
             onChange={setCurrentInput}
             isActive={isActive}
             suppressUntilTs={suppressEnterUntilRef.current}

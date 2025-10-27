@@ -21,7 +21,7 @@
       "type": "text-input",
       "prompt": "What is your biggest fear?",
       "inputType": "paragraph",
-      "variable": "biggest_fear"
+      "data": "biggest_fear"
     },
     {
       "type": "text",
@@ -31,13 +31,13 @@
       "type": "text-input",
       "prompt": "List 3 situations where fear helped you:",
       "inputType": "bullet-points",
-      "variable": "fear_helpful_situations"
+      "data": "fear_helpful_situations"
     },
     {
       "type": "text-input",
       "prompt": "List 3 situations where fear helped you the most:",
       "inputType": "bullet-points",
-      "variable": "fear_helpful_situations2"
+      "data": "fear_helpful_situations2"
     },
     {
       "type": "text",
@@ -47,7 +47,7 @@
       "type": "text-input",
       "prompt": "What do you fear about fear itself?",
       "inputType": "single-line",
-      "variable": "fear_of_fear"
+      "data": "fear_of_fear"
     },
     {
       "type": "text",
@@ -66,7 +66,7 @@
       "content": "Today we will dig into your guts, sample your deepest fear, and put it on a microscope. Cheers."
     }
   ],
-  "variables": {
+  "data": {
     "biggest_fear": "",
     "fear_helpful_situations": "",
     "fear_helpful_situations2": "",

@@ -7,7 +7,7 @@ import DraftEditor from '../DraftEditor';
 interface TextInputBlockProps {
   prompt: string;
   inputType: "bullet-points" | "paragraph" | "single-line";
-  variable: string;
+  data: string;
   value: string;
   onChange: (value: string) => void;
   isActive: boolean;
@@ -17,7 +17,7 @@ interface TextInputBlockProps {
 export default function TextInputBlock({ 
   prompt, 
   inputType, 
-  variable, 
+  data, 
   value, 
   onChange, 
   isActive,
