@@ -164,7 +164,7 @@ export default function Home() {
               opacity: 1,
               y: 0,
               duration: 1.2,
-              stagger: 0.01,
+              stagger: 0.015,
               ease: "power2.out",
               onComplete: () => {
                 setIsAnimating(false);
