@@ -31,6 +31,7 @@ export default function Home() {
   const [variables, setVariables] = useState<Record<string, string>>(fearData.variables);
   const [isWaitingForInput, setIsWaitingForInput] = useState(false);
   const [currentInput, setCurrentInput] = useState("");
+  const [isAnimating, setIsAnimating] = useState(false);
   const textBlocksRef = useRef<(HTMLDivElement | null)[]>([]);
   const singleLineInputRef = useRef<HTMLInputElement | null>(null);
   const suppressEnterUntilRef = useRef<number>(0);
@@ -150,6 +151,7 @@ export default function Home() {
         
         if (currentItem?.type === "text") {
           // Only animate text blocks, not input fields
+          setIsAnimating(true);
           const split = new SplitText(latestElement, { type: "words" });
           const words = split.words;
           
@@ -161,13 +163,17 @@ export default function Home() {
             gsap.to(words, {
               opacity: 1,
               y: 0,
-              duration: 0.8,
+              duration: 1.2,
               stagger: 0.01,
-              ease: "power2.out"
+              ease: "power2.out",
+              onComplete: () => {
+                setIsAnimating(false);
+              }
             });
           }, 200);
         } else if (currentItem?.type === "text-input") {
           // For text-input blocks, animate the prompt text immediately
+          setIsAnimating(true);
           const promptElement = latestElement.querySelector('.prompt-text');
           if (promptElement) {
             const split = new SplitText(promptElement, { type: "words" });
@@ -180,10 +186,16 @@ export default function Home() {
             gsap.to(words, {
               opacity: 1,
               y: 0,
-              duration: 0.8,
+              duration: 1.2,
               stagger: 0.01,
-              ease: "power2.out"
+              ease: "power2.out",
+              onComplete: () => {
+                setIsAnimating(false);
+              }
             });
+          } else {
+            // If no prompt element, just set animating to false
+            setIsAnimating(false);
           }
           
           // Ensure the rest of the element is visible
@@ -212,30 +224,33 @@ export default function Home() {
     const updateOpacity = () => {
       if (displayedItems.length === 0) return;
 
-      const latestIndex = displayedItems.length - 1;
-      const latestElement = textBlocksRef.current[latestIndex];
+      // Use second-to-last block if animating, otherwise use latest
+      const referenceIndex = isAnimating && displayedItems.length > 1 
+        ? displayedItems.length - 2 
+        : displayedItems.length - 1;
       
-      if (!latestElement) return;
+      const referenceElement = textBlocksRef.current[referenceIndex];
+      
+      if (!referenceElement) return;
 
       const windowHeight = window.innerHeight;
-      const latestElementRect = latestElement.getBoundingClientRect();
-      const latestElementTop = latestElementRect.top;
-      const latestElementHeight = latestElementRect.height;
-      const latestElementBottom = latestElementTop + latestElementHeight;
+      const referenceElementRect = referenceElement.getBoundingClientRect();
+      const referenceElementTop = referenceElementRect.top;
       
-      // Check if latest block is above 50vh (relative to viewport)
-      const isLatestAbove50vh = latestElementTop < windowHeight * 0.5;
+      // Check if reference block is above 50vh (relative to viewport)
+      const isReferenceAbove50vh = referenceElementTop < windowHeight * 0.5;
       
       // Debug logging
-      console.log('Latest element top:', latestElementTop, '50vh:', windowHeight * 0.5, 'Above 50vh:', isLatestAbove50vh);
+      console.log('Reference element top:', referenceElementTop, '50vh:', windowHeight * 0.5, 'Above 50vh:', isReferenceAbove50vh, 'Animating:', isAnimating);
       
       // Animate all blocks
       textBlocksRef.current.forEach((element, index) => {
         if (!element) return;
         
-        if (isLatestAbove50vh) {
-          // If latest block is above 50vh, latest block is full opacity, others are 50%
-          const targetOpacity = index === latestIndex ? 1 : 0.5;
+        if (isReferenceAbove50vh) {
+          // If reference block is above 50vh, latest block is full opacity, others are 20%
+          const latestIndex = displayedItems.length - 1;
+          const targetOpacity = index === latestIndex ? 1 : 0.25;
           console.log(`Block ${index}: opacity ${targetOpacity}`);
           gsap.to(element, {
             opacity: targetOpacity,
@@ -268,7 +283,7 @@ export default function Home() {
     return () => {
       window.removeEventListener('scroll', handleScroll);
     };
-  }, [displayedItems]);
+  }, [displayedItems, isAnimating]);
 
   return (
     <div className="min-h-screen bg-zinc-50 font-sans dark:bg-black">
