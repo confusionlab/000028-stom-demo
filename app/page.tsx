@@ -92,7 +92,12 @@ export default function Home() {
               ref={el => { textBlocksRef.current[index] = el; }}
               className="p-12 text-2xl text-gray-800 dark:text-gray-200 whitespace-normal break-normal font-serif"
             >
-              {item.content}
+              {item.content.split('\n').map((line, lineIndex) => (
+                <span key={lineIndex}>
+                  {line}
+                  {lineIndex < item.content.split('\n').length - 1 && <br />}
+                </span>
+              ))}
             </div>
           ))}
         </div>
