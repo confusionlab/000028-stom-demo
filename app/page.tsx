@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { gsap } from "gsap";
 import { SplitText } from "gsap/SplitText";
 import { ScrollToPlugin } from "gsap/ScrollToPlugin";
-import { convertFromRaw } from "draft-js";
+import { convertFromRaw, stateToHTML } from "draft-js";
 import fearData from "../fear.json";
 import DraftEditor from "../components/DraftEditor";
 
@@ -213,17 +213,25 @@ export default function Home() {
                   {variables[item.variable!] && (
                     <div className="text-gray-800 dark:text-gray-200 font-serif text-3xl leading-relaxed">
                       {item.inputType === "bullet-points" ? (
-                        <div className="whitespace-pre-wrap">
-                          {(() => {
-                            try {
-                              const rawContent = JSON.parse(variables[item.variable!]);
-                              const contentState = convertFromRaw(rawContent);
-                              return contentState.getPlainText();
-                            } catch {
-                              return variables[item.variable!];
-                            }
-                          })()}
-                        </div>
+                        <div 
+                          className="whitespace-pre-wrap"
+                          dangerouslySetInnerHTML={{
+                            __html: (() => {
+                              try {
+                                const rawContent = JSON.parse(variables[item.variable!]);
+                                // Filter out empty blocks
+                                const filteredBlocks = rawContent.blocks.filter(block => 
+                                  block.text.trim() !== '' || block.type === 'unordered-list-item'
+                                );
+                                const filteredContent = { ...rawContent, blocks: filteredBlocks };
+                                const contentState = convertFromRaw(filteredContent);
+                                return stateToHTML(contentState);
+                              } catch {
+                                return variables[item.variable!];
+                              }
+                            })()
+                          }}
+                        />
                       ) : (
                         <div className="whitespace-pre-wrap">
                           {(() => {

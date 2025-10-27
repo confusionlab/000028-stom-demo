@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from 'react';
-import { Editor, EditorState, RichUtils, ContentState, convertToRaw, convertFromRaw } from 'draft-js';
+import { Editor, EditorState, RichUtils, ContentState, convertToRaw, convertFromRaw, Modifier } from 'draft-js';
 import { gsap } from 'gsap';
 import 'draft-js/dist/Draft.css';
 
@@ -77,6 +77,7 @@ export default function DraftEditor({ value, onChange, placeholder, inputType, s
   const handleKeyCommand = (command: string) => {
     if (inputType === 'bullet-points') {
       if (command === 'unordered-list-item') {
+        // Always create bullet point, never toggle off
         const newState = RichUtils.toggleBlockType(editorState, 'unordered-list-item');
         handleChange(newState);
         return 'handled';
@@ -113,18 +114,46 @@ export default function DraftEditor({ value, onChange, placeholder, inputType, s
       }
     }
     
-    // Handle bullet point creation shortcuts
+    // Handle bullet point behavior
     if (inputType === 'bullet-points') {
       if (e.key === '*' && !e.shiftKey) {
         // Let handleBeforeInput handle this
         return;
       }
-      if (e.key === 'Enter' && !e.shiftKey) {
-        // Create new bullet point on Enter
-        const newState = RichUtils.toggleBlockType(editorState, 'unordered-list-item');
-        handleChange(newState);
-        e.preventDefault();
-        return;
+      if (e.key === 'Enter') {
+        if (e.shiftKey) {
+          // Shift+Enter: Create regular line break (let default behavior handle it)
+          return;
+        } else {
+          // Enter: Always create new bullet point
+          e.preventDefault();
+          const contentState = editorState.getCurrentContent();
+          const selection = editorState.getSelection();
+          
+          // Insert a new line
+          const newContentState = Modifier.splitBlock(contentState, selection);
+          const newEditorState = EditorState.push(editorState, newContentState, 'split-block');
+          
+          // Get the new selection (should be on the new line)
+          const newSelection = newEditorState.getSelection();
+          const newBlockKey = newSelection.getStartKey();
+          
+          // Force the new block to be a bullet point
+          const finalContentState = Modifier.setBlockType(
+            newContentState,
+            newSelection,
+            'unordered-list-item'
+          );
+          
+          const finalEditorState = EditorState.push(
+            newEditorState,
+            finalContentState,
+            'change-block-type'
+          );
+          
+          handleChange(finalEditorState);
+          return;
+        }
       }
     }
   };
