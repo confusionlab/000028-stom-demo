@@ -102,6 +102,11 @@ export default function Home() {
           ))}
         </div>
       </main>
+      
+      {/* Fixed Enter indicator */}
+      <div className="fixed bottom-6 right-6 text-xs text-gray-400 dark:text-gray-500 font-inter">
+        Enter
+      </div>
     </div>
   );
 }
