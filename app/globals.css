@@ -57,7 +57,7 @@ body {
   font-family: var(--font-eb-garamond), serif;
   font-size: 1.875rem; /* text-3xl */
   color: rgb(31 41 55); /* text-gray-800 */
-  line-height: 1.5;
+  line-height: 1.625; /* leading-relaxed */
 }
 
 .dark .DraftEditor-root {

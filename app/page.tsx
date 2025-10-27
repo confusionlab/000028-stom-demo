@@ -211,7 +211,7 @@ export default function Home() {
                     {item.prompt}
                   </div>
                   {variables[item.variable!] && (
-                    <div className="text-gray-700 dark:text-gray-300">
+                    <div className="text-gray-800 dark:text-gray-200 font-serif text-3xl leading-relaxed">
                       {item.inputType === "bullet-points" ? (
                         <div className="whitespace-pre-wrap">
                           {(() => {
