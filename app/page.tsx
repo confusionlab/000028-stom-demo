@@ -223,12 +223,13 @@ export default function Home() {
                               
                               // Convert to bullet points manually
                               const lines = plainText.split('\n').filter(line => line.trim() !== '');
-                              return lines.map((line, index) => (
-                                <div key={index} className="flex items-start">
-                                  <span className="mr-2">•</span>
-                                  <span>{line}</span>
-                                </div>
-                              ));
+                              return (
+                                <ul className="bullet-list-item">
+                                  {lines.map((line, index) => (
+                                    <li key={index}>{line}</li>
+                                  ))}
+                                </ul>
+                              );
                             } catch {
                               return variables[item.variable!];
                             }
