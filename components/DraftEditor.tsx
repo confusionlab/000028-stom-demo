@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from 'react';
-import { Editor, EditorState, RichUtils, convertFromRaw, convertToRaw, ContentState } from 'draft-js';
+import { Editor, EditorState, RichUtils, ContentState, convertToRaw, convertFromRaw } from 'draft-js';
 import 'draft-js/dist/Draft.css';
 
 interface DraftEditorProps {
@@ -9,42 +9,57 @@ interface DraftEditorProps {
   onChange: (value: string) => void;
   placeholder?: string;
   inputType: 'bullet-points' | 'paragraph' | 'single-line';
-  onFocus?: () => void;
+  suppressUntilTs?: number; // timestamp in ms; ignore Enter until after this
 }
 
-export default function DraftEditor({ value, onChange, placeholder, inputType, onFocus }: DraftEditorProps) {
+export default function DraftEditor({ value, onChange, placeholder, inputType, suppressUntilTs }: DraftEditorProps) {
   const [editorState, setEditorState] = useState(() => {
     if (value) {
-      // Create editor state from plain text
-      const contentState = ContentState.createFromText(value);
-      return EditorState.createWithContent(contentState);
+      try {
+        // Try to parse as Draft.js raw content first
+        const rawContent = JSON.parse(value);
+        const contentState = convertFromRaw(rawContent);
+        return EditorState.createWithContent(contentState);
+      } catch {
+        // If parsing fails, create from plain text
+        const contentState = ContentState.createFromText(value);
+        return EditorState.createWithContent(contentState);
+      }
     }
+    
+    // For bullet-points, start with a bullet point
+    if (inputType === 'bullet-points') {
+      const contentState = ContentState.createFromText('');
+      const editorState = EditorState.createWithContent(contentState);
+      return RichUtils.toggleBlockType(editorState, 'unordered-list-item');
+    }
+    
     return EditorState.createEmpty();
   });
 
   const editorRef = useRef<Editor>(null);
 
+  // Auto-focus when component mounts
   useEffect(() => {
-    if (onFocus) {
-      onFocus();
+    if (editorRef.current) {
+      editorRef.current.focus();
     }
   }, []);
 
   const handleChange = (newEditorState: EditorState) => {
     setEditorState(newEditorState);
     const contentState = newEditorState.getCurrentContent();
-    const raw = convertToRaw(contentState);
     
-    // Convert to plain text for storage
-    const plainText = contentState.getPlainText();
-    onChange(plainText);
+    // Store as Draft.js raw content to preserve formatting
+    const raw = convertToRaw(contentState);
+    onChange(JSON.stringify(raw));
   };
 
   const handleKeyCommand = (command: string) => {
     if (inputType === 'bullet-points') {
       if (command === 'unordered-list-item') {
         const newState = RichUtils.toggleBlockType(editorState, 'unordered-list-item');
-        setEditorState(newState);
+        handleChange(newState);
         return 'handled';
       }
     }
@@ -54,21 +69,49 @@ export default function DraftEditor({ value, onChange, placeholder, inputType, o
   const handleBeforeInput = (chars: string) => {
     if (inputType === 'bullet-points' && chars === '*') {
       const newState = RichUtils.toggleBlockType(editorState, 'unordered-list-item');
-      setEditorState(newState);
+      handleChange(newState);
       return 'handled';
     }
     return 'not-handled';
   };
 
   const blockStyleFn = (block: any) => {
-    if (inputType === 'bullet-points') {
-      return 'bullet-list-item';
+    switch (block.getType()) {
+      case 'unordered-list-item':
+        return 'bullet-list-item';
+      default:
+        return '';
     }
-    return '';
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    // If there's a suppression window active, ignore the first Enter
+    if (suppressUntilTs && Date.now() < suppressUntilTs) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+    }
+    
+    // Handle bullet point creation shortcuts
+    if (inputType === 'bullet-points') {
+      if (e.key === '*' && !e.shiftKey) {
+        // Let handleBeforeInput handle this
+        return;
+      }
+      if (e.key === 'Enter' && !e.shiftKey) {
+        // Create new bullet point on Enter
+        const newState = RichUtils.toggleBlockType(editorState, 'unordered-list-item');
+        handleChange(newState);
+        e.preventDefault();
+        return;
+      }
+    }
   };
 
   return (
-    <div className="w-full">
+    <div className="w-full" onKeyDown={handleKeyDown}>
       <Editor
         ref={editorRef}
         editorState={editorState}

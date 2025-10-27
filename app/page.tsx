@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import { gsap } from "gsap";
 import { SplitText } from "gsap/SplitText";
 import { ScrollToPlugin } from "gsap/ScrollToPlugin";
+import { convertFromRaw } from "draft-js";
 import fearData from "../fear.json";
 import DraftEditor from "../components/DraftEditor";
 
@@ -30,7 +31,8 @@ export default function Home() {
   const [isWaitingForInput, setIsWaitingForInput] = useState(false);
   const [currentInput, setCurrentInput] = useState("");
   const textBlocksRef = useRef<(HTMLDivElement | null)[]>([]);
-  const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
+  const singleLineInputRef = useRef<HTMLInputElement | null>(null);
+  const suppressEnterUntilRef = useRef<number>(0);
 
   useEffect(() => {
     const handleKeyPress = (event: KeyboardEvent) => {
@@ -38,8 +40,11 @@ export default function Home() {
           if (isWaitingForInput) {
             // Only submit on Command+Enter (Mac) or Ctrl+Enter (Windows/Linux)
             if (event.metaKey || event.ctrlKey) {
+              // prevent the Enter from bleeding into the newly focused editor
+              event.preventDefault();
+              event.stopPropagation();
               // Save the input and continue
-              const currentItem = fearData.flow[currentIndex - 1];
+              const currentItem = fearData.flow[currentIndex - 1] as FlowItem;
               if (currentItem?.type === "text-input" && currentItem.variable) {
                 setVariables(prev => ({
                   ...prev,
@@ -51,9 +56,11 @@ export default function Home() {
               
               // Automatically move to next item if available
               if (currentIndex < fearData.flow.length) {
-                const nextItem = fearData.flow[currentIndex];
-                setDisplayedItems(prev => [...prev, nextItem]);
+                const nextItem = fearData.flow[currentIndex] as FlowItem;
+                setDisplayedItems((prev: FlowItem[]) => [...prev, nextItem]);
                 setCurrentIndex(prev => prev + 1);
+                // brief suppression window to avoid ghost Enter creating newline in new editor
+                suppressEnterUntilRef.current = Date.now() + 300;
                 
                 // If next item is also text-input, wait for input
                 if (nextItem.type === "text-input") {
@@ -62,9 +69,14 @@ export default function Home() {
               }
             }
           } else if (currentIndex < fearData.flow.length) {
-          const currentItem = fearData.flow[currentIndex];
-          setDisplayedItems(prev => [...prev, currentItem]);
+          // prevent default to avoid the Enter key affecting the next focused editor
+          event.preventDefault();
+          event.stopPropagation();
+          const currentItem = fearData.flow[currentIndex] as FlowItem;
+          setDisplayedItems((prev: FlowItem[]) => [...prev, currentItem]);
           setCurrentIndex(prev => prev + 1);
+          // brief suppression window to avoid ghost Enter creating newline in new editor
+          suppressEnterUntilRef.current = Date.now() + 300;
           
           // If it's a text-input, wait for user input
           if (currentItem.type === "text-input") {
@@ -81,17 +93,14 @@ export default function Home() {
   // Auto-focus input when waiting for input
   useEffect(() => {
     if (isWaitingForInput) {
-      // Small delay to ensure DOM is updated
-      setTimeout(() => {
-        // Draft.js will handle focus automatically
-      }, 100);
+      // Draft.js will handle focus automatically when component mounts
     }
   }, [isWaitingForInput]);
 
   // Auto-show first block on page load
   useEffect(() => {
     if (currentIndex === 0 && fearData.flow.length > 0) {
-      const firstItem = fearData.flow[0];
+      const firstItem = fearData.flow[0] as FlowItem;
       setDisplayedItems([firstItem]);
       setCurrentIndex(1);
       
@@ -185,14 +194,28 @@ export default function Home() {
                   {variables[item.variable!] && (
                     <div className="text-gray-700 dark:text-gray-300">
                       {item.inputType === "bullet-points" ? (
-                        <ul className="list-disc list-inside space-y-2">
-                          {variables[item.variable!].split('\n').map((point, i) => (
-                            <li key={i}>{point.trim()}</li>
-                          ))}
-                        </ul>
+                        <div className="whitespace-pre-wrap">
+                          {(() => {
+                            try {
+                              const rawContent = JSON.parse(variables[item.variable!]);
+                              const contentState = convertFromRaw(rawContent);
+                              return contentState.getPlainText();
+                            } catch {
+                              return variables[item.variable!];
+                            }
+                          })()}
+                        </div>
                       ) : (
                         <div className="whitespace-pre-wrap">
-                          {variables[item.variable!]}
+                          {(() => {
+                            try {
+                              const rawContent = JSON.parse(variables[item.variable!]);
+                              const contentState = convertFromRaw(rawContent);
+                              return contentState.getPlainText();
+                            } catch {
+                              return variables[item.variable!];
+                            }
+                          })()}
                         </div>
                       )}
                     </div>
@@ -206,11 +229,7 @@ export default function Home() {
                           onChange={setCurrentInput}
                           placeholder="• Enter each point on a new line..."
                           inputType="bullet-points"
-                          onFocus={() => {
-                            if (inputRef.current) {
-                              inputRef.current.focus();
-                            }
-                          }}
+                          suppressUntilTs={suppressEnterUntilRef.current}
                         />
                       ) : item.inputType === "paragraph" ? (
                         <DraftEditor
@@ -218,15 +237,11 @@ export default function Home() {
                           onChange={setCurrentInput}
                           placeholder="Write your response here..."
                           inputType="paragraph"
-                          onFocus={() => {
-                            if (inputRef.current) {
-                              inputRef.current.focus();
-                            }
-                          }}
+                          suppressUntilTs={suppressEnterUntilRef.current}
                         />
                       ) : (
                         <input
-                          ref={inputRef}
+                          ref={singleLineInputRef}
                           type="text"
                           value={currentInput}
                           onChange={(e) => setCurrentInput(e.target.value)}
