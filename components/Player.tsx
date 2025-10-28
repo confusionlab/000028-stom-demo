@@ -26,6 +26,7 @@ interface FlowItem {
   ai?: AIProcessingConfig;
   topText?: string;
   mainText?: string;
+  bottomText?: string;
 }
 
 interface FearData {
@@ -414,7 +415,7 @@ export default function Player({ data }: PlayerProps) {
           />
         );
       case "card-stack":
-        return <CardStackBlock data={item.data} variables={variables} />;
+        return <CardStackBlock data={item.data} variables={variables} topText={item.topText} bottomText={item.bottomText} />;
       default:
         return null;
     }

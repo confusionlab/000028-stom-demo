@@ -68,7 +68,9 @@
     },
     {
       "type": "card-stack",
-      "data": "fears"
+      "data": "fears",
+      "topText": "STOM",
+      "bottomText": "Hello, Fear"
     }
     
   ],

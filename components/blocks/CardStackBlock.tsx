@@ -15,9 +15,11 @@ interface CardData {
 interface CardStackBlockProps {
   data?: string;
   variables?: Record<string, string | string[] | Record<string, any>>;
+  topText?: string;
+  bottomText?: string;
 }
 
-export default function CardStackBlock({ data, variables }: CardStackBlockProps) {
+export default function CardStackBlock({ data, variables, topText, bottomText }: CardStackBlockProps) {
   const getCardData = (): CardData[] => {
     if (data && variables) {
       const dataValue = variables[data];
@@ -52,14 +54,14 @@ export default function CardStackBlock({ data, variables }: CardStackBlockProps)
   return (
     <BlockWrapper maxWidth="full">
       <div className="py-10 w-screen -mx-8">
-        <div className="flex gap-4 overflow-x-scroll px-8 pb-4 justify-center">
+        <div className="flex gap-8 overflow-x-scroll px-8 pb-4">
           {cards.map((card, index) => (
             <div key={index} className="shrink-0">
               <Card
                 textContent={card.textContent}
                 bgColor={card.bgColor}
-                textTop={card.textTop}
-                textBottom={card.textBottom}
+                textTop={topText}
+                textBottom={bottomText}
                 imageUrl={card.imageUrl}
               />
             </div>
