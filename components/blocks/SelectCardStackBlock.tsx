@@ -106,13 +106,15 @@ export default function SelectCardStackBlock({
       const targets = cardRefs.current.filter((el): el is HTMLDivElement => !!el);
       if (targets.length === 0) return;
 
+      const CARD_WIDTH = 192;
       gsap.killTweensOf(targets);
-      targets.forEach(t => (t.style.willChange = 'transform, opacity'));
+      targets.forEach(t => (t.style.willChange = 'transform, opacity, width'));
 
       gsap.set(targets, {
         opacity: 0,
         y: 100,
         rotation: (i: number) => cardRotations[i],
+        width: CARD_WIDTH,
       });
 
       gsap.to(targets, {
@@ -146,9 +148,15 @@ export default function SelectCardStackBlock({
       // Animate card back
       const cardElement = cardRefs.current[index];
       if (cardElement) {
-        cardElement.style.position = '';
-        cardElement.style.zIndex = '';
-        gsap.to(cardElement, {
+        const tl = gsap.timeline();
+        const CARD_WIDTH = 192;
+        tl.to(cardElement, {
+          width: CARD_WIDTH,
+          duration: 0.2,
+          ease: 'power2.out'
+        })
+        .set(cardElement, { position: '', zIndex: '' })
+        .to(cardElement, {
           x: 0,
           y: cardYTranslations[index],
           rotation: cardRotations[index],
@@ -182,6 +190,9 @@ export default function SelectCardStackBlock({
         const targetX = containerRect.left + startX + selectedIndex * (cardWidth + gap) - cardRect.left;
         const targetY = containerRect.bottom - 280 - cardRect.top; // 256px card + 24px spacing
         
+        // Shrink wrapper width to smoothly close gap while animating card out
+        gsap.to(cardElement, { width: 0, duration: 0.3, ease: 'power2.out' });
+
         gsap.to(cardElement, {
           x: targetX,
           y: targetY,
@@ -283,4 +294,3 @@ export default function SelectCardStackBlock({
     </BlockWrapper>
   );
 }
-
