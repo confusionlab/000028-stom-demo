@@ -421,6 +421,7 @@ export default function Player({ data }: PlayerProps) {
       case "select-card-stack":
         return (
           <SelectCardStackBlock 
+            prompt={item.prompt}
             data={item.data} 
             variables={variables} 
             topText={item.topText} 

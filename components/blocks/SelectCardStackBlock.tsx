@@ -4,6 +4,7 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { gsap } from 'gsap';
 import Card from '../Card';
 import BlockWrapper from './BlockWrapper';
+import { parseMarkdown } from '../../lib/markdown';
 
 interface CardData {
   textContent: string;
@@ -14,6 +15,7 @@ interface CardData {
 }
 
 interface SelectCardStackBlockProps {
+  prompt?: string;
   data?: string;
   variables?: Record<string, string | string[] | Record<string, any>>;
   topText?: string;
@@ -24,6 +26,7 @@ interface SelectCardStackBlockProps {
 }
 
 export default function SelectCardStackBlock({ 
+  prompt,
   data, 
   variables, 
   topText, 
@@ -397,8 +400,16 @@ export default function SelectCardStackBlock({
   }
 
   return (
-    <BlockWrapper maxWidth="full">
-      <div ref={containerRef} className="py-10 pb-16 w-screen -mx-8 relative h-fit">
+    <>
+      {prompt && (
+        <BlockWrapper>
+          <div className="text-center">
+            {parseMarkdown(prompt)}
+          </div>
+        </BlockWrapper>
+      )}
+      <BlockWrapper maxWidth="full">
+        <div ref={containerRef} className="py-10 pb-16 w-screen -mx-8 relative h-fit">
         <div 
           ref={scrollRef}
           className="flex overflow-x-scroll px-[188px] py-14 pb-[372px] scrollbar-hide h-[660px]"
@@ -451,7 +462,8 @@ export default function SelectCardStackBlock({
           ))}
         </div>
         
-      </div>
-    </BlockWrapper>
+        </div>
+      </BlockWrapper>
+    </>
   );
 }
