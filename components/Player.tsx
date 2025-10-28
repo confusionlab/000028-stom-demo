@@ -636,7 +636,7 @@ export default function Player({ data }: PlayerProps) {
 
   // Build background style with smooth transitions
   const backgroundStyle: React.CSSProperties = {
-    transition: 'background-color 0.8s ease, background-image 0.8s ease, background-size 0.8s ease',
+    transition: 'background-color 0.8s ease, background-image 0.8s ease, background-size 0.8s ease, opacity 0.8s ease',
     minHeight: '100vh',
   };
   
@@ -652,6 +652,7 @@ export default function Player({ data }: PlayerProps) {
     backgroundStyle.backgroundSize = 'cover';
     backgroundStyle.backgroundPosition = 'center';
     backgroundStyle.backgroundRepeat = 'no-repeat';
+    backgroundStyle.backgroundAttachment = 'fixed';
   }
 
   return (
