@@ -228,84 +228,77 @@ export default function SelectCardStackBlock({
       if (cardElement && containerRef.current && scrollRef.current) {
         const CARD_WIDTH = 192;
         const CARD_GAP = 32;
-        const cardRect = cardElement.getBoundingClientRect();
         const containerRect = containerRef.current.getBoundingClientRect();
         const scrollContainer = scrollRef.current;
-        
-        // Find the target position where card should return (based on original index)
-        // We need to find where in the current flow this card should be
+
+        // Find the target element position based on original index
         const targetIndex = index;
         let targetElement: Element | null = null;
-        
-        // Find the card element at the target index position
         for (let i = 0; i < scrollContainer.children.length; i++) {
           if (cardRefs.current[targetIndex] === scrollContainer.children[i]) {
             targetElement = scrollContainer.children[i];
             break;
           }
         }
-        
-        // If we can't find exact position, use the card at target index or insert at end
         if (!targetElement && cardRefs.current[targetIndex]) {
           targetElement = cardRefs.current[targetIndex];
         }
-        
+
         // Create placeholder that will grow
         const placeholder = document.createElement('div');
         placeholder.style.width = '0px';
         placeholder.style.height = `${cardElement.offsetHeight}px`;
         placeholder.style.flexShrink = '0';
         placeholder.style.opacity = '0';
-        
+
         // Insert placeholder where the card should return
         if (targetElement && targetElement.parentNode === scrollContainer) {
           scrollContainer.insertBefore(placeholder, targetElement);
         } else {
           scrollContainer.appendChild(placeholder);
         }
-        
-        // Get placeholder position after insertion
-        const placeholderRect = placeholder.getBoundingClientRect();
-        const targetX = placeholderRect.left - cardRect.left;
-        const targetY = cardYTranslations[index] - (cardRect.top - containerRect.top);
-        
-        // Animate placeholder growing and card moving back simultaneously
-        gsap.to(placeholder, {
-          width: CARD_WIDTH + CARD_GAP,
-          duration: 0.4,
-          ease: 'power2.inOut',
-          onComplete: () => {
-            // Once animations complete, replace placeholder with card
-            // Reset all card styles to return to normal flow
-            gsap.set(cardElement, { 
-              clearProps: 'all'
-            });
-            cardElement.style.position = '';
-            cardElement.style.width = '';
-            
-            // Replace placeholder with card
-            if (placeholder.parentNode) {
-              placeholder.replaceWith(cardElement);
+
+        // Measure on next frame to ensure layout is updated
+        requestAnimationFrame(() => {
+          const placeholderRect = placeholder.getBoundingClientRect();
+          const cardRectNow = cardElement.getBoundingClientRect();
+
+          // Ensure card is positioned absolutely relative to container at its current spot
+          cardElement.style.position = 'absolute';
+          cardElement.style.left = `${cardRectNow.left - containerRect.left}px`;
+          cardElement.style.top = `${cardRectNow.top - containerRect.top}px`;
+          cardElement.style.zIndex = '1000';
+
+          const targetLeft = placeholderRect.left - containerRect.left;
+          const targetTop = placeholderRect.top - containerRect.top + (cardYTranslations[index] || 0);
+
+          // Animate placeholder growing and card moving back simultaneously
+          gsap.to(placeholder, {
+            width: CARD_WIDTH + CARD_GAP,
+            duration: 0.4,
+            ease: 'power2.inOut',
+            onComplete: () => {
+              // Replace placeholder with card and reset inline styles
+              if (placeholder.parentNode) {
+                placeholder.replaceWith(cardElement);
+              }
+              cardElement.style.position = '';
+              cardElement.style.left = '';
+              cardElement.style.top = '';
+              cardElement.style.zIndex = '';
+              // Ensure card gets its normal width in flow
+              gsap.set(cardElement, { width: CARD_WIDTH + CARD_GAP, rotation: cardRotations[index] || 0, y: cardYTranslations[index] || 0 });
             }
-            
-            // Ensure card has proper rotation and position
-            gsap.set(cardElement, {
-              rotation: cardRotations[index],
-              y: cardYTranslations[index],
-              width: CARD_WIDTH + CARD_GAP
-            });
-          }
-        });
-        
-        // Animate card back to placeholder position simultaneously
-        gsap.to(cardElement, {
-          x: targetX,
-          y: targetY,
-          rotation: cardRotations[index],
-          scale: 1,
-          width: CARD_WIDTH + CARD_GAP,
-          duration: 0.4,
-          ease: 'power2.inOut'
+          });
+
+          gsap.to(cardElement, {
+            left: targetLeft,
+            top: targetTop,
+            rotation: cardRotations[index] || 0,
+            scale: 1,
+            duration: 0.4,
+            ease: 'power2.inOut'
+          });
         });
       }
       layoutSelectedCards(newSelected);
