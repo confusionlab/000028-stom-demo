@@ -146,7 +146,7 @@ export default function SelectCardStackBlock({
     const cardHeight = cardRefs.current[selectedArray[0]]?.offsetHeight ?? 256;
     const totalWidth = selectedArray.length * CARD_WIDTH + Math.max(0, selectedArray.length - 1) * CARD_GAP;
     const startLeft = (containerWidth - totalWidth) / 2;
-    const targetTop = containerRef.current.clientHeight - cardHeight - CARD_BOTTOM_OFFSET - 60;
+    const targetTop = containerRef.current.clientHeight - cardHeight - CARD_BOTTOM_OFFSET - 90;
 
     selectedArray.forEach((cardIndex, position) => {
       if (excludeIndex !== undefined && cardIndex === excludeIndex) return; // skip animating the new one here
@@ -189,7 +189,7 @@ export default function SelectCardStackBlock({
     const cardHeight = cardRefs.current[index]?.offsetHeight ?? 256;
     const totalWidth = selectedSet.size * CARD_WIDTH + Math.max(0, selectedSet.size - 1) * CARD_GAP;
     const startLeft = (containerWidth - totalWidth) / 2;
-    const targetTop = containerRef.current.clientHeight - cardHeight - CARD_BOTTOM_OFFSET - 60;
+    const targetTop = containerRef.current.clientHeight - cardHeight - CARD_BOTTOM_OFFSET - 90;
 
     const pos = Array.from(selectedSet).indexOf(index);
     const el = cardRefs.current[index];
@@ -401,7 +401,7 @@ export default function SelectCardStackBlock({
       <div ref={containerRef} className="py-10 pb-16 w-screen -mx-8 relative h-fit">
         <div 
           ref={scrollRef}
-          className="flex overflow-x-scroll px-[188px] py-14 pb-[372px] scrollbar-hide h-[630px]"
+          className="flex overflow-x-scroll px-[188px] py-14 pb-[372px] scrollbar-hide h-[660px]"
           style={{
             WebkitMaskImage: `linear-gradient(to right, rgba(0,0,0,${scrollState.canScrollLeft ? 0 : 1}) 0, rgba(0,0,0,1) ${scrollState.canScrollLeft ? '148px' : '0px'}, rgba(0,0,0,1) calc(100% - ${scrollState.canScrollRight ? '148px' : '0px'}), rgba(0,0,0,${scrollState.canScrollRight ? 0 : 1}) 100%)`,
             maskImage: `linear-gradient(to right, rgba(0,0,0,${scrollState.canScrollLeft ? 0 : 1}) 0, rgba(0,0,0,1) ${scrollState.canScrollLeft ? '148px' : '0px'}, rgba(0,0,0,1) calc(100% - ${scrollState.canScrollRight ? '148px' : '0px'}), rgba(0,0,0,${scrollState.canScrollRight ? 0 : 1}) 100%)`,
@@ -451,11 +451,6 @@ export default function SelectCardStackBlock({
           ))}
         </div>
         
-        {selectType === 'multi-select' && selectedIndices.size > 0 && (
-          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 text-sm text-gray-500 font-inter">
-            Selected: {selectedIndices.size}{limit ? ` / ${limit}` : ''} • Press ⌘+Enter to submit
-          </div>
-        )}
       </div>
     </BlockWrapper>
   );
