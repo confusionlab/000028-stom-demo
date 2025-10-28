@@ -25,7 +25,11 @@
     },
     {
       "type": "text",
-      "content": "Fear."
+      "content": "**Fear.**"
+    },
+    {
+      "type": "text",
+      "content": "This is *italic text* and this is **bold text**. You can also combine them: ***bold and italic***. Here's another example: ***fear itself***."
     },
     {
       "type": "text",

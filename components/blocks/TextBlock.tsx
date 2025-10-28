@@ -1,6 +1,7 @@
 "use client";
 
 import React from 'react';
+import { parseMarkdown } from '../../lib/markdown';
 
 interface TextBlockProps {
   content?: string;
@@ -36,12 +37,7 @@ export default function TextBlock({ content, data, variables }: TextBlockProps) 
 
   return (
     <div className="py-10">
-      {displayContent.split('\n').map((line, lineIndex) => (
-        <span key={lineIndex}>
-          {line}
-          {lineIndex < displayContent.split('\n').length - 1 && <br />}
-        </span>
-      ))}
+      {parseMarkdown(displayContent)}
     </div>
   );
 }
