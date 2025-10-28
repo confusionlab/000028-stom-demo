@@ -107,6 +107,7 @@ export default function SelectCardStackBlock({
       if (targets.length === 0) return;
 
       const CARD_WIDTH = 192;
+      const CARD_GAP = 32;
       gsap.killTweensOf(targets);
       targets.forEach(t => (t.style.willChange = 'transform, opacity, width'));
 
@@ -114,7 +115,7 @@ export default function SelectCardStackBlock({
         opacity: 0,
         y: 100,
         rotation: (i: number) => cardRotations[i],
-        width: CARD_WIDTH,
+        width: CARD_WIDTH + CARD_GAP, // Include gap in width
       });
 
       gsap.to(targets, {
@@ -150,8 +151,9 @@ export default function SelectCardStackBlock({
       if (cardElement) {
         const tl = gsap.timeline();
         const CARD_WIDTH = 192;
+        const CARD_GAP = 32;
         tl.to(cardElement, {
-          width: CARD_WIDTH,
+          width: CARD_WIDTH + CARD_GAP, // Restore width with gap
           duration: 0.2,
           ease: 'power2.out'
         })
@@ -191,6 +193,8 @@ export default function SelectCardStackBlock({
         const targetY = containerRect.bottom - 280 - cardRect.top; // 256px card + 24px spacing
         
         // Shrink wrapper width to smoothly close gap while animating card out
+        const CARD_WIDTH = 192;
+        const CARD_GAP = 32;
         gsap.to(cardElement, { width: 0, duration: 0.3, ease: 'power2.out' });
 
         gsap.to(cardElement, {
@@ -235,7 +239,7 @@ export default function SelectCardStackBlock({
       <div ref={containerRef} className="py-10 w-screen -mx-8 relative min-h-[400px]">
         <div 
           ref={scrollRef}
-          className="flex gap-8 overflow-x-scroll px-[188px] py-14 pb-[272px] scrollbar-hide"
+          className="flex overflow-x-scroll px-[188px] py-14 pb-[272px] scrollbar-hide"
           style={{
             WebkitMaskImage: `linear-gradient(to right, rgba(0,0,0,${scrollState.canScrollLeft ? 0 : 1}) 0, rgba(0,0,0,1) ${scrollState.canScrollLeft ? '148px' : '0px'}, rgba(0,0,0,1) calc(100% - ${scrollState.canScrollRight ? '148px' : '0px'}), rgba(0,0,0,${scrollState.canScrollRight ? 0 : 1}) 100%)`,
             maskImage: `linear-gradient(to right, rgba(0,0,0,${scrollState.canScrollLeft ? 0 : 1}) 0, rgba(0,0,0,1) ${scrollState.canScrollLeft ? '148px' : '0px'}, rgba(0,0,0,1) calc(100% - ${scrollState.canScrollRight ? '148px' : '0px'}), rgba(0,0,0,${scrollState.canScrollRight ? 0 : 1}) 100%)`,
