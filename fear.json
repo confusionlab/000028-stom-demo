@@ -6,16 +6,6 @@
       "mainText": "Hello, Fear"
     },
     {
-      "type": "text-input",
-      "prompt": "List 3 situations where fear helped you:",
-      "inputType": "bullet-points",
-      "data": "fear_helpful_situations",
-      "ai": {
-        "prompt": "Based on ${fear_helpful_situations}, pick the three most important ones and explain why each was significant.",
-        "data": "fear_helpful_situations_processed"
-      }
-    },
-    {
       "type": "text",
       "content": "\"Neurosis is always a substitute for legitimate suffering.\"\n— Carl Jung"
     },
@@ -25,11 +15,7 @@
     },
     {
       "type": "text",
-      "content": "**Fear.**"
-    },
-    {
-      "type": "text",
-      "content": "This is *italic text* and this is **bold text**. You can also combine them: ***bold and italic***. Here's another example: ***fear itself***."
+      "content": "*Fear.*"
     },
     {
       "type": "text",
@@ -59,26 +45,25 @@
       "type": "heading",
       "topText": "Chapter 1",
       "mainText": "Trivial Fear"
-    },
-    {
-      "type": "text",
-      "content": "Today we will dig into your guts, sample your deepest fear, and put it on a microscope. Cheers."
+    },{
+      "type": "text-input",
+      "prompt": "List 3 situations where fear helped you:",
+      "inputType": "bullet-points",
+      "data": "fear_helpful_situations",
+      "ai": {
+        "prompt": "Based on ${fear_helpful_situations}, pick the three most important ones and explain why each was significant.",
+        "data": "fear_helpful_situations_processed"
+      }
     },
     
     {
       "type": "text",
       "data": "fear_helpful_situations_processed"
     },
-    {
-      "type": "text",
-      "content": "Today we will dig into your guts, sample your deepest fear, and put it on a microscope. Cheers."
-    }
+    
   ],
   "data": {
-    "biggest_fear": "",
     "fear_helpful_situations": "",
-    "fear_helpful_situations_processed": "",
-    "fear_helpful_situations2": "",
-    "fear_of_fear": ""
+    "fear_helpful_situations_processed": ""
   }
 }
