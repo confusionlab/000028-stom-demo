@@ -217,7 +217,7 @@ export default function CardStackBlock({ data, variables, topText, bottomText }:
         {/* Edge fade via CSS mask on scroll container (more robust than overlay) */}
         <div 
           ref={scrollRef}
-          className="flex gap-8 overflow-x-scroll px-8 py-14 scrollbar-hide"
+          className="flex gap-8 overflow-x-scroll px-[188px] py-14 scrollbar-hide"
           style={{
             WebkitMaskImage: `linear-gradient(to right, rgba(0,0,0,${scrollState.canScrollLeft ? 0 : 1}) 0, rgba(0,0,0,1) ${scrollState.canScrollLeft ? '148px' : '0px'}, rgba(0,0,0,1) calc(100% - ${scrollState.canScrollRight ? '148px' : '0px'}), rgba(0,0,0,${scrollState.canScrollRight ? 0 : 1}) 100%)`,
             maskImage: `linear-gradient(to right, rgba(0,0,0,${scrollState.canScrollLeft ? 0 : 1}) 0, rgba(0,0,0,1) ${scrollState.canScrollLeft ? '148px' : '0px'}, rgba(0,0,0,1) calc(100% - ${scrollState.canScrollRight ? '148px' : '0px'}), rgba(0,0,0,${scrollState.canScrollRight ? 0 : 1}) 100%)`,
