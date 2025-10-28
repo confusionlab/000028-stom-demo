@@ -10,6 +10,22 @@ export function parseMarkdown(text: string): React.ReactNode[] {
       return <br key={lineIndex} />;
     }
 
+    // Blockquote support: lines starting with '>' (optionally preceded by spaces)
+    const isBlockquote = /^\s*>\s?/.test(line);
+    if (isBlockquote) {
+      const content = line.replace(/^\s*>\s?/, '');
+      const elements = parseInlineMarkdown(content);
+      return (
+        <blockquote
+          key={lineIndex}
+          className="border-l-2 border-gray-300 dark:border-gray-700 pl-4 italic text-gray-700 dark:text-gray-300"
+        >
+          {elements}
+          {lineIndex < lines.length - 1 && <br />}
+        </blockquote>
+      );
+    }
+
     // Parse inline formatting within each line
     const elements = parseInlineMarkdown(line);
     

@@ -114,15 +114,15 @@ export default function Player({ data }: PlayerProps) {
   };
 
   const processBulletPointsData = (rawInput: string, dataFormat: "text" | "array" | "kv" = "text") => {
-    if (dataFormat === "text") {
-      return rawInput;
-    }
-
     try {
       // Parse the Draft.js content to get plain text
       const rawContent = JSON.parse(rawInput);
       const contentState = convertFromRaw(rawContent);
       const plainText = contentState.getPlainText();
+      
+      if (dataFormat === "text") {
+        return plainText;
+      }
       
       // Split into lines and filter empty ones
       const lines = plainText.split('\n').filter((line: string) => line.trim() !== '');
@@ -134,7 +134,7 @@ export default function Player({ data }: PlayerProps) {
         return lines.map((line: string) => ({ key: line, value: "" }));
       }
       
-      return rawInput;
+      return plainText;
     } catch {
       // If parsing fails, fall back to text format
       return rawInput;
