@@ -158,16 +158,22 @@ export default function SelectCardStackBlock({
       const containerLeft = containerRect.left;
       const containerTop = containerRect.top;
 
+      const currentX = Number(gsap.getProperty(el, 'x')) || 0;
+      const currentY = Number(gsap.getProperty(el, 'y')) || 0;
+
       if (el.style.position !== 'absolute') {
         el.style.position = 'absolute';
-        el.style.left = `${currentRect.left - containerLeft}px`;
-        el.style.top = `${currentRect.top - containerTop}px`;
+        // offset by current transforms so there is no visual snap
+        el.style.left = `${currentRect.left - containerLeft - currentX}px`;
+        el.style.top = `${currentRect.top - containerTop - currentY}px`;
       }
       el.style.zIndex = '1000';
 
       gsap.to(el, {
         left: startLeft + position * (CARD_WIDTH + CARD_GAP),
         top: targetTop,
+        x: 0,
+        y: 0,
         width: CARD_WIDTH,
         rotation: 0,
         duration: 0.4,
@@ -193,15 +199,21 @@ export default function SelectCardStackBlock({
     const containerLeft = containerRect.left;
     const containerTop = containerRect.top;
 
+    const currentX = Number(gsap.getProperty(el, 'x')) || 0;
+    const currentY = Number(gsap.getProperty(el, 'y')) || 0;
+
     // set absolute at current position so movement is smooth
     el.style.position = 'absolute';
-    el.style.left = `${currentRect.left - containerLeft}px`;
-    el.style.top = `${currentRect.top - containerTop}px`;
+    // offset by current transforms so there is no visual snap
+    el.style.left = `${currentRect.left - containerLeft - currentX}px`;
+    el.style.top = `${currentRect.top - containerTop - currentY}px`;
     el.style.zIndex = '1000';
 
     gsap.to(el, {
       left: startLeft + pos * (CARD_WIDTH + CARD_GAP),
       top: targetTop,
+      x: 0,
+      y: 0,
       width: CARD_WIDTH,
       rotation: 0,
       scale: 0.9,
@@ -235,7 +247,7 @@ export default function SelectCardStackBlock({
         const containerRect = containerRef.current.getBoundingClientRect();
         const scrollContainer = scrollRef.current;
 
-        // Find the target element position based on original index
+        // Find the target position where card should return (based on original index)
         const targetIndex = index;
         let targetElement: Element | null = null;
         for (let i = 0; i < scrollContainer.children.length; i++) {
@@ -268,13 +280,15 @@ export default function SelectCardStackBlock({
           const cardRectNow = cardElement.getBoundingClientRect();
 
           // Ensure card is positioned absolutely relative to container at its current spot
+          const currentX = Number(gsap.getProperty(cardElement, 'x')) || 0;
+          const currentY = Number(gsap.getProperty(cardElement, 'y')) || 0;
           cardElement.style.position = 'absolute';
-          cardElement.style.left = `${cardRectNow.left - containerRect.left}px`;
-          cardElement.style.top = `${cardRectNow.top - containerRect.top}px`;
+          cardElement.style.left = `${cardRectNow.left - containerRect.left - currentX}px`;
+          cardElement.style.top = `${cardRectNow.top - containerRect.top - currentY}px`;
           cardElement.style.zIndex = '1000';
 
           const targetLeft = placeholderRect.left - containerRect.left;
-          const targetTop = placeholderRect.top - containerRect.top + (cardYTranslations[index] || 0);
+          const targetTop = placeholderRect.top - containerRect.top;
 
           // Animate placeholder growing and card moving back simultaneously
           gsap.to(placeholder, {
@@ -290,14 +304,16 @@ export default function SelectCardStackBlock({
               cardElement.style.left = '';
               cardElement.style.top = '';
               cardElement.style.zIndex = '';
-              // Ensure card gets its normal width in flow
-              gsap.set(cardElement, { width: CARD_WIDTH + CARD_GAP, rotation: cardRotations[index] || 0, y: cardYTranslations[index] || 0 });
+              // Ensure card gets its normal width in flow and baseline transforms
+              gsap.set(cardElement, { width: CARD_WIDTH + CARD_GAP, rotation: cardRotations[index] || 0, y: cardYTranslations[index] || 0, x: 0 });
             }
           });
 
           gsap.to(cardElement, {
             left: targetLeft,
             top: targetTop,
+            x: 0,
+            y: 0,
             rotation: cardRotations[index] || 0,
             scale: 1,
             duration: 0.4,
@@ -332,9 +348,12 @@ export default function SelectCardStackBlock({
         cardElement.parentNode?.insertBefore(placeholder, cardElement.nextSibling);
         
         // Immediately make card absolute and position it
+        const currentX = Number(gsap.getProperty(cardElement, 'x')) || 0;
+        const currentY = Number(gsap.getProperty(cardElement, 'y')) || 0;
         cardElement.style.position = 'absolute';
-        cardElement.style.left = `${cardRect.left - containerRect.left}px`;
-        cardElement.style.top = `${cardRect.top - containerRect.top}px`;
+        // Offset by current transforms so there is no visual snap
+        cardElement.style.left = `${cardRect.left - containerRect.left - currentX}px`;
+        cardElement.style.top = `${cardRect.top - containerRect.top - currentY}px`;
         cardElement.style.zIndex = '1000';
         
         // Animate placeholder shrinking
