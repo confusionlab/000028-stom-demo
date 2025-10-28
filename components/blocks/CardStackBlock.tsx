@@ -45,6 +45,11 @@ export default function CardStackBlock({ data, variables, topText, bottomText }:
     return [];
   };
 
+  const getRandomRotation = () => {
+    // Generate random rotation between -8 and 8 degrees
+    return Math.random() * 8 - 4;
+  };
+
   const cards = getCardData();
 
   if (cards.length === 0) {
@@ -54,9 +59,13 @@ export default function CardStackBlock({ data, variables, topText, bottomText }:
   return (
     <BlockWrapper maxWidth="full">
       <div className="py-10 w-screen -mx-8">
-        <div className="flex gap-8 overflow-x-scroll px-8 pb-4">
+        <div className="flex gap-8 overflow-x-scroll px-8 py-12 scrollbar-hide">
           {cards.map((card, index) => (
-            <div key={index} className="shrink-0">
+            <div 
+              key={index} 
+              className="shrink-0"
+              style={{ transform: `rotate(${getRandomRotation()}deg)` }}
+            >
               <Card
                 textContent={card.textContent}
                 bgColor={card.bgColor}

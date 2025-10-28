@@ -19,12 +19,12 @@ export default function Card({
 }: CardProps) {
   return (
     <div 
-      className="w-48 h-64 rounded-2xl shadow-md overflow-hidden flex flex-col"
+      className="w-48 h-64 rounded-2xl shadow-md hover:shadow-xl overflow-hidden flex flex-col transition-all duration-200 hover:scale-105 hover:rotate-0"
       style={{ backgroundColor: bgColor }}
     >
       {/* Top text */}
       {textTop && (
-        <div className="px-3 py-2 text-xs text-center text-gray-600 font-inter">
+        <div className="px-3 py-2 text-[10px] text-center text-gray-600 font-inter">
           {textTop}
         </div>
       )}
@@ -42,14 +42,14 @@ export default function Card({
       
       {/* Main content area */}
       <div className="px-3 py-2 flex-1 flex flex-col justify-center">
-        <p className="text-xl text-center text-gray-800 leading-relaxed">
+        <p className="text-2xl text-center text-gray-800 leading-relaxed line-clamp-3">
           {textContent}
         </p>
       </div>
       
       {/* Bottom text */}
       {textBottom && (
-        <div className="px-3 py-2 text-xs text-center text-gray-600 font-inter">
+        <div className="px-3 py-2 text-[10px] text-center text-gray-600 font-inter">
           {textBottom}
         </div>
       )}
