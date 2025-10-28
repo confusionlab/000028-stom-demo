@@ -3,11 +3,12 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Player from "../../../components/Player";
+import { SessionData } from "../../../types/blocks";
 
 export default function SessionPage() {
   const params = useParams();
   const sessionId = params.id as string;
-  const [sessionData, setSessionData] = useState<any>(null);
+  const [sessionData, setSessionData] = useState<SessionData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 

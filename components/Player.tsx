@@ -8,46 +8,19 @@ import { convertFromRaw } from 'draft-js';
 import { TextBlock, HeadingBlock, TextInputBlock, CardStackBlock, SelectCardStackBlock, BackgroundBlock } from './blocks';
 import DebugModal from './DebugModal';
 import { getContrastColor } from '../lib/contrast';
+import { Block, SessionData, AIProcessingConfig } from '../types/blocks';
 
 // Register GSAP plugins
 gsap.registerPlugin(SplitText, ScrollToPlugin);
 
-interface AIProcessingConfig {
-  prompt: string;
-  data: string;
-}
-
-interface FlowItem {
-  type: "text" | "text-input" | "heading" | "card-stack" | "select-card-stack" | "background";
-  content?: string;
-  prompt?: string;
-  inputType?: "bullet-points" | "paragraph" | "single-line";
-  data?: string;
-  dataWrite?: string; // For writing selection results
-  dataFormat?: "text" | "array" | "kv"; // New option for bullet points data format
-  ai?: AIProcessingConfig;
-  topText?: string;
-  mainText?: string;
-  bottomText?: string;
-  selectType?: "single-select" | "multi-select";
-  limit?: number;
-  color?: string;
-  image?: string;
-}
-
-interface FearData {
-  flow: FlowItem[];
-  data: Record<string, string | string[] | Record<string, any>>;
-}
-
 interface PlayerProps {
-  data: any; // Accept any JSON data structure
+  data: SessionData;
 }
 
 export default function Player({ data }: PlayerProps) {
-  const typedData = data as FearData;
+  const typedData = data;
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [displayedItems, setDisplayedItems] = useState<FlowItem[]>([]);
+  const [displayedItems, setDisplayedItems] = useState<Block[]>([]);
   const [variables, setVariables] = useState<Record<string, string | string[] | Record<string, any>>>(typedData.data);
   const [isWaitingForInput, setIsWaitingForInput] = useState(false);
   const [currentInput, setCurrentInput] = useState("");
@@ -165,8 +138,8 @@ export default function Player({ data }: PlayerProps) {
             event.preventDefault();
             event.stopPropagation();
             // Save the input and continue
-            const currentItem = typedData.flow[currentIndex - 1] as FlowItem;
-            if (currentItem?.type === "text-input" && currentItem.data) {
+            const currentItem = typedData.flow[currentIndex - 1];
+            if (currentItem?.type === "text-input") {
               // Process the input data based on format
               const processedData = processBulletPointsData(currentInput, currentItem.dataFormat);
               
@@ -188,21 +161,21 @@ export default function Player({ data }: PlayerProps) {
             if (currentIndex < typedData.flow.length) {
               // Skip background blocks automatically
               let nextIndex = currentIndex;
-              let nextItem = typedData.flow[nextIndex] as FlowItem;
-              const backgroundBlocksToAdd: FlowItem[] = [];
+              let nextItem = typedData.flow[nextIndex];
+              const backgroundBlocksToAdd: Block[] = [];
               
               // Collect all consecutive background blocks first
               while (nextItem?.type === "background" && nextIndex < typedData.flow.length) {
                 backgroundBlocksToAdd.push(nextItem);
                 nextIndex += 1;
-                nextItem = typedData.flow[nextIndex] as FlowItem;
+                nextItem = typedData.flow[nextIndex];
               }
               
               if (nextIndex < typedData.flow.length && nextItem) {
                 // Force dim state immediately to avoid flash before animation hook runs
                 setAnimatingTrue();
                 // Add all background blocks and the next non-background block in one update
-                setDisplayedItems((prev: FlowItem[]) => [...prev, ...backgroundBlocksToAdd, nextItem]);
+                setDisplayedItems((prev: Block[]) => [...prev, ...backgroundBlocksToAdd, nextItem]);
                 setCurrentIndex(nextIndex + 1);
                 // brief suppression window to avoid ghost Enter creating newline in new editor
                 suppressEnterUntilRef.current = Date.now() + 300;
@@ -221,7 +194,7 @@ export default function Player({ data }: PlayerProps) {
         } else if (currentIndex < typedData.flow.length) {
           // Check if current displayed item is select-card-stack (let it handle submission)
           if (displayedItems.length > 0) {
-            const lastItem = displayedItems[displayedItems.length - 1] as FlowItem;
+            const lastItem = displayedItems[displayedItems.length - 1];
             if (lastItem?.type === "select-card-stack") {
               // Don't proceed - let select-card-stack handle its own submission
               return;
@@ -234,14 +207,14 @@ export default function Player({ data }: PlayerProps) {
           
           // Skip background blocks automatically
           let nextIndex = currentIndex;
-          let nextItem = typedData.flow[nextIndex] as FlowItem;
-          const backgroundBlocksToAdd: FlowItem[] = [];
+          let nextItem = typedData.flow[nextIndex];
+          const backgroundBlocksToAdd: Block[] = [];
           
           // Collect all consecutive background blocks first
           while (nextItem?.type === "background" && nextIndex < typedData.flow.length) {
             backgroundBlocksToAdd.push(nextItem);
             nextIndex += 1;
-            nextItem = typedData.flow[nextIndex] as FlowItem;
+            nextItem = typedData.flow[nextIndex];
           }
           
           if (nextIndex < typedData.flow.length && nextItem) {
@@ -249,7 +222,7 @@ export default function Player({ data }: PlayerProps) {
             // Force dim state immediately to avoid flash before animation hook runs
             setAnimatingTrue();
             // Add all background blocks and the next non-background block in one update
-            setDisplayedItems((prev: FlowItem[]) => [...prev, ...backgroundBlocksToAdd, currentItem]);
+            setDisplayedItems((prev: Block[]) => [...prev, ...backgroundBlocksToAdd, currentItem]);
             setCurrentIndex(nextIndex + 1);
             // brief suppression window to avoid ghost Enter creating newline in new editor
             suppressEnterUntilRef.current = Date.now() + 300;
@@ -283,8 +256,8 @@ export default function Player({ data }: PlayerProps) {
     if (currentIndex === 0 && typedData.flow.length > 0) {
       // Skip background blocks at the start
       let firstIndex = 0;
-      let firstItem = typedData.flow[firstIndex] as FlowItem;
-      const initialItems: FlowItem[] = [];
+      let firstItem = typedData.flow[firstIndex];
+      const initialItems: Block[] = [];
       
       while (firstItem?.type === "background" && firstIndex < typedData.flow.length) {
         initialItems.push(firstItem);
@@ -293,7 +266,7 @@ export default function Player({ data }: PlayerProps) {
           setCurrentBackground({ color: firstItem.color, image: firstItem.image });
         }
         firstIndex += 1;
-        firstItem = typedData.flow[firstIndex] as FlowItem;
+        firstItem = typedData.flow[firstIndex];
       }
       
       if (firstItem) {
@@ -563,7 +536,7 @@ export default function Player({ data }: PlayerProps) {
     return () => window.removeEventListener('scroll', handleScroll);
   }, [displayedItems]);
 
-  const renderBlock = (item: FlowItem, index: number) => {
+  const renderBlock = (item: Block, index: number) => {
     const isActive = isWaitingForInput && index === displayedItems.length - 1;
     
     switch (item.type) {
@@ -609,21 +582,21 @@ export default function Player({ data }: PlayerProps) {
                 if (currentIndex < typedData.flow.length) {
                   // Skip background blocks automatically
                   let nextIndex = currentIndex;
-                  let nextItem = typedData.flow[nextIndex] as FlowItem;
-                  const backgroundBlocksToAdd: FlowItem[] = [];
+                  let nextItem = typedData.flow[nextIndex];
+                  const backgroundBlocksToAdd: Block[] = [];
                   
                   // Collect all consecutive background blocks first
                   while (nextItem?.type === "background" && nextIndex < typedData.flow.length) {
                     backgroundBlocksToAdd.push(nextItem);
                     nextIndex += 1;
-                    nextItem = typedData.flow[nextIndex] as FlowItem;
+                    nextItem = typedData.flow[nextIndex];
                   }
                   
                   if (nextIndex < typedData.flow.length && nextItem) {
                     // Force dim state immediately to avoid flash before animation hook runs
                     setAnimatingTrue();
                     // Add all background blocks and the next non-background block in one update
-                    setDisplayedItems((prev: FlowItem[]) => [...prev, ...backgroundBlocksToAdd, nextItem]);
+                    setDisplayedItems((prev: Block[]) => [...prev, ...backgroundBlocksToAdd, nextItem]);
                     setCurrentIndex(nextIndex + 1);
                     // brief suppression window to avoid ghost Enter creating newline in new editor
                     suppressEnterUntilRef.current = Date.now() + 300;
