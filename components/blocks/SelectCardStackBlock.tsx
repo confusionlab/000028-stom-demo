@@ -403,7 +403,7 @@ export default function SelectCardStackBlock({
     <>
       {prompt && (
         <BlockWrapper>
-          <div className="text-center">
+          <div className="py-10 prompt-text">
             {parseMarkdown(prompt)}
           </div>
         </BlockWrapper>

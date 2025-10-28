@@ -289,8 +289,8 @@ export default function Player({ data }: PlayerProps) {
               }
             });
           }, 200);
-        } else if (currentItem?.type === "text-input") {
-          // For text-input blocks, animate the prompt text immediately
+        } else if (currentItem?.type === "text-input" || currentItem?.type === "select-card-stack") {
+          // For text-input and select-card-stack blocks, animate the prompt text immediately
           setAnimatingTrue();
           const promptElement = latestElement.querySelector('.prompt-text');
           if (promptElement) {
