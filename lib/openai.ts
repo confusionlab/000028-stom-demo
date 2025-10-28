@@ -1,3 +1,6 @@
+import { generateText } from 'ai';
+import { openai } from '@ai-sdk/openai';
+
 export interface AIProcessingConfig {
   prompt: string;
   data: string;
@@ -10,11 +13,10 @@ export interface AIResponse {
 }
 
 export class OpenAIService {
-  private apiKey: string;
-
   constructor() {
-    this.apiKey = process.env.NEXT_PUBLIC_OPENAI_API_KEY || '';
-    if (!this.apiKey) {
+    // Vercel AI SDK handles API key configuration automatically
+    // The API key should be set as OPENAI_API_KEY environment variable
+    if (!process.env.OPENAI_API_KEY) {
       console.warn('OpenAI API key not found. AI processing will be disabled.');
     }
   }
@@ -24,7 +26,7 @@ export class OpenAIService {
     inputData: string, 
     variables: Record<string, string>
   ): Promise<AIResponse> {
-    if (!this.apiKey) {
+    if (!process.env.OPENAI_API_KEY) {
       return {
         success: false,
         error: 'OpenAI API key not configured'
@@ -35,43 +37,20 @@ export class OpenAIService {
       // Replace variables in the prompt
       const processedPrompt = this.replaceVariables(prompt, variables);
       
-      const response = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${this.apiKey}`,
-        },
-        body: JSON.stringify({
-          model: 'gpt-5-nano-2025-08-07',
-          messages: [
-            {
-              role: 'system',
-              content: 'You are a helpful assistant. Respond with clear, concise answers. If asked for structured data, return valid JSON.'
-            },
-            {
-              role: 'user',
-              content: `${processedPrompt}\n\nInput data: ${inputData}`
-            }
-          ],
-          temperature: 0.7,
-          max_tokens: 1000,
-        }),
+      const { text } = await generateText({
+        model: openai('gpt-4o-mini'),
+        system: 'You are a helpful assistant. Respond with clear, concise answers. If asked for structured data, return valid JSON.',
+        prompt: `${processedPrompt}\n\nInput data: ${inputData}`,
+        temperature: 0.7,
       });
 
-      if (!response.ok) {
-        throw new Error(`OpenAI API error: ${response.status} ${response.statusText}`);
-      }
-
-      const result = await response.json();
-      const aiResponse = result.choices[0]?.message?.content?.trim();
-
-      if (!aiResponse) {
+      if (!text) {
         throw new Error('No response from OpenAI');
       }
 
       // Try to parse as JSON first (for structured responses)
       try {
-        const parsedResponse = JSON.parse(aiResponse);
+        const parsedResponse = JSON.parse(text);
         return {
           success: true,
           data: parsedResponse
@@ -80,7 +59,7 @@ export class OpenAIService {
         // If not JSON, return as string
         return {
           success: true,
-          data: aiResponse
+          data: text
         };
       }
     } catch (error) {

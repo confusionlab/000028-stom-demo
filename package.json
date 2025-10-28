@@ -9,7 +9,9 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@ai-sdk/openai": "^2.0.56",
     "@next/font": "^14.2.15",
+    "ai": "^5.0.81",
     "draft-js": "^0.11.7",
     "draft-js-export-html": "^1.4.1",
     "gsap": "^3.13.0",
