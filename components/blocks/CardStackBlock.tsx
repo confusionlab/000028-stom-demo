@@ -90,14 +90,18 @@ export default function CardStackBlock({ data, variables, topText, bottomText }:
     <BlockWrapper maxWidth="full">
       <div className="py-10 w-screen -mx-8 relative">
         {/* Left gradient mask */}
-        {scrollState.canScrollLeft && (
-          <div className="absolute left-0 top-0 bottom-0 w-24 bg-gradient-to-r from-white/100 via-white/60 to-white/0 dark:from-black/100 dark:via-black/60 dark:to-black/0 z-20 pointer-events-none" />
-        )}
+        <div 
+          className={`absolute left-0 top-0 bottom-0 w-48 bg-gradient-to-r from-white/100 via-white/60 to-white/0 dark:from-black/100 dark:via-black/60 dark:to-black/0 z-20 pointer-events-none transition-opacity duration-500 ${
+            scrollState.canScrollLeft ? 'opacity-100' : 'opacity-0'
+          }`} 
+        />
         
         {/* Right gradient mask */}
-        {scrollState.canScrollRight && (
-          <div className="absolute right-0 top-0 bottom-0 w-24 bg-gradient-to-l from-white/100 via-white/60 to-white/0 dark:from-black/100 dark:via-black/60 dark:to-black/0 z-20 pointer-events-none" />
-        )}
+        <div 
+          className={`absolute right-0 top-0 bottom-0 w-48 bg-gradient-to-l from-white/100 via-white/60 to-white/0 dark:from-black/100 dark:via-black/60 dark:to-black/0 z-20 pointer-events-none transition-opacity duration-500 ${
+            scrollState.canScrollRight ? 'opacity-100' : 'opacity-0'
+          }`} 
+        />
         
         <div 
           ref={scrollRef}

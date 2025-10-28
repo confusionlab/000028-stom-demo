@@ -6,6 +6,12 @@
       "mainText": "Hello, Fear"
     },
     {
+      "type": "card-stack",
+      "data": "intro_cards",
+      "topText": "STOM",
+      "bottomText": "Hello, Fear"
+    },
+    {
       "type": "text",
       "content": "\"Neurosis is always a substitute for legitimate suffering.\"\n— Carl Jung"
     },
@@ -75,6 +81,20 @@
     
   ],
   "data": {
+    "intro_cards": [
+      "Fear of failure",
+      "Fear of rejection",
+      "Fear of the unknown",
+      "Fear of change",
+      "Fear of judgment",
+      "Fear of loneliness",
+      "Fear of success",
+      "Fear of commitment",
+      "Fear of loss",
+      "Fear of vulnerability",
+      "Fear of not being enough",
+      "Fear of missing out"
+    ],
     "fears": [],
     "fear_categories": [],
     "fear_helpful_situations": "",
