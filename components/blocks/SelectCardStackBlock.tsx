@@ -66,6 +66,11 @@ export default function SelectCardStackBlock({
 
   const cards = getCardData();
   
+  const CARD_WIDTH = 192;
+  const CARD_GAP = 32;
+  const CARD_BOTTOM_OFFSET = 24;
+
+  // Generate fixed rotations for each card - only once
   const cardRotations = useMemo(() => 
     cards.map(() => Math.random() * 8 - 4), 
     [cards.length]
@@ -122,12 +127,48 @@ export default function SelectCardStackBlock({
         opacity: 1,
         y: (i: number) => cardYTranslations[i],
         duration: 1.2,
-        ease: 'power2.out',
+        ease: 'power2.inOut',
         stagger: 0.1,
         onComplete: () => targets.forEach(t => (t.style.willChange = '')),
       });
     }
   }, [cards.length, cardRotations, cardYTranslations]);
+
+  const layoutSelectedCards = (selectedSet: Set<number>) => {
+    if (!containerRef.current || selectedSet.size === 0) return;
+    const selectedArray = Array.from(selectedSet);
+    const containerRect = containerRef.current.getBoundingClientRect();
+    const containerWidth = containerRef.current.clientWidth;
+    const cardHeight = cardRefs.current[selectedArray[0]]?.offsetHeight ?? 256;
+    const totalWidth = selectedArray.length * CARD_WIDTH + Math.max(0, selectedArray.length - 1) * CARD_GAP;
+    const startLeft = (containerWidth - totalWidth) / 2;
+    const targetTop = containerRef.current.clientHeight - cardHeight - CARD_BOTTOM_OFFSET;
+
+    selectedArray.forEach((cardIndex, position) => {
+      const el = cardRefs.current[cardIndex];
+      if (!el) return;
+
+      const currentRect = el.getBoundingClientRect();
+      const containerLeft = containerRect.left;
+      const containerTop = containerRect.top;
+
+      if (el.style.position !== 'absolute') {
+        el.style.position = 'absolute';
+        el.style.left = `${currentRect.left - containerLeft}px`;
+        el.style.top = `${currentRect.top - containerTop}px`;
+      }
+      el.style.zIndex = '1000';
+
+      gsap.to(el, {
+        left: startLeft + position * (CARD_WIDTH + CARD_GAP),
+        top: targetTop,
+        width: CARD_WIDTH,
+        rotation: 0,
+        duration: 0.4,
+        ease: 'power2.inOut'
+      });
+    });
+  };
 
   // Handle card selection
   const handleCardClick = (index: number) => {
@@ -163,9 +204,16 @@ export default function SelectCardStackBlock({
           scale: 1,
           width: CARD_WIDTH + CARD_GAP,
           duration: 0.3,
-          ease: 'power2.out'
+          ease: 'power2.inOut',
+          onComplete: () => {
+            cardElement.style.position = '';
+            cardElement.style.left = '';
+            cardElement.style.top = '';
+            cardElement.style.zIndex = '';
+          }
         });
       }
+      layoutSelectedCards(newSelected);
     } else {
       // Check limit
       if (limit && newSelected.size >= limit) {
@@ -176,38 +224,15 @@ export default function SelectCardStackBlock({
       setSelectedIndices(newSelected);
       // Animate card to bottom of container
       const cardElement = cardRefs.current[index];
-      if (cardElement && containerRef.current) {
-        const selectedIndex = Array.from(newSelected).indexOf(index);
-        const cardWidth = 192; // w-48 = 192px
-        const gap = 32; // gap-8 = 32px
-        
-        // Get container bounds
-        const containerRect = containerRef.current.getBoundingClientRect();
-        const cardRect = cardElement.getBoundingClientRect();
-        
-        // Calculate position at bottom of container
-        const containerWidth = containerRect.width;
-        const startX = (containerWidth - (newSelected.size * cardWidth + (newSelected.size - 1) * gap)) / 2;
-        const targetX = containerRect.left + startX + selectedIndex * (cardWidth + gap) - cardRect.left;
-        const targetY = containerRect.bottom - 280 - cardRect.top; // 256px card + 24px spacing
-        
-        // Shrink wrapper width to smoothly close gap while animating card out
-        const CARD_WIDTH = 192;
-        const CARD_GAP = 32;
-        gsap.to(cardElement, { width: 0, duration: 0.3, ease: 'power2.out' });
-
+      if (cardElement) {
         gsap.to(cardElement, {
-          x: targetX,
-          y: targetY,
-          rotation: 0,
-          scale: 0.9,
-          duration: 0.5,
-          ease: 'power2.out',
-          onComplete: () => {
-            cardElement.style.position = 'absolute';
-            cardElement.style.zIndex = '1000';
-          }
+          width: 0,
+          duration: 0.2,
+          ease: 'power2.inOut',
+          onComplete: () => layoutSelectedCards(newSelected)
         });
+      } else {
+        layoutSelectedCards(newSelected);
       }
     }
   };
@@ -258,7 +283,7 @@ export default function SelectCardStackBlock({
                       rotation: 0, 
                       y: cardYTranslations[index] - 8,
                       duration: 0.2, 
-                      ease: 'power2.out' 
+                      ease: 'power2.inOut' 
                     });
                   }
                 }
@@ -271,7 +296,7 @@ export default function SelectCardStackBlock({
                       rotation: cardRotations[index], 
                       y: cardYTranslations[index],
                       duration: 0.2, 
-                      ease: 'power2.out' 
+                      ease: 'power2.inOut' 
                     });
                   }
                 }
