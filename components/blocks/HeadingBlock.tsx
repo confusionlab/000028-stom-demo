@@ -8,9 +8,10 @@ interface HeadingBlockProps {
   topText: string;
   mainText: string;
   variables?: Record<string, string | string[] | Record<string, any>>;
+  textColor?: 'white' | 'black';
 }
 
-export default function HeadingBlock({ topText, mainText, variables }: HeadingBlockProps) {
+export default function HeadingBlock({ topText, mainText, variables, textColor = 'black' }: HeadingBlockProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [paddingTop, setPaddingTop] = useState(0);
   
@@ -53,10 +54,16 @@ export default function HeadingBlock({ topText, mainText, variables }: HeadingBl
         className="text-center space-y-2"
         style={{ paddingTop: `${paddingTop}px` }}
       >
-        <div className="text-sm text-gray-700 dark:text-gray-400 uppercase tracking-wider">
+        <div 
+          className="text-sm uppercase tracking-wider"
+          style={{ color: textColor === 'white' ? 'rgba(255, 255, 255, 0.75)' : 'rgba(55, 65, 81, 0.9)' }}
+        >
           {interpolatedTopText}
         </div>
-        <div className="text-7xl text-gray-900 dark:text-gray-100">
+        <div 
+          className="text-7xl"
+          style={{ color: textColor === 'white' ? '#ffffff' : '#111827' }}
+        >
           {interpolatedMainText}
         </div>
       </div>

@@ -15,6 +15,7 @@ interface TextInputBlockProps {
   isActive: boolean;
   suppressUntilTs?: number;
   variables?: Record<string, string | string[] | Record<string, any>>;
+  textColor?: 'white' | 'black';
 }
 
 export default function TextInputBlock({ 
@@ -25,7 +26,8 @@ export default function TextInputBlock({
   onChange, 
   isActive,
   suppressUntilTs,
-  variables
+  variables,
+  textColor = 'black'
 }: TextInputBlockProps) {
   // Replace variables in prompt (e.g., ${variableName})
   const processedPrompt = React.useMemo(() => {
@@ -99,10 +101,13 @@ export default function TextInputBlock({
     }
   };
 
+  const textColorValue = textColor === 'white' ? '#ffffff' : '#1f2937';
+  const promptColorValue = textColor === 'white' ? 'rgba(255, 255, 255, 0.75)' : 'rgba(75, 85, 99, 0.8)';
+
   return (
     <BlockWrapper>
       <div className="space-y-4">
-        <div className="prompt-text text-gray-600 dark:text-gray-400 italic">
+        <div className="prompt-text italic" style={{ color: promptColorValue }}>
           {processedPrompt}
         </div>
         {isActive ? (
@@ -114,6 +119,7 @@ export default function TextInputBlock({
                 placeholder="        Enter each point on a new line..."
                 inputType="bullet-points"
                 suppressUntilTs={suppressUntilTs}
+                textColor={textColor}
               />
             ) : inputType === "paragraph" ? (
               <DraftEditor
@@ -122,20 +128,22 @@ export default function TextInputBlock({
                 placeholder="Write your response here..."
                 inputType="paragraph"
                 suppressUntilTs={suppressUntilTs}
+                textColor={textColor}
               />
             ) : (
               <input
                 type="text"
                 value={value}
                 onChange={(e) => onChange(e.target.value)}
-                className="w-full p-0 border-0 bg-transparent text-gray-800 dark:text-gray-200 font-serif text-3xl focus:outline-none"
+                className="w-full p-0 border-0 bg-transparent font-serif text-3xl focus:outline-none"
+                style={{ color: textColorValue }}
                 placeholder="Enter your response..."
               />
             )}
           </div>
         ) : (
           (value || (variables && variables[data])) && (
-            <div className="text-gray-800 dark:text-gray-200 font-serif text-3xl leading-relaxed">
+            <div className="font-serif text-3xl leading-relaxed" style={{ color: textColorValue }}>
               {renderValue()}
             </div>
           )

@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useLayoutEffect } from "react";
+import React, { useState, useEffect, useRef, useLayoutEffect, useMemo } from "react";
 import { gsap } from "gsap";
 import { SplitText } from "gsap/SplitText";
 import { ScrollToPlugin } from "gsap/ScrollToPlugin";
 import { convertFromRaw } from 'draft-js';
 import { TextBlock, HeadingBlock, TextInputBlock, CardStackBlock, SelectCardStackBlock, BackgroundBlock } from './blocks';
 import DebugModal from './DebugModal';
+import { getContrastColor } from '../lib/contrast';
 
 // Register GSAP plugins
 gsap.registerPlugin(SplitText, ScrollToPlugin);
@@ -567,9 +568,9 @@ export default function Player({ data }: PlayerProps) {
     
     switch (item.type) {
       case "text":
-        return <TextBlock content={item.content} data={item.data} variables={variables} />;
+        return <TextBlock content={item.content} data={item.data} variables={variables} textColor={textColor} />;
       case "heading":
-        return <HeadingBlock topText={item.topText!} mainText={item.mainText!} variables={variables} />;
+        return <HeadingBlock topText={item.topText!} mainText={item.mainText!} variables={variables} textColor={textColor} />;
       case "text-input":
         return (
           <TextInputBlock
@@ -581,6 +582,7 @@ export default function Player({ data }: PlayerProps) {
             isActive={isActive}
             suppressUntilTs={suppressEnterUntilRef.current}
             variables={variables}
+            textColor={textColor}
           />
         );
       case "card-stack":
@@ -647,6 +649,17 @@ export default function Player({ data }: PlayerProps) {
         return null;
     }
   };
+
+  // Calculate best text color based on background
+  const textColor = useMemo(() => {
+    if (currentBackground.color) {
+      return getContrastColor(currentBackground.color);
+    } else if (currentBackground.image) {
+      // For images, default to white (can be improved with image analysis later)
+      return 'white';
+    }
+    return 'black'; // Default fallback
+  }, [currentBackground.color, currentBackground.image]);
 
   // Build background style with smooth transitions
   const backgroundStyle: React.CSSProperties = {
@@ -750,7 +763,8 @@ export default function Player({ data }: PlayerProps) {
                   }
                   textBlocksRef.current[textBlockIndex] = el;
                 }}
-                className={`text-3xl text-gray-800 dark:text-gray-200 whitespace-normal break-normal font-serif ${!isFirstNonBgBlock ? 'mt-16' : ''}`}
+                className={`text-3xl whitespace-normal break-normal font-serif ${!isFirstNonBgBlock ? 'mt-16' : ''}`}
+                style={{ color: textColor === 'white' ? '#ffffff' : '#1f2937' }}
               >
                 {renderBlock(item, index)}
               </div>

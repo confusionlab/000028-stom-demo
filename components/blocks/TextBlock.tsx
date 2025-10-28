@@ -9,9 +9,10 @@ interface TextBlockProps {
   content?: string;
   data?: string;
   variables?: Record<string, string | string[] | Record<string, any>>;
+  textColor?: 'white' | 'black';
 }
 
-export default function TextBlock({ content, data, variables }: TextBlockProps) {
+export default function TextBlock({ content, data, variables, textColor = 'black' }: TextBlockProps) {
   const getDisplayContent = () => {
     if (data && variables) {
       const dataValue = variables[data];
@@ -51,9 +52,11 @@ export default function TextBlock({ content, data, variables }: TextBlockProps) 
     return null;
   }
 
+  const textColorStyle = textColor === 'white' ? { color: '#ffffff' } : { color: '#1f2937' };
+
   return (
     <BlockWrapper>
-      <div className="py-10">
+      <div className="py-10" style={textColorStyle}>
         {parseMarkdown(interpolatedContent)}
       </div>
     </BlockWrapper>

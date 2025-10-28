@@ -12,9 +12,10 @@ interface DraftEditorProps {
   inputType: 'bullet-points' | 'paragraph' | 'single-line';
   suppressUntilTs?: number; // timestamp in ms; ignore Enter until after this
   className?: string;
+  textColor?: 'white' | 'black';
 }
 
-export default function DraftEditor({ value, onChange, placeholder, inputType, suppressUntilTs, className }: DraftEditorProps) {
+export default function DraftEditor({ value, onChange, placeholder, inputType, suppressUntilTs, className, textColor = 'black' }: DraftEditorProps) {
   const [editorState, setEditorState] = useState(() => {
     if (value) {
       try {
@@ -39,7 +40,7 @@ export default function DraftEditor({ value, onChange, placeholder, inputType, s
     return EditorState.createEmpty();
   });
 
-  const editorRef = useRef<Editor>(null);
+  const editorRef = useRef<any>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Auto-focus when component mounts
@@ -66,13 +67,13 @@ export default function DraftEditor({ value, onChange, placeholder, inputType, s
     }
   }, []);
 
-  const handleChange = (newEditorState: EditorState) => {
+  const handleChange = (newEditorState: any) => {
     setEditorState(newEditorState);
     const contentState = newEditorState.getCurrentContent();
     
     // Clean up empty blocks before storing
     const blockMap = contentState.getBlockMap();
-    const cleanedBlocks = blockMap.filter(block => {
+    const cleanedBlocks = blockMap.filter((block: any) => {
       // Only keep blocks that have text content
       return block.getText().trim() !== '';
     });
@@ -171,8 +172,26 @@ export default function DraftEditor({ value, onChange, placeholder, inputType, s
     }
   };
 
+  const textColorValue = textColor === 'white' ? '#ffffff' : '#1f2937';
+  const placeholderColorValue = textColor === 'white' ? 'rgba(255, 255, 255, 0.5)' : 'rgba(156, 163, 175, 0.8)';
+
+  // Update editor container style when textColor changes
+  useEffect(() => {
+    if (containerRef.current) {
+      const editorRoot = containerRef.current.querySelector('.DraftEditor-root');
+      const placeholder = containerRef.current.querySelector('.public-DraftEditorPlaceholder-root');
+      
+      if (editorRoot) {
+        (editorRoot as HTMLElement).style.color = textColorValue;
+      }
+      if (placeholder) {
+        (placeholder as HTMLElement).style.color = placeholderColorValue;
+      }
+    }
+  }, [textColor, textColorValue, placeholderColorValue]);
+
   return (
-    <div ref={containerRef} className={`w-full ${className}`} onKeyDown={handleKeyDown}>
+    <div ref={containerRef} className={`w-full ${className}`} onKeyDown={handleKeyDown} style={{ color: textColorValue }}>
       <Editor
         ref={editorRef}
         editorState={editorState}
