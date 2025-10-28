@@ -23,7 +23,7 @@ interface CardStackBlockProps {
 export default function CardStackBlock({ data, variables, topText, bottomText }: CardStackBlockProps) {
   // const [hoveredCard, setHoveredCard] = useState<number | null>(null);
   const [scrollState, setScrollState] = useState({ canScrollLeft: false, canScrollRight: false });
-  const [backgroundColor, setBackgroundColor] = useState('rgb(250 250 250)');
+  const [backgroundColor, setBackgroundColor] = useState('rgb(250, 250, 250)');
   const scrollRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -71,7 +71,50 @@ export default function CardStackBlock({ data, variables, topText, bottomText }:
       }
       node = node.parentElement;
     }
-    return 'rgb(250 250 250)';
+    return 'rgb(250, 250, 250)';
+  };
+
+  const parseColorToRGB = (color: string): { r: number; g: number; b: number } | null => {
+    const normalized = color.trim();
+    // rgb or rgba with commas or spaces
+    let m = normalized.match(/^rgb\(\s*(\d+)\s*[ ,]\s*(\d+)\s*[ ,]\s*(\d+)\s*\)$/i);
+    if (!m) {
+      m = normalized.match(/^rgba\(\s*(\d+)\s*[ ,]\s*(\d+)\s*[ ,]\s*(\d+)\s*,\s*(\d*\.?\d+)\s*\)$/i);
+    }
+    if (m) {
+      return { r: parseInt(m[1], 10), g: parseInt(m[2], 10), b: parseInt(m[3], 10) };
+    }
+    // hex #rgb, #rrggbb
+    const hex = normalized.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+    if (hex) {
+      const h = hex[1];
+      if (h.length === 3) {
+        const r = parseInt(h[0] + h[0], 16);
+        const g = parseInt(h[1] + h[1], 16);
+        const b = parseInt(h[2] + h[2], 16);
+        return { r, g, b };
+      } else {
+        const r = parseInt(h.slice(0, 2), 16);
+        const g = parseInt(h.slice(2, 4), 16);
+        const b = parseInt(h.slice(4, 6), 16);
+        return { r, g, b };
+      }
+    }
+    return null;
+  };
+
+  const toRgba = (color: string, alpha: number): string => {
+    const rgb = parseColorToRGB(color);
+    if (rgb) {
+      return `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha})`;
+    }
+    // fallback: if already rgba(xx) just replace last component via regex
+    const rgbaMatch = color.replace(/\s+/g, '').match(/^rgba\((\d+),(\d+),(\d+),(\d*\.?\d+)\)$/i);
+    if (rgbaMatch) {
+      const [, r, g, b] = rgbaMatch;
+      return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+    }
+    return color;
   };
 
   // Check scroll state
@@ -95,8 +138,15 @@ export default function CardStackBlock({ data, variables, topText, bottomText }:
     const scrollElement = scrollRef.current;
     if (scrollElement) {
       scrollElement.addEventListener('scroll', checkScrollState);
-      return () => scrollElement.removeEventListener('scroll', checkScrollState);
     }
+    const onResize = () => checkScrollState();
+    window.addEventListener('resize', onResize);
+    // also schedule a post-paint check in case layout sizes change after mount
+    requestAnimationFrame(checkScrollState);
+    return () => {
+      if (scrollElement) scrollElement.removeEventListener('scroll', checkScrollState);
+      window.removeEventListener('resize', onResize);
+    };
   }, [cards.length]);
 
   // Detect background color
@@ -164,29 +214,14 @@ export default function CardStackBlock({ data, variables, topText, bottomText }:
   return (
     <BlockWrapper maxWidth="full">
       <div ref={containerRef} className="py-10 w-screen -mx-8 relative">
-        {/* Left gradient mask */}
-        <div 
-          className={`absolute left-0 top-0 bottom-0 w-48 z-20 pointer-events-none transition-opacity duration-500 ${
-            scrollState.canScrollLeft ? 'opacity-100' : 'opacity-0'
-          }`}
-          style={{
-            background: `linear-gradient(to right, ${backgroundColor}, ${backgroundColor}60, ${backgroundColor}00)`
-          }}
-        />
-        
-        {/* Right gradient mask */}
-        <div 
-          className={`absolute right-0 top-0 bottom-0 w-48 z-20 pointer-events-none transition-opacity duration-500 ${
-            scrollState.canScrollRight ? 'opacity-100' : 'opacity-0'
-          }`}
-          style={{
-            background: `linear-gradient(to left, ${backgroundColor}, ${backgroundColor}60, ${backgroundColor}00)`
-          }}
-        />
-        
+        {/* Edge fade via CSS mask on scroll container (more robust than overlay) */}
         <div 
           ref={scrollRef}
           className="flex gap-8 overflow-x-scroll px-8 py-14 scrollbar-hide"
+          style={{
+            WebkitMaskImage: `linear-gradient(to right, rgba(0,0,0,${scrollState.canScrollLeft ? 0 : 1}) 0, rgba(0,0,0,1) ${scrollState.canScrollLeft ? '148px' : '0px'}, rgba(0,0,0,1) calc(100% - ${scrollState.canScrollRight ? '148px' : '0px'}), rgba(0,0,0,${scrollState.canScrollRight ? 0 : 1}) 100%)`,
+            maskImage: `linear-gradient(to right, rgba(0,0,0,${scrollState.canScrollLeft ? 0 : 1}) 0, rgba(0,0,0,1) ${scrollState.canScrollLeft ? '148px' : '0px'}, rgba(0,0,0,1) calc(100% - ${scrollState.canScrollRight ? '148px' : '0px'}), rgba(0,0,0,${scrollState.canScrollRight ? 0 : 1}) 100%)`,
+          }}
         >
           {cards.map((card, index) => (
             <div 
