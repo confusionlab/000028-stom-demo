@@ -448,7 +448,20 @@ export default function Player({ data }: PlayerProps) {
                 
                 // Move to next item
                 if (currentIndex < typedData.flow.length) {
-                  setCurrentIndex(currentIndex + 1);
+                  const nextItem = typedData.flow[currentIndex] as FlowItem;
+                  // Force dim state immediately to avoid flash before animation hook runs
+                  setAnimatingTrue();
+                  setDisplayedItems((prev: FlowItem[]) => [...prev, nextItem]);
+                  setCurrentIndex(prev => prev + 1);
+                  // brief suppression window to avoid ghost Enter creating newline in new editor
+                  suppressEnterUntilRef.current = Date.now() + 300;
+                  // lock dimming state briefly to avoid flicker during rapid transitions
+                  dimmingLockUntilRef.current = Date.now() + 800;
+                  
+                  // If next item is text-input, wait for input
+                  if (nextItem.type === "text-input") {
+                    setIsWaitingForInput(true);
+                  }
                 }
               }
             }}
