@@ -4,6 +4,7 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { gsap } from 'gsap';
 import Card from '../Card';
 import BlockWrapper from './BlockWrapper';
+import { interpolateVariables } from '../../lib/variableInterpolation';
 
 interface CardData {
   textContent: string;
@@ -27,6 +28,15 @@ export default function CardStackBlock({ data, variables, topText, bottomText }:
   const scrollRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<(HTMLDivElement | null)[]>([]);
+  
+  // Apply variable interpolation
+  const interpolatedTopText = useMemo(() => {
+    return interpolateVariables(topText, variables);
+  }, [topText, variables]);
+  
+  const interpolatedBottomText = useMemo(() => {
+    return interpolateVariables(bottomText, variables);
+  }, [bottomText, variables]);
 
   const getCardData = (): CardData[] => {
     if (data && variables) {
@@ -260,8 +270,8 @@ export default function CardStackBlock({ data, variables, topText, bottomText }:
               <Card
                 textContent={card.textContent}
                 bgColor={card.bgColor}
-                textTop={topText}
-                textBottom={bottomText}
+                textTop={interpolatedTopText}
+                textBottom={interpolatedBottomText}
                 imageUrl={card.imageUrl}
               />
             </div>

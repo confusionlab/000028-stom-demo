@@ -3,6 +3,7 @@
 import React from 'react';
 import { parseMarkdown } from '../../lib/markdown';
 import BlockWrapper from './BlockWrapper';
+import { interpolateVariables } from '../../lib/variableInterpolation';
 
 interface TextBlockProps {
   content?: string;
@@ -40,15 +41,20 @@ export default function TextBlock({ content, data, variables }: TextBlockProps) 
   };
 
   const displayContent = getDisplayContent();
+  
+  // Apply variable interpolation to the content
+  const interpolatedContent = React.useMemo(() => {
+    return interpolateVariables(displayContent, variables);
+  }, [displayContent, variables]);
 
-  if (!displayContent) {
+  if (!interpolatedContent) {
     return null;
   }
 
   return (
     <BlockWrapper>
       <div className="py-10">
-        {parseMarkdown(displayContent)}
+        {parseMarkdown(interpolatedContent)}
       </div>
     </BlockWrapper>
   );

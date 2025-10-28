@@ -2,15 +2,26 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import BlockWrapper from './BlockWrapper';
+import { interpolateVariables } from '../../lib/variableInterpolation';
 
 interface HeadingBlockProps {
   topText: string;
   mainText: string;
+  variables?: Record<string, string | string[] | Record<string, any>>;
 }
 
-export default function HeadingBlock({ topText, mainText }: HeadingBlockProps) {
+export default function HeadingBlock({ topText, mainText, variables }: HeadingBlockProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [paddingTop, setPaddingTop] = useState(0);
+  
+  // Apply variable interpolation
+  const interpolatedTopText = React.useMemo(() => {
+    return interpolateVariables(topText, variables);
+  }, [topText, variables]);
+  
+  const interpolatedMainText = React.useMemo(() => {
+    return interpolateVariables(mainText, variables);
+  }, [mainText, variables]);
 
   useEffect(() => {
     const calculatePadding = () => {
@@ -43,10 +54,10 @@ export default function HeadingBlock({ topText, mainText }: HeadingBlockProps) {
         style={{ paddingTop: `${paddingTop}px` }}
       >
         <div className="text-sm text-gray-700 dark:text-gray-400 uppercase tracking-wider">
-          {topText}
+          {interpolatedTopText}
         </div>
         <div className="text-7xl text-gray-900 dark:text-gray-100">
-          {mainText}
+          {interpolatedMainText}
         </div>
       </div>
     </BlockWrapper>

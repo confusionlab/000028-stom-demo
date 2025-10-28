@@ -5,6 +5,7 @@ import { gsap } from 'gsap';
 import Card from '../Card';
 import BlockWrapper from './BlockWrapper';
 import { parseMarkdown } from '../../lib/markdown';
+import { interpolateVariables } from '../../lib/variableInterpolation';
 
 interface CardData {
   textContent: string;
@@ -35,6 +36,18 @@ export default function SelectCardStackBlock({
   limit,
   onSubmit
 }: SelectCardStackBlockProps) {
+  // Apply variable interpolation
+  const interpolatedPrompt = useMemo(() => {
+    return interpolateVariables(prompt, variables);
+  }, [prompt, variables]);
+  
+  const interpolatedTopText = useMemo(() => {
+    return interpolateVariables(topText, variables);
+  }, [topText, variables]);
+  
+  const interpolatedBottomText = useMemo(() => {
+    return interpolateVariables(bottomText, variables);
+  }, [bottomText, variables]);
   const [selectedIndices, setSelectedIndices] = useState<Set<number>>(new Set());
   const [scrollState, setScrollState] = useState({ canScrollLeft: false, canScrollRight: false });
   const [isInitialAnimationComplete, setIsInitialAnimationComplete] = useState(false);
@@ -426,10 +439,10 @@ export default function SelectCardStackBlock({
 
   return (
     <>
-      {prompt && (
+      {prompt && interpolatedPrompt && (
         <BlockWrapper>
           <div className="prompt-text text-center">
-            {parseMarkdown(prompt)}
+            {parseMarkdown(interpolatedPrompt)}
           </div>
         </BlockWrapper>
       )}
@@ -482,8 +495,8 @@ export default function SelectCardStackBlock({
               <Card
                 textContent={card.textContent}
                 bgColor={card.bgColor}
-                textTop={topText}
-                textBottom={bottomText}
+                textTop={interpolatedTopText}
+                textBottom={interpolatedBottomText}
                 imageUrl={card.imageUrl}
               />
             </div>

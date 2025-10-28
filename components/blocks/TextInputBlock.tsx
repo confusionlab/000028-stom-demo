@@ -4,6 +4,7 @@ import React from 'react';
 import { convertFromRaw } from 'draft-js';
 import DraftEditor from '../DraftEditor';
 import BlockWrapper from './BlockWrapper';
+import { interpolateVariables } from '../../lib/variableInterpolation';
 
 interface TextInputBlockProps {
   prompt: string;
@@ -28,12 +29,7 @@ export default function TextInputBlock({
 }: TextInputBlockProps) {
   // Replace variables in prompt (e.g., ${variableName})
   const processedPrompt = React.useMemo(() => {
-    if (!variables || !prompt) return prompt;
-    return prompt.replace(/\$\{([^}]+)\}/g, (match, variableName) => {
-      const value = variables[variableName];
-      if (value === undefined || value === null || value === '') return match;
-      return String(value);
-    });
+    return interpolateVariables(prompt, variables);
   }, [prompt, variables]);
 
   const renderValue = () => {

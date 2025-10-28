@@ -412,7 +412,7 @@ export default function Player({ data }: PlayerProps) {
       case "text":
         return <TextBlock content={item.content} data={item.data} variables={variables} />;
       case "heading":
-        return <HeadingBlock topText={item.topText!} mainText={item.mainText!} />;
+        return <HeadingBlock topText={item.topText!} mainText={item.mainText!} variables={variables} />;
       case "text-input":
         return (
           <TextInputBlock
