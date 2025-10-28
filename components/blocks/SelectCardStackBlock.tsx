@@ -165,23 +165,32 @@ export default function SelectCardStackBlock({
       // Select
       newSelected.add(index);
       setSelectedIndices(newSelected);
-      // Animate card to bottom
+      // Animate card to bottom of container
       const cardElement = cardRefs.current[index];
       if (cardElement && containerRef.current) {
         const selectedIndex = Array.from(newSelected).indexOf(index);
         const cardWidth = 192; // w-48 = 192px
         const gap = 32; // gap-8 = 32px
-        const startX = (window.innerWidth - (newSelected.size * cardWidth + (newSelected.size - 1) * gap)) / 2;
+        
+        // Get container bounds
+        const containerRect = containerRef.current.getBoundingClientRect();
+        const cardRect = cardElement.getBoundingClientRect();
+        
+        // Calculate position at bottom of container
+        const containerWidth = containerRect.width;
+        const startX = (containerWidth - (newSelected.size * cardWidth + (newSelected.size - 1) * gap)) / 2;
+        const targetX = containerRect.left + startX + selectedIndex * (cardWidth + gap) - cardRect.left;
+        const targetY = containerRect.bottom - 280 - cardRect.top; // 256px card + 24px spacing
         
         gsap.to(cardElement, {
-          x: startX + selectedIndex * (cardWidth + gap) - cardElement.offsetLeft,
-          y: window.innerHeight - 200, // Position near bottom
+          x: targetX,
+          y: targetY,
           rotation: 0,
           scale: 0.9,
           duration: 0.5,
           ease: 'power2.out',
           onComplete: () => {
-            cardElement.style.position = 'fixed';
+            cardElement.style.position = 'absolute';
             cardElement.style.zIndex = '1000';
           }
         });
