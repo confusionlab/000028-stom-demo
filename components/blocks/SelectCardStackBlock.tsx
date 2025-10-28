@@ -34,6 +34,7 @@ export default function SelectCardStackBlock({
 }: SelectCardStackBlockProps) {
   const [selectedIndices, setSelectedIndices] = useState<Set<number>>(new Set());
   const [scrollState, setScrollState] = useState({ canScrollLeft: false, canScrollRight: false });
+  const [isInitialAnimationComplete, setIsInitialAnimationComplete] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -129,7 +130,10 @@ export default function SelectCardStackBlock({
         duration: 1.2,
         ease: 'power2.inOut',
         stagger: 0.1,
-        onComplete: () => targets.forEach(t => (t.style.willChange = '')),
+        onComplete: () => {
+          targets.forEach(t => (t.style.willChange = ''));
+          setIsInitialAnimationComplete(true);
+        },
       });
     }
   }, [cards.length, cardRotations, cardYTranslations]);
@@ -392,7 +396,7 @@ export default function SelectCardStackBlock({
               className="shrink-0 cursor-pointer"
               onClick={() => handleCardClick(index)}
               onMouseEnter={() => {
-                if (!selectedIndices.has(index)) {
+                if (isInitialAnimationComplete && !selectedIndices.has(index)) {
                   const target = cardRefs.current[index];
                   if (target) {
                     gsap.to(target, { 
@@ -405,7 +409,7 @@ export default function SelectCardStackBlock({
                 }
               }}
               onMouseLeave={() => {
-                if (!selectedIndices.has(index)) {
+                if (isInitialAnimationComplete && !selectedIndices.has(index)) {
                   const target = cardRefs.current[index];
                   if (target) {
                     gsap.to(target, { 
@@ -420,7 +424,7 @@ export default function SelectCardStackBlock({
             >
               <Card
                 textContent={card.textContent}
-                bgColor={selectedIndices.has(index) ? '#e0e0e0' : card.bgColor}
+                bgColor={card.bgColor}
                 textTop={topText}
                 textBottom={bottomText}
                 imageUrl={card.imageUrl}
