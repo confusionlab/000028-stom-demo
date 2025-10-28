@@ -410,6 +410,7 @@ export default function Player({ data }: PlayerProps) {
             onChange={setCurrentInput}
             isActive={isActive}
             suppressUntilTs={suppressEnterUntilRef.current}
+            variables={variables}
           />
         );
       default:

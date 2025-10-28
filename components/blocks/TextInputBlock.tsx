@@ -12,6 +12,7 @@ interface TextInputBlockProps {
   onChange: (value: string) => void;
   isActive: boolean;
   suppressUntilTs?: number;
+  variables?: Record<string, string | string[] | Record<string, any>>;
 }
 
 export default function TextInputBlock({ 
@@ -21,9 +22,44 @@ export default function TextInputBlock({
   value, 
   onChange, 
   isActive,
-  suppressUntilTs 
+  suppressUntilTs,
+  variables
 }: TextInputBlockProps) {
   const renderValue = () => {
+    // Prefer rendering saved structured value from variables when available
+    const saved = variables ? (variables as any)[data] : undefined;
+
+    if (saved !== undefined && saved !== null) {
+      if (Array.isArray(saved)) {
+        // Array can be strings or KV objects
+        if (saved.length > 0 && typeof saved[0] === 'object' && (saved[0] as any).key !== undefined) {
+          return (
+            <ul className="bullet-list-item">
+              {(saved as Array<{ key: string; value?: string }>).map((item, index) => (
+                <li key={index}>{item.value ? `${item.key}: ${item.value}` : item.key}</li>
+              ))}
+            </ul>
+          );
+        }
+        return (
+          <ul className="bullet-list-item">
+            {(saved as string[]).map((line: string, index: number) => (
+              <li key={index}>{line}</li>
+            ))}
+          </ul>
+        );
+      } else if (typeof saved === 'object') {
+        // Single object fallback: pretty print
+        return (
+          <pre className="whitespace-pre-wrap">{JSON.stringify(saved, null, 2)}</pre>
+        );
+      } else if (typeof saved === 'string') {
+        return (
+          <div className="whitespace-pre-wrap">{saved}</div>
+        );
+      }
+    }
+
     if (!value) return null;
 
     try {
@@ -90,7 +126,7 @@ export default function TextInputBlock({
           )}
         </div>
       ) : (
-        value && (
+        (value || (variables && variables[data])) && (
           <div className="text-gray-800 dark:text-gray-200 font-serif text-3xl leading-relaxed">
             {renderValue()}
           </div>
