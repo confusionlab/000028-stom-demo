@@ -5,7 +5,7 @@ import { gsap } from "gsap";
 import { SplitText } from "gsap/SplitText";
 import { ScrollToPlugin } from "gsap/ScrollToPlugin";
 import { convertFromRaw } from 'draft-js';
-import { TextBlock, HeadingBlock, TextInputBlock, CardStackBlock } from './blocks';
+import { TextBlock, HeadingBlock, TextInputBlock, CardStackBlock, SelectCardStackBlock } from './blocks';
 import DebugModal from './DebugModal';
 
 // Register GSAP plugins
@@ -17,7 +17,7 @@ interface AIProcessingConfig {
 }
 
 interface FlowItem {
-  type: "text" | "text-input" | "heading" | "card-stack";
+  type: "text" | "text-input" | "heading" | "card-stack" | "select-card-stack";
   content?: string;
   prompt?: string;
   inputType?: "bullet-points" | "paragraph" | "single-line";
@@ -27,6 +27,8 @@ interface FlowItem {
   topText?: string;
   mainText?: string;
   bottomText?: string;
+  selectType?: "single-select" | "multi-select";
+  limit?: number;
 }
 
 interface FearData {
@@ -416,6 +418,30 @@ export default function Player({ data }: PlayerProps) {
         );
       case "card-stack":
         return <CardStackBlock data={item.data} variables={variables} topText={item.topText} bottomText={item.bottomText} />;
+      case "select-card-stack":
+        return (
+          <SelectCardStackBlock 
+            data={item.data} 
+            variables={variables} 
+            topText={item.topText} 
+            bottomText={item.bottomText}
+            selectType={item.selectType}
+            limit={item.limit}
+            onSubmit={(selected) => {
+              // Store selected cards in variables
+              if (item.data) {
+                const newVariables = { ...variables };
+                newVariables[item.data] = selected.map(c => c.textContent);
+                setVariables(newVariables);
+                
+                // Move to next item
+                if (currentIndex < typedData.flow.length) {
+                  setCurrentIndex(currentIndex + 1);
+                }
+              }
+            }}
+          />
+        );
       default:
         return null;
     }

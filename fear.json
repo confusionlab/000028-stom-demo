@@ -11,6 +11,15 @@
       "topText": "STOM",
       "bottomText": "Hello, Fear"
     },
+
+    {
+      "type": "select-card-stack",
+      "data": "intro_cards",
+      "topText": "STOM",
+      "bottomText": "Hello, Fear",
+      "selectType": "multi-select",
+      "limit": 3
+    },
     {
       "type": "text",
       "content": "\"Neurosis is always a substitute for legitimate suffering.\"\n— Carl Jung"
@@ -96,6 +105,7 @@
       "Fear of missing out"
     ],
     "fears": [],
+    "selected_fears": [],
     "fear_categories": [],
     "fear_helpful_situations": "",
     "fear_helpful_situations_processed": ""
