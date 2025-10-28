@@ -38,6 +38,7 @@ export default function SelectCardStackBlock({
   const [selectedIndices, setSelectedIndices] = useState<Set<number>>(new Set());
   const [scrollState, setScrollState] = useState({ canScrollLeft: false, canScrollRight: false });
   const [isInitialAnimationComplete, setIsInitialAnimationComplete] = useState(false);
+  const [isSubmitted, setIsSubmitted] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -227,10 +228,13 @@ export default function SelectCardStackBlock({
 
   // Handle card selection
   const handleCardClick = (index: number) => {
+    if (isSubmitted) return;
+    
     if (selectType === 'single-select') {
       // Single select: submit immediately
       const selectedCard = cards[index];
       setSelectedIndices(new Set([index]));
+      setIsSubmitted(true);
       if (onSubmit) {
         onSubmit([selectedCard]);
       }
@@ -381,13 +385,14 @@ export default function SelectCardStackBlock({
 
   // Handle Enter/Cmd+Enter for multi-select submission
   useEffect(() => {
-    if (selectType !== 'multi-select' || selectedIndices.size === 0) return;
+    if (selectType !== 'multi-select' || selectedIndices.size === 0 || isSubmitted) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Enter' && selectedIndices.size > 0) {
+      if (e.key === 'Enter' && selectedIndices.size > 0 && !isSubmitted) {
         // Allow both regular Enter and Cmd+Enter for multi-select
         e.preventDefault();
         e.stopPropagation();
+        setIsSubmitted(true);
         const selectedCards = Array.from(selectedIndices).map(i => cards[i]);
         if (onSubmit) {
           onSubmit(selectedCards);
@@ -397,7 +402,7 @@ export default function SelectCardStackBlock({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectType, selectedIndices, cards, onSubmit]);
+  }, [selectType, selectedIndices, cards, onSubmit, isSubmitted]);
 
   if (cards.length === 0) {
     return null;
@@ -426,10 +431,10 @@ export default function SelectCardStackBlock({
             <div 
               key={index} 
               ref={(el) => { cardRefs.current[index] = el; }}
-              className="shrink-0 cursor-pointer"
+              className={`shrink-0 ${isSubmitted ? 'cursor-default' : 'cursor-pointer'}`}
               onClick={() => handleCardClick(index)}
               onMouseEnter={() => {
-                if (isInitialAnimationComplete && !selectedIndices.has(index)) {
+                if (isInitialAnimationComplete && !selectedIndices.has(index) && !isSubmitted) {
                   const target = cardRefs.current[index];
                   if (target) {
                     gsap.to(target, { 
@@ -442,7 +447,7 @@ export default function SelectCardStackBlock({
                 }
               }}
               onMouseLeave={() => {
-                if (isInitialAnimationComplete && !selectedIndices.has(index)) {
+                if (isInitialAnimationComplete && !selectedIndices.has(index) && !isSubmitted) {
                   const target = cardRefs.current[index];
                   if (target) {
                     gsap.to(target, { 
