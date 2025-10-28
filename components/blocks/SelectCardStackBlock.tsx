@@ -225,28 +225,87 @@ export default function SelectCardStackBlock({
       setSelectedIndices(newSelected);
       // Animate card back
       const cardElement = cardRefs.current[index];
-      if (cardElement) {
+      if (cardElement && containerRef.current && scrollRef.current) {
         const CARD_WIDTH = 192;
         const CARD_GAP = 32;
+        const cardRect = cardElement.getBoundingClientRect();
+        const containerRect = containerRef.current.getBoundingClientRect();
+        const scrollContainer = scrollRef.current;
         
-        // First restore position and properties
-        gsap.set(cardElement, { position: '', zIndex: '' });
+        // Find the target position where card should return (based on original index)
+        // We need to find where in the current flow this card should be
+        const targetIndex = index;
+        let targetElement: Element | null = null;
         
-        // Animate both card return and width expansion simultaneously
+        // Find the card element at the target index position
+        for (let i = 0; i < scrollContainer.children.length; i++) {
+          if (cardRefs.current[targetIndex] === scrollContainer.children[i]) {
+            targetElement = scrollContainer.children[i];
+            break;
+          }
+        }
+        
+        // If we can't find exact position, use the card at target index or insert at end
+        if (!targetElement && cardRefs.current[targetIndex]) {
+          targetElement = cardRefs.current[targetIndex];
+        }
+        
+        // Create placeholder that will grow
+        const placeholder = document.createElement('div');
+        placeholder.style.width = '0px';
+        placeholder.style.height = `${cardElement.offsetHeight}px`;
+        placeholder.style.flexShrink = '0';
+        placeholder.style.opacity = '0';
+        
+        // Insert placeholder where the card should return
+        if (targetElement && targetElement.parentNode === scrollContainer) {
+          scrollContainer.insertBefore(placeholder, targetElement);
+        } else {
+          scrollContainer.appendChild(placeholder);
+        }
+        
+        // Get placeholder position after insertion
+        const placeholderRect = placeholder.getBoundingClientRect();
+        const targetX = placeholderRect.left - cardRect.left;
+        const targetY = cardYTranslations[index] - (cardRect.top - containerRect.top);
+        
+        // Animate placeholder growing and card moving back simultaneously
+        gsap.to(placeholder, {
+          width: CARD_WIDTH + CARD_GAP,
+          duration: 0.4,
+          ease: 'power2.inOut',
+          onComplete: () => {
+            // Once animations complete, replace placeholder with card
+            // Reset all card styles to return to normal flow
+            gsap.set(cardElement, { 
+              clearProps: 'all'
+            });
+            cardElement.style.position = '';
+            cardElement.style.width = '';
+            
+            // Replace placeholder with card
+            if (placeholder.parentNode) {
+              placeholder.replaceWith(cardElement);
+            }
+            
+            // Ensure card has proper rotation and position
+            gsap.set(cardElement, {
+              rotation: cardRotations[index],
+              y: cardYTranslations[index],
+              width: CARD_WIDTH + CARD_GAP
+            });
+          }
+        });
+        
+        // Animate card back to placeholder position simultaneously
         gsap.to(cardElement, {
-          x: 0,
-          y: cardYTranslations[index],
+          x: targetX,
+          y: targetY,
           rotation: cardRotations[index],
           scale: 1,
           width: CARD_WIDTH + CARD_GAP,
-          duration: 0.3,
-          ease: 'power2.inOut',
-          onComplete: () => {
-            cardElement.style.position = '';
-            cardElement.style.left = '';
-            cardElement.style.top = '';
-            cardElement.style.zIndex = '';
-          }
+          duration: 0.4,
+          ease: 'power2.inOut'
         });
       }
       layoutSelectedCards(newSelected);
