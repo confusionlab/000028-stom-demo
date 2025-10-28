@@ -337,19 +337,18 @@ export default function SelectCardStackBlock({
         cardElement.style.top = `${cardRect.top - containerRect.top}px`;
         cardElement.style.zIndex = '1000';
         
-        // Animate placeholder shrinking and card moving simultaneously
+        // Animate placeholder shrinking
         gsap.to(placeholder, {
           width: 0,
           duration: 0.4,
           ease: 'power2.inOut',
           onComplete: () => {
             placeholder.remove();
-            // Reflow other selected cards to center them
-            layoutSelectedCards(newSelected, index);
           }
         });
         
-        // Animate card to bottom position simultaneously
+        // Reflow other selected cards and animate new card to bottom simultaneously
+        layoutSelectedCards(newSelected, index);
         animateNewlySelectedToBottom(index, newSelected);
       } else {
         layoutSelectedCards(newSelected);
@@ -380,10 +379,10 @@ export default function SelectCardStackBlock({
 
   return (
     <BlockWrapper maxWidth="full">
-      <div ref={containerRef} className="py-10 w-screen -mx-8 relative min-h-[400px]">
+      <div ref={containerRef} className="py-10 pb-16 w-screen -mx-8 relative h-fit">
         <div 
           ref={scrollRef}
-          className="flex overflow-x-scroll px-[188px] py-14 pb-[272px] scrollbar-hide"
+          className="flex overflow-x-scroll px-[188px] py-14 pb-[372px] scrollbar-hide h-[600px]"
           style={{
             WebkitMaskImage: `linear-gradient(to right, rgba(0,0,0,${scrollState.canScrollLeft ? 0 : 1}) 0, rgba(0,0,0,1) ${scrollState.canScrollLeft ? '148px' : '0px'}, rgba(0,0,0,1) calc(100% - ${scrollState.canScrollRight ? '148px' : '0px'}), rgba(0,0,0,${scrollState.canScrollRight ? 0 : 1}) 100%)`,
             maskImage: `linear-gradient(to right, rgba(0,0,0,${scrollState.canScrollLeft ? 0 : 1}) 0, rgba(0,0,0,1) ${scrollState.canScrollLeft ? '148px' : '0px'}, rgba(0,0,0,1) calc(100% - ${scrollState.canScrollRight ? '148px' : '0px'}), rgba(0,0,0,${scrollState.canScrollRight ? 0 : 1}) 100%)`,
