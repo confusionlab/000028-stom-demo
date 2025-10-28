@@ -149,20 +149,19 @@ export default function SelectCardStackBlock({
       // Animate card back
       const cardElement = cardRefs.current[index];
       if (cardElement) {
-        const tl = gsap.timeline();
         const CARD_WIDTH = 192;
         const CARD_GAP = 32;
-        tl.to(cardElement, {
-          width: CARD_WIDTH + CARD_GAP, // Restore width with gap
-          duration: 0.2,
-          ease: 'power2.out'
-        })
-        .set(cardElement, { position: '', zIndex: '' })
-        .to(cardElement, {
+        
+        // First restore position and properties
+        gsap.set(cardElement, { position: '', zIndex: '' });
+        
+        // Animate both card return and width expansion simultaneously
+        gsap.to(cardElement, {
           x: 0,
           y: cardYTranslations[index],
           rotation: cardRotations[index],
           scale: 1,
+          width: CARD_WIDTH + CARD_GAP,
           duration: 0.3,
           ease: 'power2.out'
         });
