@@ -22,7 +22,9 @@ interface CardStackBlockProps {
 export default function CardStackBlock({ data, variables, topText, bottomText }: CardStackBlockProps) {
   const [hoveredCard, setHoveredCard] = useState<number | null>(null);
   const [scrollState, setScrollState] = useState({ canScrollLeft: false, canScrollRight: false });
+  const [backgroundColor, setBackgroundColor] = useState('rgb(250 250 250)');
   const scrollRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
 
   const getCardData = (): CardData[] => {
     if (data && variables) {
@@ -82,25 +84,40 @@ export default function CardStackBlock({ data, variables, topText, bottomText }:
     }
   }, [cards.length]);
 
+  // Detect background color
+  useEffect(() => {
+    if (containerRef.current) {
+      const computedStyle = window.getComputedStyle(containerRef.current);
+      const bgColor = computedStyle.backgroundColor;
+      setBackgroundColor(bgColor);
+    }
+  }, []);
+
   if (cards.length === 0) {
     return null;
   }
 
   return (
     <BlockWrapper maxWidth="full">
-      <div className="py-10 w-screen -mx-8 relative">
+      <div ref={containerRef} className="py-10 w-screen -mx-8 relative">
         {/* Left gradient mask */}
         <div 
-          className={`absolute left-0 top-0 bottom-0 w-48 bg-gradient-to-r from-white/100 via-white/60 to-white/0 dark:from-black/100 dark:via-black/60 dark:to-black/0 z-20 pointer-events-none transition-opacity duration-500 ${
+          className={`absolute left-0 top-0 bottom-0 w-48 z-20 pointer-events-none transition-opacity duration-500 ${
             scrollState.canScrollLeft ? 'opacity-100' : 'opacity-0'
-          }`} 
+          }`}
+          style={{
+            background: `linear-gradient(to right, ${backgroundColor}, ${backgroundColor}60, ${backgroundColor}00)`
+          }}
         />
         
         {/* Right gradient mask */}
         <div 
-          className={`absolute right-0 top-0 bottom-0 w-48 bg-gradient-to-l from-white/100 via-white/60 to-white/0 dark:from-black/100 dark:via-black/60 dark:to-black/0 z-20 pointer-events-none transition-opacity duration-500 ${
+          className={`absolute right-0 top-0 bottom-0 w-48 z-20 pointer-events-none transition-opacity duration-500 ${
             scrollState.canScrollRight ? 'opacity-100' : 'opacity-0'
-          }`} 
+          }`}
+          style={{
+            background: `linear-gradient(to left, ${backgroundColor}, ${backgroundColor}60, ${backgroundColor}00)`
+          }}
         />
         
         <div 
