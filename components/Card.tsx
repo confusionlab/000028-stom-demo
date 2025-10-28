@@ -19,7 +19,7 @@ export default function Card({
 }: CardProps) {
   return (
     <div 
-      className="w-48 h-64 rounded-2xl shadow-md hover:shadow-xl overflow-hidden flex flex-col transition-all duration-200 hover:scale-105"
+      className="w-48 h-64 rounded-2xl shadow-md hover:shadow-xl overflow-hidden flex flex-col transition-all duration-200 hover:scale-105 hover:-translate-y-2"
       style={{ backgroundColor: bgColor }}
     >
       {/* Top text */}

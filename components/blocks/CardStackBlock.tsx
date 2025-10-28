@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { gsap } from 'gsap';
 import Card from '../Card';
 import BlockWrapper from './BlockWrapper';
 
@@ -20,11 +21,12 @@ interface CardStackBlockProps {
 }
 
 export default function CardStackBlock({ data, variables, topText, bottomText }: CardStackBlockProps) {
-  const [hoveredCard, setHoveredCard] = useState<number | null>(null);
+  // const [hoveredCard, setHoveredCard] = useState<number | null>(null);
   const [scrollState, setScrollState] = useState({ canScrollLeft: false, canScrollRight: false });
   const [backgroundColor, setBackgroundColor] = useState('rgb(250 250 250)');
   const scrollRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const cardRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   const getCardData = (): CardData[] => {
     if (data && variables) {
@@ -93,6 +95,58 @@ export default function CardStackBlock({ data, variables, topText, bottomText }:
     }
   }, []);
 
+  // GSAP animation for cards
+  useEffect(() => {
+    if (cards.length > 0 && cardRefs.current.length > 0) {
+      const targets = cardRefs.current.filter((el): el is HTMLDivElement => !!el);
+      if (targets.length === 0) return;
+
+      gsap.killTweensOf(targets);
+      targets.forEach(t => (t.style.willChange = 'transform, opacity'));
+
+      // Ensure all targets are in the FROM state immediately
+      gsap.set(targets, {
+        opacity: 0,
+        y: 100,
+        rotation: (i: number) => cardRotations[i],
+      });
+
+      // Stagger to the TO state; off-queue targets remain in the FROM state
+      gsap.to(targets, {
+        opacity: 1,
+        y: 0,
+        duration: 1.2,
+        ease: 'power2.out',
+        stagger: 0.1,
+        onComplete: () => targets.forEach(t => (t.style.willChange = '')),
+      });
+    }
+  }, [cards.length, cardRotations]);
+
+  // Handle hover animations
+  // useEffect(() => {
+  //   if (hoveredCard !== null && cardRefs.current[hoveredCard]) {
+  //     gsap.to(cardRefs.current[hoveredCard], {
+  //       y: -8,
+  //       rotation: 0,
+  //       duration: 0.2,
+  //       ease: "power2.out"
+  //     });
+  //   } else if (hoveredCard === null) {
+  //     // Reset all cards to original position
+  //     cardRefs.current.forEach((cardRef, index) => {
+  //       if (cardRef) {
+  //         gsap.to(cardRef, {
+  //           y: 0,
+  //           rotation: cardRotations[index],
+  //           duration: 0.2,
+  //           ease: "power2.out"
+  //         });
+  //       }
+  //     });
+  //   }
+  // }, [hoveredCard, cardRotations]);
+
   if (cards.length === 0) {
     return null;
   }
@@ -127,12 +181,8 @@ export default function CardStackBlock({ data, variables, topText, bottomText }:
           {cards.map((card, index) => (
             <div 
               key={index} 
-              className="shrink-0 transition-transform duration-200"
-              style={{ 
-                transform: `rotate(${hoveredCard === index ? 0 : cardRotations[index]}deg) translateY(${hoveredCard === index ? '-8px' : '0px'})` 
-              }}
-              onMouseEnter={() => setHoveredCard(index)}
-              onMouseLeave={() => setHoveredCard(null)}
+              ref={(el) => { cardRefs.current[index] = el; }}
+              className="shrink-0"
             >
               <Card
                 textContent={card.textContent}
