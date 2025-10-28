@@ -61,6 +61,19 @@ export default function CardStackBlock({ data, variables, topText, bottomText }:
     [cards.length]
   );
 
+  // Helper to find the effective (non-transparent) background color up the DOM tree
+  const getEffectiveBackgroundColor = (el: HTMLElement | null): string => {
+    let node: HTMLElement | null = el;
+    while (node) {
+      const bg = window.getComputedStyle(node).backgroundColor;
+      if (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') {
+        return bg;
+      }
+      node = node.parentElement;
+    }
+    return 'rgb(250 250 250)';
+  };
+
   // Check scroll state
   const checkScrollState = () => {
     if (scrollRef.current) {
@@ -88,11 +101,8 @@ export default function CardStackBlock({ data, variables, topText, bottomText }:
 
   // Detect background color
   useEffect(() => {
-    if (containerRef.current) {
-      const computedStyle = window.getComputedStyle(containerRef.current);
-      const bgColor = computedStyle.backgroundColor;
-      setBackgroundColor(bgColor);
-    }
+    const resolved = getEffectiveBackgroundColor(containerRef.current);
+    setBackgroundColor(resolved);
   }, []);
 
   // GSAP animation for cards
@@ -183,6 +193,18 @@ export default function CardStackBlock({ data, variables, topText, bottomText }:
               key={index} 
               ref={(el) => { cardRefs.current[index] = el; }}
               className="shrink-0"
+              onMouseEnter={() => {
+                const target = cardRefs.current[index];
+                if (target) {
+                  gsap.to(target, { rotation: 0, duration: 0.2, ease: 'power2.out' });
+                }
+              }}
+              onMouseLeave={() => {
+                const target = cardRefs.current[index];
+                if (target) {
+                  gsap.to(target, { rotation: cardRotations[index], duration: 0.2, ease: 'power2.out' });
+                }
+              }}
             >
               <Card
                 textContent={card.textContent}
