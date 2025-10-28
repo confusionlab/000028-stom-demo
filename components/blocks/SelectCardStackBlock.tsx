@@ -216,7 +216,7 @@ export default function SelectCardStackBlock({
       y: 0,
       width: CARD_WIDTH,
       rotation: 0,
-      scale: 0.9,
+      scale: 1,
       duration: 0.4,
       ease: 'power2.inOut'
     });
@@ -274,18 +274,18 @@ export default function SelectCardStackBlock({
           scrollContainer.appendChild(placeholder);
         }
 
+        // Immediately set card to absolute position to prevent jolt
+        const cardRectNow = cardElement.getBoundingClientRect();
+        const currentX = Number(gsap.getProperty(cardElement, 'x')) || 0;
+        const currentY = Number(gsap.getProperty(cardElement, 'y')) || 0;
+        cardElement.style.position = 'absolute';
+        cardElement.style.left = `${cardRectNow.left - containerRect.left - currentX}px`;
+        cardElement.style.top = `${cardRectNow.top - containerRect.top - currentY}px`;
+        cardElement.style.zIndex = '1000';
+
         // Measure on next frame to ensure layout is updated
         requestAnimationFrame(() => {
           const placeholderRect = placeholder.getBoundingClientRect();
-          const cardRectNow = cardElement.getBoundingClientRect();
-
-          // Ensure card is positioned absolutely relative to container at its current spot
-          const currentX = Number(gsap.getProperty(cardElement, 'x')) || 0;
-          const currentY = Number(gsap.getProperty(cardElement, 'y')) || 0;
-          cardElement.style.position = 'absolute';
-          cardElement.style.left = `${cardRectNow.left - containerRect.left - currentX}px`;
-          cardElement.style.top = `${cardRectNow.top - containerRect.top - currentY}px`;
-          cardElement.style.zIndex = '1000';
 
           const targetLeft = placeholderRect.left - containerRect.left;
           const targetTop = placeholderRect.top - containerRect.top;
