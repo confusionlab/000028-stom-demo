@@ -20,9 +20,22 @@ export default function TextBlock({ content, data, variables }: TextBlockProps) 
       if (typeof dataValue === 'string') {
         return dataValue;
       } else if (Array.isArray(dataValue)) {
+        // Handle array data (bullet points as array)
         return dataValue.join('\n');
       } else if (typeof dataValue === 'object') {
-        return JSON.stringify(dataValue, null, 2);
+        // Handle KV object data
+        if (Array.isArray(dataValue) || dataValue.key !== undefined) {
+          // This is a KV object array
+          return dataValue.map((item: any) => {
+            if (typeof item === 'object' && item.key !== undefined) {
+              return item.value ? `${item.key}: ${item.value}` : item.key;
+            }
+            return String(item);
+          }).join('\n');
+        } else {
+          // Regular object, stringify it
+          return JSON.stringify(dataValue, null, 2);
+        }
       }
       return String(dataValue);
     }

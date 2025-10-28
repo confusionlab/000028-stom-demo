@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef, useLayoutEffect } from "react";
 import { gsap } from "gsap";
 import { SplitText } from "gsap/SplitText";
 import { ScrollToPlugin } from "gsap/ScrollToPlugin";
+import { convertFromRaw } from 'draft-js';
 import { TextBlock, HeadingBlock, TextInputBlock } from './blocks';
 import DebugModal from './DebugModal';
 
@@ -21,6 +22,7 @@ interface FlowItem {
   prompt?: string;
   inputType?: "bullet-points" | "paragraph" | "single-line";
   data?: string;
+  dataFormat?: "text" | "array" | "kv"; // New option for bullet points data format
   ai?: AIProcessingConfig;
   topText?: string;
   mainText?: string;
@@ -107,6 +109,34 @@ export default function Player({ data }: PlayerProps) {
     }
   };
 
+  const processBulletPointsData = (rawInput: string, dataFormat: "text" | "array" | "kv" = "text") => {
+    if (dataFormat === "text") {
+      return rawInput;
+    }
+
+    try {
+      // Parse the Draft.js content to get plain text
+      const rawContent = JSON.parse(rawInput);
+      const contentState = convertFromRaw(rawContent);
+      const plainText = contentState.getPlainText();
+      
+      // Split into lines and filter empty ones
+      const lines = plainText.split('\n').filter((line: string) => line.trim() !== '');
+      
+      if (dataFormat === "array") {
+        return lines;
+      } else if (dataFormat === "kv") {
+        // Convert to key-value objects with empty values for now
+        return lines.map((line: string) => ({ key: line, value: "" }));
+      }
+      
+      return rawInput;
+    } catch {
+      // If parsing fails, fall back to text format
+      return rawInput;
+    }
+  };
+
   useEffect(() => {
     const handleKeyPress = (event: KeyboardEvent) => {
       if (event.key === "1") {
@@ -124,10 +154,13 @@ export default function Player({ data }: PlayerProps) {
             // Save the input and continue
             const currentItem = typedData.flow[currentIndex - 1] as FlowItem;
             if (currentItem?.type === "text-input" && currentItem.data) {
-              // Save the original input data
+              // Process the input data based on format
+              const processedData = processBulletPointsData(currentInput, currentItem.dataFormat);
+              
+              // Save the processed data
               setVariables(prev => ({
                 ...prev,
-                [currentItem.data!]: currentInput
+                [currentItem.data!]: processedData
               }));
               
               // Process with AI if configured

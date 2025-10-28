@@ -45,13 +45,14 @@
       "type": "heading",
       "topText": "Chapter 1",
       "mainText": "Trivial Fear"
-    },{
+    },    {
       "type": "text-input",
-      "prompt": "List 3 situations where fear helped you:",
+      "prompt": "Dump every fear that has consumed your mind in the past few days. Tiny, irrational, big, existential, anything.",
       "inputType": "bullet-points",
-      "data": "fear_helpful_situations",
+      "data": "fears",
+      "dataFormat": "array",
       "ai": {
-        "prompt": "Based on ${fear_helpful_situations}, pick the three most important ones and explain why each was significant.",
+        "prompt": "Based on ${fears}, pick the three most important ones and explain why each was significant.",
         "data": "fear_helpful_situations_processed"
       }
     },
@@ -59,10 +60,23 @@
     {
       "type": "text",
       "data": "fear_helpful_situations_processed"
+    },
+    {
+      "type": "text-input",
+      "prompt": "List your top fears with categories:",
+      "inputType": "bullet-points",
+      "data": "fear_categories",
+      "dataFormat": "kv"
+    },
+    {
+      "type": "text",
+      "data": "fear_categories"
     }
     
   ],
   "data": {
+    "fears": [],
+    "fear_categories": [],
     "fear_helpful_situations": "",
     "fear_helpful_situations_processed": ""
   }
