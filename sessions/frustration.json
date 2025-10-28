@@ -1,0 +1,69 @@
+{
+  "flow": [
+    {
+      "type": "heading",
+      "topText": "Unraveling",
+      "mainText": "Frustration"
+    },
+    {
+      "type": "text",
+      "content": "So, you're frustrated. That's alright! Let's dig into it!"
+    },
+    {
+      "type": "text-input",
+      "prompt": "What are you frustrated about?",
+      "inputType": "paragraph",
+      "data": "frustration_about",
+      "dataFormat": "text",
+      "ai": {
+        "prompt": "Based on the following response, identify 1-2 specific phrases, words, or concepts that are unclear, vague, ambiguous, or could benefit from clarification. Return only the specific unclear phrases/concepts as a single short sentence or phrase, not explanations. For example: 'the way things are going' or 'not feeling right about it'.",
+        "data": "unclear_parts"
+      }
+    },
+    {
+      "type": "text-input",
+      "prompt": "When did you first notice this? How did you realize you were frustrated?",
+      "inputType": "paragraph",
+      "data": "frustration_when",
+      "dataFormat": "text"
+    },
+    {
+      "type": "text-input",
+      "prompt": "What do you mean exactly when you say \"${unclear_parts}\"?",
+      "inputType": "paragraph",
+      "data": "frustration_clarify",
+      "dataFormat": "text"
+    },
+    {
+      "type": "text-input",
+      "prompt": "Is this how you want to spend the rest of your day?",
+      "inputType": "paragraph",
+      "data": "frustration_want",
+      "dataFormat": "text"
+    },
+    {
+      "type": "text-input",
+      "prompt": "Then what's keeping you from being frustrated?",
+      "inputType": "paragraph",
+      "data": "frustration_blocking",
+      "dataFormat": "text"
+    },
+    {
+      "type": "text-input",
+      "prompt": "What was the expectation?",
+      "inputType": "paragraph",
+      "data": "frustration_expectation",
+      "dataFormat": "text"
+    }
+  ],
+  "data": {
+    "frustration_about": "",
+    "unclear_parts": "",
+    "frustration_when": "",
+    "frustration_clarify": "",
+    "frustration_want": "",
+    "frustration_blocking": "",
+    "frustration_expectation": ""
+  }
+}
+

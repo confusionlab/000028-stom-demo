@@ -26,6 +26,16 @@ export default function TextInputBlock({
   suppressUntilTs,
   variables
 }: TextInputBlockProps) {
+  // Replace variables in prompt (e.g., ${variableName})
+  const processedPrompt = React.useMemo(() => {
+    if (!variables || !prompt) return prompt;
+    return prompt.replace(/\$\{([^}]+)\}/g, (match, variableName) => {
+      const value = variables[variableName];
+      if (value === undefined || value === null || value === '') return match;
+      return String(value);
+    });
+  }, [prompt, variables]);
+
   const renderValue = () => {
     // Prefer rendering saved structured value from variables when available
     const saved = variables ? (variables as any)[data] : undefined;
@@ -97,7 +107,7 @@ export default function TextInputBlock({
     <BlockWrapper>
       <div className="space-y-4">
         <div className="prompt-text text-gray-600 dark:text-gray-400 italic">
-          {prompt}
+          {processedPrompt}
         </div>
         {isActive ? (
           <div className="space-y-2">
