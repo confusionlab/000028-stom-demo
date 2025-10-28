@@ -422,7 +422,7 @@ export default function Player({ data }: PlayerProps) {
 
   return (
     <div className="min-h-screen bg-zinc-50 font-sans dark:bg-black">
-      <main className="w-full max-w-4xl mx-auto px-8">
+      <main className="w-full px-8">
         <div className={`flex flex-col gap-16 ${displayedItems.length > 1 ? 'pb-[50vh]' : ''}`}>
           {displayedItems.map((item, index) => (
             <div

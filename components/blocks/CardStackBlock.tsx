@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Card from '../Card';
+import BlockWrapper from './BlockWrapper';
 
 interface CardData {
   textContent: string;
@@ -49,20 +50,22 @@ export default function CardStackBlock({ data, variables }: CardStackBlockProps)
   }
 
   return (
-    <div className="py-10 w-screen -mx-8">
-      <div className="flex gap-4 overflow-x-scroll px-8 pb-4">
-        {cards.map((card, index) => (
-          <div key={index} className="flex-shrink-0">
-            <Card
-              textContent={card.textContent}
-              bgColor={card.bgColor}
-              textTop={card.textTop}
-              textBottom={card.textBottom}
-              imageUrl={card.imageUrl}
-            />
-          </div>
-        ))}
+    <BlockWrapper maxWidth="full">
+      <div className="py-10 w-screen -mx-8">
+        <div className="flex gap-4 overflow-x-scroll px-8 pb-4">
+          {cards.map((card, index) => (
+            <div key={index} className="shrink-0">
+              <Card
+                textContent={card.textContent}
+                bgColor={card.bgColor}
+                textTop={card.textTop}
+                textBottom={card.textBottom}
+                imageUrl={card.imageUrl}
+              />
+            </div>
+          ))}
+        </div>
       </div>
-    </div>
+    </BlockWrapper>
   );
 }

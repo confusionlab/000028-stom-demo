@@ -19,7 +19,7 @@ export default function Card({
 }: CardProps) {
   return (
     <div 
-      className="w-48 h-64 rounded-lg shadow-md overflow-hidden flex flex-col"
+      className="w-48 h-64 rounded-2xl shadow-md overflow-hidden flex flex-col"
       style={{ backgroundColor: bgColor }}
     >
       {/* Top text */}
@@ -42,7 +42,7 @@ export default function Card({
       
       {/* Main content area */}
       <div className="px-3 py-2 flex-1 flex flex-col justify-center">
-        <p className="text-sm text-gray-800 leading-relaxed">
+        <p className="text-xl text-center text-gray-800 leading-relaxed">
           {textContent}
         </p>
       </div>

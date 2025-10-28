@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from 'react';
+import BlockWrapper from './BlockWrapper';
 
 interface HeadingBlockProps {
   topText: string;
@@ -35,17 +36,19 @@ export default function HeadingBlock({ topText, mainText }: HeadingBlockProps) {
   }, []);
 
   return (
-    <div 
-      ref={containerRef}
-      className="text-center space-y-2"
-      style={{ paddingTop: `${paddingTop}px` }}
-    >
-      <div className="text-sm text-gray-700 dark:text-gray-400 uppercase tracking-wider">
-        {topText}
+    <BlockWrapper>
+      <div 
+        ref={containerRef}
+        className="text-center space-y-2"
+        style={{ paddingTop: `${paddingTop}px` }}
+      >
+        <div className="text-sm text-gray-700 dark:text-gray-400 uppercase tracking-wider">
+          {topText}
+        </div>
+        <div className="text-7xl text-gray-900 dark:text-gray-100">
+          {mainText}
+        </div>
       </div>
-      <div className="text-7xl text-gray-900 dark:text-gray-100">
-        {mainText}
-      </div>
-    </div>
+    </BlockWrapper>
   );
 }

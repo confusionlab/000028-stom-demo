@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { parseMarkdown } from '../../lib/markdown';
+import BlockWrapper from './BlockWrapper';
 
 interface TextBlockProps {
   content?: string;
@@ -45,8 +46,10 @@ export default function TextBlock({ content, data, variables }: TextBlockProps) 
   }
 
   return (
-    <div className="py-10">
-      {parseMarkdown(displayContent)}
-    </div>
+    <BlockWrapper>
+      <div className="py-10">
+        {parseMarkdown(displayContent)}
+      </div>
+    </BlockWrapper>
   );
 }

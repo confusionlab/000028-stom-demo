@@ -3,6 +3,7 @@
 import React from 'react';
 import { convertFromRaw } from 'draft-js';
 import DraftEditor from '../DraftEditor';
+import BlockWrapper from './BlockWrapper';
 
 interface TextInputBlockProps {
   prompt: string;
@@ -93,45 +94,47 @@ export default function TextInputBlock({
   };
 
   return (
-    <div className="space-y-4">
-      <div className="prompt-text text-gray-600 dark:text-gray-400 italic">
-        {prompt}
-      </div>
-      {isActive ? (
-        <div className="space-y-2">
-          {inputType === "bullet-points" ? (
-            <DraftEditor
-              value={value}
-              onChange={onChange}
-              placeholder="        Enter each point on a new line..."
-              inputType="bullet-points"
-              suppressUntilTs={suppressUntilTs}
-            />
-          ) : inputType === "paragraph" ? (
-            <DraftEditor
-              value={value}
-              onChange={onChange}
-              placeholder="Write your response here..."
-              inputType="paragraph"
-              suppressUntilTs={suppressUntilTs}
-            />
-          ) : (
-            <input
-              type="text"
-              value={value}
-              onChange={(e) => onChange(e.target.value)}
-              className="w-full p-0 border-0 bg-transparent text-gray-800 dark:text-gray-200 font-serif text-3xl focus:outline-none"
-              placeholder="Enter your response..."
-            />
-          )}
+    <BlockWrapper>
+      <div className="space-y-4">
+        <div className="prompt-text text-gray-600 dark:text-gray-400 italic">
+          {prompt}
         </div>
-      ) : (
-        (value || (variables && variables[data])) && (
-          <div className="text-gray-800 dark:text-gray-200 font-serif text-3xl leading-relaxed">
-            {renderValue()}
+        {isActive ? (
+          <div className="space-y-2">
+            {inputType === "bullet-points" ? (
+              <DraftEditor
+                value={value}
+                onChange={onChange}
+                placeholder="        Enter each point on a new line..."
+                inputType="bullet-points"
+                suppressUntilTs={suppressUntilTs}
+              />
+            ) : inputType === "paragraph" ? (
+              <DraftEditor
+                value={value}
+                onChange={onChange}
+                placeholder="Write your response here..."
+                inputType="paragraph"
+                suppressUntilTs={suppressUntilTs}
+              />
+            ) : (
+              <input
+                type="text"
+                value={value}
+                onChange={(e) => onChange(e.target.value)}
+                className="w-full p-0 border-0 bg-transparent text-gray-800 dark:text-gray-200 font-serif text-3xl focus:outline-none"
+                placeholder="Enter your response..."
+              />
+            )}
           </div>
-        )
-      )}
-    </div>
+        ) : (
+          (value || (variables && variables[data])) && (
+            <div className="text-gray-800 dark:text-gray-200 font-serif text-3xl leading-relaxed">
+              {renderValue()}
+            </div>
+          )
+        )}
+      </div>
+    </BlockWrapper>
   );
 }
