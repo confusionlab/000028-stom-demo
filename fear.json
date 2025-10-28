@@ -62,15 +62,13 @@
       "data": "fear_helpful_situations_processed"
     },
     {
-      "type": "text-input",
-      "prompt": "List your top fears with categories:",
-      "inputType": "bullet-points",
-      "data": "fear_categories",
-      "dataFormat": "kv"
+      "type": "heading",
+      "topText": "Your Fears",
+      "mainText": "Visualized"
     },
     {
-      "type": "text",
-      "data": "fear_categories"
+      "type": "card-stack",
+      "data": "fears"
     }
     
   ],

@@ -5,7 +5,7 @@ import { gsap } from "gsap";
 import { SplitText } from "gsap/SplitText";
 import { ScrollToPlugin } from "gsap/ScrollToPlugin";
 import { convertFromRaw } from 'draft-js';
-import { TextBlock, HeadingBlock, TextInputBlock } from './blocks';
+import { TextBlock, HeadingBlock, TextInputBlock, CardStackBlock } from './blocks';
 import DebugModal from './DebugModal';
 
 // Register GSAP plugins
@@ -17,7 +17,7 @@ interface AIProcessingConfig {
 }
 
 interface FlowItem {
-  type: "text" | "text-input" | "heading";
+  type: "text" | "text-input" | "heading" | "card-stack";
   content?: string;
   prompt?: string;
   inputType?: "bullet-points" | "paragraph" | "single-line";
@@ -413,6 +413,8 @@ export default function Player({ data }: PlayerProps) {
             variables={variables}
           />
         );
+      case "card-stack":
+        return <CardStackBlock data={item.data} variables={variables} />;
       default:
         return null;
     }
