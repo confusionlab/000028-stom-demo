@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import Card from '../Card';
 import BlockWrapper from './BlockWrapper';
 
@@ -21,6 +21,8 @@ interface CardStackBlockProps {
 
 export default function CardStackBlock({ data, variables, topText, bottomText }: CardStackBlockProps) {
   const [hoveredCard, setHoveredCard] = useState<number | null>(null);
+  const [scrollState, setScrollState] = useState({ canScrollLeft: false, canScrollRight: false });
+  const scrollRef = useRef<HTMLDivElement>(null);
 
   const getCardData = (): CardData[] => {
     if (data && variables) {
@@ -55,14 +57,52 @@ export default function CardStackBlock({ data, variables, topText, bottomText }:
     [cards.length]
   );
 
+  // Check scroll state
+  const checkScrollState = () => {
+    if (scrollRef.current) {
+      const { scrollLeft, scrollWidth, clientWidth } = scrollRef.current;
+      const canScrollLeft = scrollLeft > 1; // Use 1px threshold instead of 0
+      const canScrollRight = scrollLeft < scrollWidth - clientWidth - 1; // Use 1px threshold
+      
+      console.log('Scroll state:', { scrollLeft, scrollWidth, clientWidth, canScrollLeft, canScrollRight });
+      
+      setScrollState({
+        canScrollLeft,
+        canScrollRight
+      });
+    }
+  };
+
+  useEffect(() => {
+    checkScrollState();
+    const scrollElement = scrollRef.current;
+    if (scrollElement) {
+      scrollElement.addEventListener('scroll', checkScrollState);
+      return () => scrollElement.removeEventListener('scroll', checkScrollState);
+    }
+  }, [cards.length]);
+
   if (cards.length === 0) {
     return null;
   }
 
   return (
     <BlockWrapper maxWidth="full">
-      <div className="py-10 w-screen -mx-8">
-        <div className="flex gap-8 overflow-x-scroll px-8 py-14 scrollbar-hide">
+      <div className="py-10 w-screen -mx-8 relative">
+        {/* Left gradient mask */}
+        {scrollState.canScrollLeft && (
+          <div className="absolute left-0 top-0 bottom-0 w-24 bg-gradient-to-r from-white/100 via-white/60 to-white/0 dark:from-black/100 dark:via-black/60 dark:to-black/0 z-20 pointer-events-none" />
+        )}
+        
+        {/* Right gradient mask */}
+        {scrollState.canScrollRight && (
+          <div className="absolute right-0 top-0 bottom-0 w-24 bg-gradient-to-l from-white/100 via-white/60 to-white/0 dark:from-black/100 dark:via-black/60 dark:to-black/0 z-20 pointer-events-none" />
+        )}
+        
+        <div 
+          ref={scrollRef}
+          className="flex gap-8 overflow-x-scroll px-8 py-14 scrollbar-hide"
+        >
           {cards.map((card, index) => (
             <div 
               key={index} 
