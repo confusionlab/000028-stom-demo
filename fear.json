@@ -6,6 +6,16 @@
       "mainText": "Hello, Fear"
     },
     {
+      "type": "text-input",
+      "prompt": "List 3 situations where fear helped you:",
+      "inputType": "bullet-points",
+      "data": "fear_helpful_situations",
+      "ai": {
+        "prompt": "Based on ${fear_helpful_situations}, pick the three most important ones and explain why each was significant.",
+        "data": "fear_helpful_situations_processed"
+      }
+    },
+    {
       "type": "text",
       "content": "\"Neurosis is always a substitute for legitimate suffering.\"\n— Carl Jung"
     },
@@ -50,16 +60,7 @@
       "type": "text",
       "content": "Today we will dig into your guts, sample your deepest fear, and put it on a microscope. Cheers."
     },
-    {
-      "type": "text-input",
-      "prompt": "List 3 situations where fear helped you:",
-      "inputType": "bullet-points",
-      "data": "fear_helpful_situations",
-      "ai": {
-        "prompt": "Based on ${fear_helpful_situations}, pick the three most important ones and explain why each was significant.",
-        "data": "fear_helpful_situations_processed"
-      }
-    },
+    
     {
       "type": "text",
       "data": "fear_helpful_situations_processed"

@@ -5,11 +5,15 @@ import { gsap } from "gsap";
 import { SplitText } from "gsap/SplitText";
 import { ScrollToPlugin } from "gsap/ScrollToPlugin";
 import { TextBlock, HeadingBlock, TextInputBlock } from './blocks';
-import { openaiService, AIProcessingConfig } from '../lib/openai';
 import DebugModal from './DebugModal';
 
 // Register GSAP plugins
 gsap.registerPlugin(SplitText, ScrollToPlugin);
+
+interface AIProcessingConfig {
+  prompt: string;
+  data: string;
+}
 
 interface FlowItem {
   type: "text" | "text-input" | "heading";
@@ -62,7 +66,23 @@ export default function Player({ data }: PlayerProps) {
 
   const processWithAI = async (inputData: string, aiConfig: AIProcessingConfig) => {
     try {
-      const result = await openaiService.processText(aiConfig.prompt, inputData, variables as Record<string, string>);
+      const response = await fetch('/api/ai/process', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          prompt: aiConfig.prompt,
+          inputData: inputData,
+          variables: variables as Record<string, string>
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`API request failed: ${response.status} ${response.statusText}`);
+      }
+
+      const result = await response.json();
       
       if (result.success && result.data !== undefined) {
         setVariables(prev => ({
