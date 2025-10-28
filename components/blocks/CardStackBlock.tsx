@@ -61,6 +61,12 @@ export default function CardStackBlock({ data, variables, topText, bottomText }:
     [cards.length]
   );
 
+  // Generate fixed Y translations for each card - only once
+  const cardYTranslations = useMemo(() => 
+    cards.map(() => Math.random() * 16 - 8), 
+    [cards.length]
+  );
+
   // Helper to find the effective (non-transparent) background color up the DOM tree
   const getEffectiveBackgroundColor = (el: HTMLElement | null): string => {
     let node: HTMLElement | null = el;
@@ -174,14 +180,14 @@ export default function CardStackBlock({ data, variables, topText, bottomText }:
       // Stagger to the TO state; off-queue targets remain in the FROM state
       gsap.to(targets, {
         opacity: 1,
-        y: 0,
+        y: (i: number) => cardYTranslations[i],
         duration: 1.2,
         ease: 'power2.out',
         stagger: 0.1,
         onComplete: () => targets.forEach(t => (t.style.willChange = '')),
       });
     }
-  }, [cards.length, cardRotations]);
+  }, [cards.length, cardRotations, cardYTranslations]);
 
   // Handle hover animations
   // useEffect(() => {
@@ -231,13 +237,23 @@ export default function CardStackBlock({ data, variables, topText, bottomText }:
               onMouseEnter={() => {
                 const target = cardRefs.current[index];
                 if (target) {
-                  gsap.to(target, { rotation: 0, duration: 0.2, ease: 'power2.out' });
+                  gsap.to(target, { 
+                    rotation: 0, 
+                    y: cardYTranslations[index] - 8,
+                    duration: 0.2, 
+                    ease: 'power2.out' 
+                  });
                 }
               }}
               onMouseLeave={() => {
                 const target = cardRefs.current[index];
                 if (target) {
-                  gsap.to(target, { rotation: cardRotations[index], duration: 0.2, ease: 'power2.out' });
+                  gsap.to(target, { 
+                    rotation: cardRotations[index], 
+                    y: cardYTranslations[index],
+                    duration: 0.2, 
+                    ease: 'power2.out' 
+                  });
                 }
               }}
             >
