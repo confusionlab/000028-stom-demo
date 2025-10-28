@@ -59,6 +59,10 @@ export default function Player({ data }: PlayerProps) {
   const suppressEnterUntilRef = useRef<number>(0);
   const dimmingLockUntilRef = useRef<number>(0);
   const animatingCountRef = useRef(0);
+  const imageLayerARef = useRef<HTMLDivElement | null>(null);
+  const imageLayerBRef = useRef<HTMLDivElement | null>(null);
+  const activeImageLayerRef = useRef<'A' | 'B'>('A');
+  const hasInitializedImageRef = useRef(false);
 
   const setAnimatingTrue = () => {
     animatingCountRef.current += 1;
@@ -527,15 +531,25 @@ export default function Player({ data }: PlayerProps) {
         }
       });
       
-      // Update background - use last found background if any, otherwise keep current
-      // This ensures we don't clear the background when scrolling back up
+      // Update background only if it actually changes
+      // Use functional setState to avoid stale closures and prevent update loops
       if (activeBackground.color || activeBackground.image) {
-        setCurrentBackground(activeBackground);
+        setCurrentBackground(prev => {
+          const nextColor = activeBackground.color || undefined;
+          const nextImage = activeBackground.image || undefined;
+          const isSame = (prev.color || "") === (nextColor || "") && (prev.image || "") === (nextImage || "");
+          return isSame ? prev : { color: nextColor, image: nextImage };
+        });
       } else if (displayedItems.length > 0) {
         // If no background found, check if first item is a background (for initial state)
         const firstItem = displayedItems[0];
         if (firstItem?.type === "background" && (firstItem.color || firstItem.image)) {
-          setCurrentBackground({ color: firstItem.color, image: firstItem.image });
+          setCurrentBackground(prev => {
+            const nextColor = firstItem.color || undefined;
+            const nextImage = firstItem.image || undefined;
+            const isSame = (prev.color || "") === (nextColor || "") && (prev.image || "") === (nextImage || "");
+            return isSame ? prev : { color: nextColor, image: nextImage };
+          });
         }
       }
     };
@@ -636,7 +650,7 @@ export default function Player({ data }: PlayerProps) {
 
   // Build background style with smooth transitions
   const backgroundStyle: React.CSSProperties = {
-    transition: 'background-color 0.8s ease, background-image 0.8s ease, background-size 0.8s ease, opacity 0.8s ease',
+    transition: 'background-color 0.8s ease',
     minHeight: '100vh',
   };
   
@@ -646,21 +660,68 @@ export default function Player({ data }: PlayerProps) {
     // Default fallback if no color or image is set
     backgroundStyle.backgroundColor = 'rgb(250 250 250)'; // zinc-50
   }
-  
-  if (currentBackground.image) {
-    backgroundStyle.backgroundImage = `url(${currentBackground.image})`;
-    backgroundStyle.backgroundSize = 'cover';
-    backgroundStyle.backgroundPosition = 'center';
-    backgroundStyle.backgroundRepeat = 'no-repeat';
-    backgroundStyle.backgroundAttachment = 'fixed';
-  }
+
+  // Cross-fade background images using two fixed layers
+  useEffect(() => {
+    const imageUrl = currentBackground.image;
+    const layerA = imageLayerARef.current;
+    const layerB = imageLayerBRef.current;
+    if (!layerA || !layerB) return;
+
+    const duration = 0.8;
+
+    // If no image, fade out both layers (reveals color background)
+    if (!imageUrl) {
+      gsap.to([layerA, layerB], { opacity: 0, duration, ease: 'power2.out', overwrite: 'auto' });
+      return;
+    }
+
+    const currentActive = activeImageLayerRef.current;
+    const incoming = currentActive === 'A' ? layerB : layerA;
+    const outgoing = currentActive === 'A' ? layerA : layerB;
+
+    // Prepare incoming layer
+    incoming.style.backgroundImage = `url(${imageUrl})`;
+    incoming.style.backgroundSize = 'cover';
+    incoming.style.backgroundPosition = 'center';
+    incoming.style.backgroundRepeat = 'no-repeat';
+    gsap.set(incoming, { opacity: 0 });
+
+    // First-time init: just fade in without cross-fading
+    if (!hasInitializedImageRef.current) {
+      gsap.set(outgoing, { opacity: 0 });
+      gsap.to(incoming, { opacity: 1, duration, ease: 'power2.out', overwrite: 'auto' });
+      activeImageLayerRef.current = currentActive === 'A' ? 'B' : 'A';
+      hasInitializedImageRef.current = true;
+      return;
+    }
+
+    // Cross-fade between layers
+    gsap.to(outgoing, { opacity: 0, duration, ease: 'power2.out', overwrite: 'auto' });
+    gsap.to(incoming, { opacity: 1, duration, ease: 'power2.out', overwrite: 'auto' });
+    activeImageLayerRef.current = currentActive === 'A' ? 'B' : 'A';
+  }, [currentBackground.image]);
 
   return (
     <div 
-      className="font-sans"
+      className="font-sans relative"
       style={backgroundStyle}
     >
-      <main className="w-full px-8">
+      {/* Image layers for cross-fade (fixed to emulate background-attachment: fixed) */}
+      <div
+        ref={imageLayerARef}
+        className="pointer-events-none fixed inset-0 z-0"
+        style={{ backgroundSize: 'cover', backgroundPosition: 'center', backgroundRepeat: 'no-repeat', opacity: 0 }}
+        aria-hidden="true"
+      />
+      <div
+        ref={imageLayerBRef}
+        className="pointer-events-none fixed inset-0 z-0"
+        style={{ backgroundSize: 'cover', backgroundPosition: 'center', backgroundRepeat: 'no-repeat', opacity: 0 }}
+        aria-hidden="true"
+      />
+
+      <main className="relative z-10 w-full px-8">
         <div className={`flex flex-col ${displayedItems.length > 1 ? 'pb-[50vh]' : ''}`}>
           {displayedItems.map((item, index) => {
             if (item.type === "background") {
