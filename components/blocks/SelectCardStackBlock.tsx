@@ -383,6 +383,22 @@ export default function SelectCardStackBlock({
     }
   };
 
+  // Reset hover states when submitted
+  useEffect(() => {
+    if (isSubmitted && isInitialAnimationComplete) {
+      cardRefs.current.forEach((target, index) => {
+        if (target && !selectedIndices.has(index)) {
+          gsap.to(target, { 
+            rotation: cardRotations[index] || 0, 
+            y: cardYTranslations[index] || 0,
+            duration: 0.2, 
+            ease: 'power2.inOut' 
+          });
+        }
+      });
+    }
+  }, [isSubmitted, isInitialAnimationComplete, selectedIndices, cardRotations, cardYTranslations]);
+
   // Handle Enter/Cmd+Enter for multi-select submission
   useEffect(() => {
     if (selectType !== 'multi-select' || selectedIndices.size === 0 || isSubmitted) return;
@@ -432,33 +448,36 @@ export default function SelectCardStackBlock({
               key={index} 
               ref={(el) => { cardRefs.current[index] = el; }}
               className={`shrink-0 ${isSubmitted ? 'cursor-default' : 'cursor-pointer'}`}
+              style={isSubmitted ? { pointerEvents: 'none' } : undefined}
               onClick={() => handleCardClick(index)}
-              onMouseEnter={() => {
-                if (isInitialAnimationComplete && !selectedIndices.has(index) && !isSubmitted) {
-                  const target = cardRefs.current[index];
-                  if (target) {
-                    gsap.to(target, { 
-                      rotation: 0, 
-                      y: cardYTranslations[index] - 8,
-                      duration: 0.2, 
-                      ease: 'power2.inOut' 
-                    });
+              {...(!isSubmitted && {
+                onMouseEnter: () => {
+                  if (isInitialAnimationComplete && !selectedIndices.has(index)) {
+                    const target = cardRefs.current[index];
+                    if (target) {
+                      gsap.to(target, { 
+                        rotation: 0, 
+                        y: cardYTranslations[index] - 8,
+                        duration: 0.2, 
+                        ease: 'power2.inOut' 
+                      });
+                    }
+                  }
+                },
+                onMouseLeave: () => {
+                  if (isInitialAnimationComplete && !selectedIndices.has(index)) {
+                    const target = cardRefs.current[index];
+                    if (target) {
+                      gsap.to(target, { 
+                        rotation: cardRotations[index], 
+                        y: cardYTranslations[index],
+                        duration: 0.2, 
+                        ease: 'power2.inOut' 
+                      });
+                    }
                   }
                 }
-              }}
-              onMouseLeave={() => {
-                if (isInitialAnimationComplete && !selectedIndices.has(index) && !isSubmitted) {
-                  const target = cardRefs.current[index];
-                  if (target) {
-                    gsap.to(target, { 
-                      rotation: cardRotations[index], 
-                      y: cardYTranslations[index],
-                      duration: 0.2, 
-                      ease: 'power2.inOut' 
-                    });
-                  }
-                }
-              }}
+              })}
             >
               <Card
                 textContent={card.textContent}
