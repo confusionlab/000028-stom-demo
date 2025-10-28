@@ -134,7 +134,7 @@ export default function SelectCardStackBlock({
     }
   }, [cards.length, cardRotations, cardYTranslations]);
 
-  const layoutSelectedCards = (selectedSet: Set<number>) => {
+  const layoutSelectedCards = (selectedSet: Set<number>, excludeIndex?: number) => {
     if (!containerRef.current || selectedSet.size === 0) return;
     const selectedArray = Array.from(selectedSet);
     const containerRect = containerRef.current.getBoundingClientRect();
@@ -145,6 +145,8 @@ export default function SelectCardStackBlock({
     const targetTop = containerRef.current.clientHeight - cardHeight - CARD_BOTTOM_OFFSET;
 
     selectedArray.forEach((cardIndex, position) => {
+      if (excludeIndex !== undefined && cardIndex === excludeIndex) return; // skip animating the new one here
+
       const el = cardRefs.current[cardIndex];
       if (!el) return;
 
@@ -167,6 +169,40 @@ export default function SelectCardStackBlock({
         duration: 0.4,
         ease: 'power2.inOut'
       });
+    });
+  };
+
+  const animateNewlySelectedToBottom = (index: number, selectedSet: Set<number>) => {
+    if (!containerRef.current) return;
+    const containerRect = containerRef.current.getBoundingClientRect();
+    const containerWidth = containerRef.current.clientWidth;
+    const cardHeight = cardRefs.current[index]?.offsetHeight ?? 256;
+    const totalWidth = selectedSet.size * CARD_WIDTH + Math.max(0, selectedSet.size - 1) * CARD_GAP;
+    const startLeft = (containerWidth - totalWidth) / 2;
+    const targetTop = containerRef.current.clientHeight - cardHeight - CARD_BOTTOM_OFFSET;
+
+    const pos = Array.from(selectedSet).indexOf(index);
+    const el = cardRefs.current[index];
+    if (!el) return;
+
+    const currentRect = el.getBoundingClientRect();
+    const containerLeft = containerRect.left;
+    const containerTop = containerRect.top;
+
+    // set absolute at current position so movement is smooth
+    el.style.position = 'absolute';
+    el.style.left = `${currentRect.left - containerLeft}px`;
+    el.style.top = `${currentRect.top - containerTop}px`;
+    el.style.zIndex = '1000';
+
+    gsap.to(el, {
+      left: startLeft + pos * (CARD_WIDTH + CARD_GAP),
+      top: targetTop,
+      width: CARD_WIDTH,
+      rotation: 0,
+      scale: 0.9,
+      duration: 0.4,
+      ease: 'power2.inOut'
     });
   };
 
@@ -224,13 +260,41 @@ export default function SelectCardStackBlock({
       setSelectedIndices(newSelected);
       // Animate card to bottom of container
       const cardElement = cardRefs.current[index];
-      if (cardElement) {
-        gsap.to(cardElement, {
+      if (cardElement && containerRef.current) {
+        const currentWidth = cardElement.offsetWidth;
+        const cardRect = cardElement.getBoundingClientRect();
+        const containerRect = containerRef.current.getBoundingClientRect();
+        
+        // Create a placeholder div that will shrink
+        const placeholder = document.createElement('div');
+        placeholder.style.width = `${currentWidth}px`;
+        placeholder.style.height = `${cardElement.offsetHeight}px`;
+        placeholder.style.flexShrink = '0';
+        placeholder.style.opacity = '0';
+        
+        // Insert placeholder right after the card element
+        cardElement.parentNode?.insertBefore(placeholder, cardElement.nextSibling);
+        
+        // Immediately make card absolute and position it
+        cardElement.style.position = 'absolute';
+        cardElement.style.left = `${cardRect.left - containerRect.left}px`;
+        cardElement.style.top = `${cardRect.top - containerRect.top}px`;
+        cardElement.style.zIndex = '1000';
+        
+        // Animate placeholder shrinking and card moving simultaneously
+        gsap.to(placeholder, {
           width: 0,
-          duration: 0.2,
+          duration: 0.4,
           ease: 'power2.inOut',
-          onComplete: () => layoutSelectedCards(newSelected)
+          onComplete: () => {
+            placeholder.remove();
+            // Reflow other selected cards to center them
+            layoutSelectedCards(newSelected, index);
+          }
         });
+        
+        // Animate card to bottom position simultaneously
+        animateNewlySelectedToBottom(index, newSelected);
       } else {
         layoutSelectedCards(newSelected);
       }
