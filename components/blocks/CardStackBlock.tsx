@@ -1,6 +1,6 @@
 "use client";
 
-import React from 'react';
+import React, { useState, useMemo } from 'react';
 import Card from '../Card';
 import BlockWrapper from './BlockWrapper';
 
@@ -20,6 +20,8 @@ interface CardStackBlockProps {
 }
 
 export default function CardStackBlock({ data, variables, topText, bottomText }: CardStackBlockProps) {
+  const [hoveredCard, setHoveredCard] = useState<number | null>(null);
+
   const getCardData = (): CardData[] => {
     if (data && variables) {
       const dataValue = variables[data];
@@ -45,12 +47,13 @@ export default function CardStackBlock({ data, variables, topText, bottomText }:
     return [];
   };
 
-  const getRandomRotation = () => {
-    // Generate random rotation between -8 and 8 degrees
-    return Math.random() * 8 - 4;
-  };
-
   const cards = getCardData();
+  
+  // Generate fixed rotations for each card - only once
+  const cardRotations = useMemo(() => 
+    cards.map(() => Math.random() * 8 - 4), 
+    [cards.length]
+  );
 
   if (cards.length === 0) {
     return null;
@@ -59,12 +62,16 @@ export default function CardStackBlock({ data, variables, topText, bottomText }:
   return (
     <BlockWrapper maxWidth="full">
       <div className="py-10 w-screen -mx-8">
-        <div className="flex gap-8 overflow-x-scroll px-8 py-12 scrollbar-hide">
+        <div className="flex gap-8 overflow-x-scroll px-8 py-14 scrollbar-hide">
           {cards.map((card, index) => (
             <div 
               key={index} 
-              className="shrink-0"
-              style={{ transform: `rotate(${getRandomRotation()}deg)` }}
+              className="shrink-0 transition-transform duration-200"
+              style={{ 
+                transform: `rotate(${hoveredCard === index ? 0 : cardRotations[index]}deg) translateY(${hoveredCard === index ? '-8px' : '0px'})` 
+              }}
+              onMouseEnter={() => setHoveredCard(index)}
+              onMouseLeave={() => setHoveredCard(null)}
             >
               <Card
                 textContent={card.textContent}
