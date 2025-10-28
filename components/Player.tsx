@@ -764,7 +764,7 @@ export default function Player({ data }: PlayerProps) {
                   textBlocksRef.current[textBlockIndex] = el;
                 }}
                 className={`text-3xl whitespace-normal break-normal font-serif ${!isFirstNonBgBlock ? 'mt-16' : ''}`}
-                style={{ color: textColor === 'white' ? '#ffffff' : '#1f2937' }}
+                style={{ color: textColor === 'white' ? '#ffffff' : '#1f2937', transition: 'color 0.3s ease' }}
               >
                 {renderBlock(item, index)}
               </div>

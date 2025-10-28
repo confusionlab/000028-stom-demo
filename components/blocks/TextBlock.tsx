@@ -52,7 +52,9 @@ export default function TextBlock({ content, data, variables, textColor = 'black
     return null;
   }
 
-  const textColorStyle = textColor === 'white' ? { color: '#ffffff' } : { color: '#1f2937' };
+  const textColorStyle = textColor === 'white' 
+    ? { color: '#ffffff', transition: 'color 0.3s ease' } 
+    : { color: '#1f2937', transition: 'color 0.3s ease' };
 
   return (
     <BlockWrapper>

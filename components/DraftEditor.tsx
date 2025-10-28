@@ -182,16 +182,20 @@ export default function DraftEditor({ value, onChange, placeholder, inputType, s
       const placeholder = containerRef.current.querySelector('.public-DraftEditorPlaceholder-root');
       
       if (editorRoot) {
-        (editorRoot as HTMLElement).style.color = textColorValue;
+        const rootElement = editorRoot as HTMLElement;
+        rootElement.style.color = textColorValue;
+        rootElement.style.transition = 'color 0.3s ease';
       }
       if (placeholder) {
-        (placeholder as HTMLElement).style.color = placeholderColorValue;
+        const placeholderElement = placeholder as HTMLElement;
+        placeholderElement.style.color = placeholderColorValue;
+        placeholderElement.style.transition = 'color 0.3s ease';
       }
     }
   }, [textColor, textColorValue, placeholderColorValue]);
 
   return (
-    <div ref={containerRef} className={`w-full ${className}`} onKeyDown={handleKeyDown} style={{ color: textColorValue }}>
+    <div ref={containerRef} className={`w-full ${className}`} onKeyDown={handleKeyDown} style={{ color: textColorValue, transition: 'color 0.3s ease' }}>
       <Editor
         ref={editorRef}
         editorState={editorState}

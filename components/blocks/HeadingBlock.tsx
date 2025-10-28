@@ -56,13 +56,19 @@ export default function HeadingBlock({ topText, mainText, variables, textColor =
       >
         <div 
           className="text-sm uppercase tracking-wider"
-          style={{ color: textColor === 'white' ? 'rgba(255, 255, 255, 0.75)' : 'rgba(55, 65, 81, 0.9)' }}
+          style={{ 
+            color: textColor === 'white' ? 'rgba(255, 255, 255, 0.75)' : 'rgba(55, 65, 81, 0.9)',
+            transition: 'color 0.3s ease'
+          }}
         >
           {interpolatedTopText}
         </div>
         <div 
           className="text-7xl"
-          style={{ color: textColor === 'white' ? '#ffffff' : '#111827' }}
+          style={{ 
+            color: textColor === 'white' ? '#ffffff' : '#111827',
+            transition: 'color 0.3s ease'
+          }}
         >
           {interpolatedMainText}
         </div>

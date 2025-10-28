@@ -107,7 +107,7 @@ export default function TextInputBlock({
   return (
     <BlockWrapper>
       <div className="space-y-4">
-        <div className="prompt-text italic" style={{ color: promptColorValue }}>
+        <div className="prompt-text italic" style={{ color: promptColorValue, transition: 'color 0.3s ease' }}>
           {processedPrompt}
         </div>
         {isActive ? (
@@ -136,14 +136,14 @@ export default function TextInputBlock({
                 value={value}
                 onChange={(e) => onChange(e.target.value)}
                 className="w-full p-0 border-0 bg-transparent font-serif text-3xl focus:outline-none"
-                style={{ color: textColorValue }}
+                style={{ color: textColorValue, transition: 'color 0.3s ease' }}
                 placeholder="Enter your response..."
               />
             )}
           </div>
         ) : (
           (value || (variables && variables[data])) && (
-            <div className="font-serif text-3xl leading-relaxed" style={{ color: textColorValue }}>
+            <div className="font-serif text-3xl leading-relaxed" style={{ color: textColorValue, transition: 'color 0.3s ease' }}>
               {renderValue()}
             </div>
           )
