@@ -1,5 +1,5 @@
 import { generateText } from 'ai';
-import { openai } from '@ai-sdk/openai';
+import { openrouter } from '@openrouter/ai-sdk-provider';
 
 export interface AIProcessingConfig {
   prompt: string;
@@ -14,10 +14,10 @@ export interface AIResponse {
 
 export class OpenAIService {
   constructor() {
-    // Vercel AI SDK handles API key configuration automatically
-    // The API key should be set as OPENAI_API_KEY environment variable
-    if (!process.env.OPENAI_API_KEY) {
-      console.warn('OpenAI API key not found. AI processing will be disabled.');
+    // OpenRouter AI SDK handles API key configuration automatically
+    // The API key should be set as OPENROUTER_API_KEY environment variable
+    if (!process.env.OPENROUTER_API_KEY) {
+      console.warn('OpenRouter API key not found. AI processing will be disabled.');
     }
   }
 
@@ -26,10 +26,10 @@ export class OpenAIService {
     inputData: string, 
     variables: Record<string, string>
   ): Promise<AIResponse> {
-    if (!process.env.OPENAI_API_KEY) {
+    if (!process.env.OPENROUTER_API_KEY) {
       return {
         success: false,
-        error: 'OpenAI API key not configured'
+        error: 'OpenRouter API key not configured'
       };
     }
 
@@ -38,14 +38,14 @@ export class OpenAIService {
       const processedPrompt = this.replaceVariables(prompt, variables);
       
       const { text } = await generateText({
-        model: openai('gpt-4o-mini'),
+        model: openrouter('google/gemini-2.5-flash-lite'),
         system: 'You are a helpful assistant. Respond with clear, concise answers. If asked for structured data, return valid JSON.',
         prompt: `${processedPrompt}\n\nInput data: ${inputData}`,
         temperature: 0.7,
       });
 
       if (!text) {
-        throw new Error('No response from OpenAI');
+        throw new Error('No response from OpenRouter');
       }
 
       // Try to parse as JSON first (for structured responses)
@@ -63,7 +63,7 @@ export class OpenAIService {
         };
       }
     } catch (error) {
-      console.error('OpenAI processing error:', error);
+      console.error('OpenRouter processing error:', error);
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Unknown error occurred'
