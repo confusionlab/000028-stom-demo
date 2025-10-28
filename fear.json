@@ -10,6 +10,7 @@
       "type": "select-card-stack",
       "prompt": "Select the three most important fears that have consumed your mind in the past few days. Tiny, irrational, big, existential, anything.",
       "data": "intro_cards",
+      "dataWrite": "selected_fears",
       "topText": "STOM",
       "bottomText": "Hello, Fear",
       "selectType": "multi-select",

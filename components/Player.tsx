@@ -22,6 +22,7 @@ interface FlowItem {
   prompt?: string;
   inputType?: "bullet-points" | "paragraph" | "single-line";
   data?: string;
+  dataWrite?: string; // For writing selection results
   dataFormat?: "text" | "array" | "kv"; // New option for bullet points data format
   ai?: AIProcessingConfig;
   topText?: string;
@@ -193,6 +194,15 @@ export default function Player({ data }: PlayerProps) {
             }
           }
         } else if (currentIndex < typedData.flow.length) {
+          // Check if current displayed item is select-card-stack (let it handle submission)
+          if (displayedItems.length > 0) {
+            const lastItem = displayedItems[displayedItems.length - 1] as FlowItem;
+            if (lastItem?.type === "select-card-stack") {
+              // Don't proceed - let select-card-stack handle its own submission
+              return;
+            }
+          }
+          
           // prevent default to avoid the Enter key affecting the next focused editor
           event.preventDefault();
           event.stopPropagation();
@@ -430,9 +440,10 @@ export default function Player({ data }: PlayerProps) {
             limit={item.limit}
             onSubmit={(selected) => {
               // Store selected cards in variables
-              if (item.data) {
+              const writeKey = item.dataWrite || item.data;
+              if (writeKey) {
                 const newVariables = { ...variables };
-                newVariables[item.data] = selected.map(c => c.textContent);
+                newVariables[writeKey] = selected.map(c => c.textContent);
                 setVariables(newVariables);
                 
                 // Move to next item

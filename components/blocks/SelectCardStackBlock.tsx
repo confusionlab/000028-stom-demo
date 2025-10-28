@@ -230,6 +230,7 @@ export default function SelectCardStackBlock({
     if (selectType === 'single-select') {
       // Single select: submit immediately
       const selectedCard = cards[index];
+      setSelectedIndices(new Set([index]));
       if (onSubmit) {
         onSubmit([selectedCard]);
       }
@@ -378,12 +379,15 @@ export default function SelectCardStackBlock({
     }
   };
 
-  // Handle Cmd+Enter for multi-select submission
+  // Handle Enter/Cmd+Enter for multi-select submission
   useEffect(() => {
     if (selectType !== 'multi-select' || selectedIndices.size === 0) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+      if (e.key === 'Enter' && selectedIndices.size > 0) {
+        // Allow both regular Enter and Cmd+Enter for multi-select
+        e.preventDefault();
+        e.stopPropagation();
         const selectedCards = Array.from(selectedIndices).map(i => cards[i]);
         if (onSubmit) {
           onSubmit(selectedCards);
