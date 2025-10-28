@@ -24,7 +24,7 @@ export default function Card({
     >
       {/* Top text */}
       {textTop && (
-        <div className="px-3 py-2 text-sm font-medium text-gray-700">
+        <div className="px-3 py-2 text-sm font-medium text-gray-700 font-inter">
           {textTop}
         </div>
       )}
@@ -49,7 +49,7 @@ export default function Card({
       
       {/* Bottom text */}
       {textBottom && (
-        <div className="px-3 py-2 text-xs text-gray-600 border-t border-gray-200">
+        <div className="px-3 py-2 text-xs text-gray-600 border-t border-gray-200 font-inter">
           {textBottom}
         </div>
       )}

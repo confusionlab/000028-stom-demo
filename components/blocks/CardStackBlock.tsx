@@ -52,7 +52,7 @@ export default function CardStackBlock({ data, variables }: CardStackBlockProps)
   return (
     <BlockWrapper maxWidth="full">
       <div className="py-10 w-screen -mx-8">
-        <div className="flex gap-4 overflow-x-scroll px-8 pb-4">
+        <div className="flex gap-4 overflow-x-scroll px-8 pb-4 justify-center">
           {cards.map((card, index) => (
             <div key={index} className="shrink-0">
               <Card
