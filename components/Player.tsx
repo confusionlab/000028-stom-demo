@@ -5,7 +5,7 @@ import { gsap } from "gsap";
 import { SplitText } from "gsap/SplitText";
 import { ScrollToPlugin } from "gsap/ScrollToPlugin";
 import { convertFromRaw } from 'draft-js';
-import { TextBlock, HeadingBlock, TextInputBlock, CardStackBlock, SelectCardStackBlock } from './blocks';
+import { TextBlock, HeadingBlock, TextInputBlock, CardStackBlock, SelectCardStackBlock, BackgroundBlock } from './blocks';
 import DebugModal from './DebugModal';
 
 // Register GSAP plugins
@@ -17,7 +17,7 @@ interface AIProcessingConfig {
 }
 
 interface FlowItem {
-  type: "text" | "text-input" | "heading" | "card-stack" | "select-card-stack";
+  type: "text" | "text-input" | "heading" | "card-stack" | "select-card-stack" | "background";
   content?: string;
   prompt?: string;
   inputType?: "bullet-points" | "paragraph" | "single-line";
@@ -30,6 +30,8 @@ interface FlowItem {
   bottomText?: string;
   selectType?: "single-select" | "multi-select";
   limit?: number;
+  color?: string;
+  image?: string;
 }
 
 interface FearData {
@@ -50,7 +52,9 @@ export default function Player({ data }: PlayerProps) {
   const [currentInput, setCurrentInput] = useState("");
   const [isAnimating, setIsAnimating] = useState(false);
   const [isDebugModalOpen, setIsDebugModalOpen] = useState(false);
+  const [currentBackground, setCurrentBackground] = useState<{ color?: string; image?: string }>({});
   const textBlocksRef = useRef<(HTMLDivElement | null)[]>([]);
+  const backgroundRefs = useRef<(HTMLDivElement | null)[]>([]);
   const singleLineInputRef = useRef<HTMLInputElement | null>(null);
   const suppressEnterUntilRef = useRef<number>(0);
   const dimmingLockUntilRef = useRef<number>(0);
@@ -177,19 +181,35 @@ export default function Player({ data }: PlayerProps) {
             
             // Automatically move to next item if available
             if (currentIndex < typedData.flow.length) {
-              const nextItem = typedData.flow[currentIndex] as FlowItem;
-              // Force dim state immediately to avoid flash before animation hook runs
-              setAnimatingTrue();
-              setDisplayedItems((prev: FlowItem[]) => [...prev, nextItem]);
-              setCurrentIndex(prev => prev + 1);
-              // brief suppression window to avoid ghost Enter creating newline in new editor
-              suppressEnterUntilRef.current = Date.now() + 300;
-              // lock dimming state briefly to avoid flicker during rapid transitions
-              dimmingLockUntilRef.current = Date.now() + 800;
+              // Skip background blocks automatically
+              let nextIndex = currentIndex;
+              let nextItem = typedData.flow[nextIndex] as FlowItem;
+              const backgroundBlocksToAdd: FlowItem[] = [];
               
-              // If next item is also text-input, wait for input
-              if (nextItem.type === "text-input") {
-                setIsWaitingForInput(true);
+              // Collect all consecutive background blocks first
+              while (nextItem?.type === "background" && nextIndex < typedData.flow.length) {
+                backgroundBlocksToAdd.push(nextItem);
+                nextIndex += 1;
+                nextItem = typedData.flow[nextIndex] as FlowItem;
+              }
+              
+              if (nextIndex < typedData.flow.length && nextItem) {
+                // Force dim state immediately to avoid flash before animation hook runs
+                setAnimatingTrue();
+                // Add all background blocks and the next non-background block in one update
+                setDisplayedItems((prev: FlowItem[]) => [...prev, ...backgroundBlocksToAdd, nextItem]);
+                setCurrentIndex(nextIndex + 1);
+                // brief suppression window to avoid ghost Enter creating newline in new editor
+                suppressEnterUntilRef.current = Date.now() + 300;
+                // lock dimming state briefly to avoid flicker during rapid transitions
+                dimmingLockUntilRef.current = Date.now() + 800;
+                
+                // If next item is also text-input, wait for input
+                if (nextItem.type === "text-input") {
+                  setIsWaitingForInput(true);
+                }
+              } else {
+                setCurrentIndex(nextIndex);
               }
             }
           }
@@ -206,19 +226,37 @@ export default function Player({ data }: PlayerProps) {
           // prevent default to avoid the Enter key affecting the next focused editor
           event.preventDefault();
           event.stopPropagation();
-          const currentItem = typedData.flow[currentIndex] as FlowItem;
-          // Force dim state immediately to avoid flash before animation hook runs
-          setAnimatingTrue();
-          setDisplayedItems((prev: FlowItem[]) => [...prev, currentItem]);
-          setCurrentIndex(prev => prev + 1);
-          // brief suppression window to avoid ghost Enter creating newline in new editor
-          suppressEnterUntilRef.current = Date.now() + 300;
-          // lock dimming state briefly to avoid flicker during rapid transitions
-          dimmingLockUntilRef.current = Date.now() + 800;
           
-          // If it's a text-input, wait for user input
-          if (currentItem.type === "text-input") {
-            setIsWaitingForInput(true);
+          // Skip background blocks automatically
+          let nextIndex = currentIndex;
+          let nextItem = typedData.flow[nextIndex] as FlowItem;
+          const backgroundBlocksToAdd: FlowItem[] = [];
+          
+          // Collect all consecutive background blocks first
+          while (nextItem?.type === "background" && nextIndex < typedData.flow.length) {
+            backgroundBlocksToAdd.push(nextItem);
+            nextIndex += 1;
+            nextItem = typedData.flow[nextIndex] as FlowItem;
+          }
+          
+          if (nextIndex < typedData.flow.length && nextItem) {
+            const currentItem = nextItem;
+            // Force dim state immediately to avoid flash before animation hook runs
+            setAnimatingTrue();
+            // Add all background blocks and the next non-background block in one update
+            setDisplayedItems((prev: FlowItem[]) => [...prev, ...backgroundBlocksToAdd, currentItem]);
+            setCurrentIndex(nextIndex + 1);
+            // brief suppression window to avoid ghost Enter creating newline in new editor
+            suppressEnterUntilRef.current = Date.now() + 300;
+            // lock dimming state briefly to avoid flicker during rapid transitions
+            dimmingLockUntilRef.current = Date.now() + 800;
+            
+            // If it's a text-input, wait for user input
+            if (currentItem.type === "text-input") {
+              setIsWaitingForInput(true);
+            }
+          } else {
+            setCurrentIndex(nextIndex);
           }
         }
       }
@@ -238,13 +276,30 @@ export default function Player({ data }: PlayerProps) {
   // Auto-show first block on page load
   useEffect(() => {
     if (currentIndex === 0 && typedData.flow.length > 0) {
-      const firstItem = typedData.flow[0] as FlowItem;
-      setDisplayedItems([firstItem]);
-      setCurrentIndex(1);
+      // Skip background blocks at the start
+      let firstIndex = 0;
+      let firstItem = typedData.flow[firstIndex] as FlowItem;
+      const initialItems: FlowItem[] = [];
       
-      // If first item is text-input, wait for input
-      if (firstItem.type === "text-input") {
-        setIsWaitingForInput(true);
+      while (firstItem?.type === "background" && firstIndex < typedData.flow.length) {
+        initialItems.push(firstItem);
+        // Set initial background if it's the first block
+        if (firstIndex === 0 && (firstItem.color || firstItem.image)) {
+          setCurrentBackground({ color: firstItem.color, image: firstItem.image });
+        }
+        firstIndex += 1;
+        firstItem = typedData.flow[firstIndex] as FlowItem;
+      }
+      
+      if (firstItem) {
+        initialItems.push(firstItem);
+        setDisplayedItems(initialItems);
+        setCurrentIndex(firstIndex + 1);
+        
+        // If first item is text-input, wait for input
+        if (firstItem.type === "text-input") {
+          setIsWaitingForInput(true);
+        }
       }
     }
   }, [typedData.flow, currentIndex]);
@@ -270,12 +325,27 @@ export default function Player({ data }: PlayerProps) {
 
   useEffect(() => {
     if (displayedItems.length > 0) {
-      const latestIndex = displayedItems.length - 1;
-      const latestElement = textBlocksRef.current[latestIndex];
+      // Find the latest non-background block
+      let latestIndex = displayedItems.length - 1;
+      while (latestIndex >= 0 && displayedItems[latestIndex]?.type === "background") {
+        latestIndex -= 1;
+      }
+      
+      if (latestIndex < 0) return;
+      
+      // Map displayedItems index to textBlocksRef index
+      let textBlockIndex = 0;
+      for (let i = 0; i < latestIndex; i++) {
+        if (displayedItems[i]?.type !== "background") {
+          textBlockIndex += 1;
+        }
+      }
+      
+      const latestElement = textBlocksRef.current[textBlockIndex];
       
       if (latestElement) {
         // Animate the new text block
-        const currentItem = typedData.flow[currentIndex - 1];
+        const currentItem = displayedItems[latestIndex];
         
         if (currentItem?.type === "text" || currentItem?.type === "heading") {
           // Only animate text blocks and headings, not input fields
@@ -331,7 +401,15 @@ export default function Player({ data }: PlayerProps) {
         }
 
         // Auto-scroll to center the latest text
-        if (latestIndex > 0) {
+        // Count how many non-background blocks have appeared before this one
+        let nonBgBlockCount = 0;
+        for (let i = 0; i < latestIndex; i++) {
+          if (displayedItems[i]?.type !== "background") {
+            nonBgBlockCount += 1;
+          }
+        }
+        
+        if (nonBgBlockCount > 0) {
           const windowHeight = window.innerHeight;
           const elementTop = latestElement.offsetTop;
           const elementHeight = latestElement.offsetHeight;
@@ -354,15 +432,30 @@ export default function Player({ data }: PlayerProps) {
         }
       }
     }
-  }, [displayedItems, typedData.flow, currentIndex]);
+  }, [displayedItems, currentIndex]);
 
   // Handle opacity animations for blocks (dim true/false)
   useLayoutEffect(() => {
     const updateOpacity = () => {
       if (displayedItems.length === 0) return;
 
-      const latestIndex = displayedItems.length - 1;
-      const latestElement = textBlocksRef.current[latestIndex];
+      // Find the latest non-background block and its textBlocksRef index
+      let latestNonBgIndex = displayedItems.length - 1;
+      while (latestNonBgIndex >= 0 && displayedItems[latestNonBgIndex]?.type === "background") {
+        latestNonBgIndex -= 1;
+      }
+      
+      if (latestNonBgIndex < 0) return;
+      
+      // Map displayedItems index to textBlocksRef index (skip background blocks)
+      let textBlockRefIndex = 0;
+      for (let i = 0; i < latestNonBgIndex; i++) {
+        if (displayedItems[i]?.type !== "background") {
+          textBlockRefIndex += 1;
+        }
+      }
+      
+      const latestElement = textBlocksRef.current[textBlockRefIndex];
       if (!latestElement) return;
 
       const windowHeight = window.innerHeight;
@@ -379,8 +472,7 @@ export default function Player({ data }: PlayerProps) {
         
         if (shouldDim) {
           // If reference block is above 50vh, latest block is full opacity, others are 20%
-          const latestIndex = displayedItems.length - 1;
-          const targetOpacity = index === latestIndex ? 1 : 0.25;
+          const targetOpacity = index === textBlockRefIndex ? 1 : 0.25;
           gsap.to(element, {
             opacity: targetOpacity,
             duration: 0.2,
@@ -404,6 +496,57 @@ export default function Player({ data }: PlayerProps) {
     window.addEventListener('scroll', handleScroll);
     return () => window.removeEventListener('scroll', handleScroll);
   }, [displayedItems, isAnimating]);
+
+  // Handle background changes based on scroll position
+  useLayoutEffect(() => {
+    const updateBackground = () => {
+      const viewportCenterY = window.innerHeight * 0.5;
+      
+      // Find the last background marker that we've scrolled past
+      let activeBackground: { color?: string; image?: string } = {};
+      
+      // Iterate through displayedItems to find background blocks
+      displayedItems.forEach((item, index) => {
+        if (item.type !== "background") return;
+        
+        const element = backgroundRefs.current[index];
+        if (!element) return;
+        
+        const rect = element.getBoundingClientRect();
+        const elementCenterY = rect.top + rect.height / 2;
+        
+        // If the marker's center is above the viewport center (halfway screen), use this background
+        if (elementCenterY <= viewportCenterY) {
+          // Use item properties directly instead of data attributes
+          if (item.color || item.image) {
+            activeBackground = { 
+              color: item.color || undefined, 
+              image: item.image || undefined 
+            };
+          }
+        }
+      });
+      
+      // Update background - use last found background if any, otherwise keep current
+      // This ensures we don't clear the background when scrolling back up
+      if (activeBackground.color || activeBackground.image) {
+        setCurrentBackground(activeBackground);
+      } else if (displayedItems.length > 0) {
+        // If no background found, check if first item is a background (for initial state)
+        const firstItem = displayedItems[0];
+        if (firstItem?.type === "background" && (firstItem.color || firstItem.image)) {
+          setCurrentBackground({ color: firstItem.color, image: firstItem.image });
+        }
+      }
+    };
+
+    const handleScroll = () => updateBackground();
+    // Small delay to ensure refs are set
+    setTimeout(updateBackground, 100);
+    updateBackground();
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, [displayedItems]);
 
   const renderBlock = (item: FlowItem, index: number) => {
     const isActive = isWaitingForInput && index === displayedItems.length - 1;
@@ -448,43 +591,109 @@ export default function Player({ data }: PlayerProps) {
                 
                 // Move to next item
                 if (currentIndex < typedData.flow.length) {
-                  const nextItem = typedData.flow[currentIndex] as FlowItem;
-                  // Force dim state immediately to avoid flash before animation hook runs
-                  setAnimatingTrue();
-                  setDisplayedItems((prev: FlowItem[]) => [...prev, nextItem]);
-                  setCurrentIndex(prev => prev + 1);
-                  // brief suppression window to avoid ghost Enter creating newline in new editor
-                  suppressEnterUntilRef.current = Date.now() + 300;
-                  // lock dimming state briefly to avoid flicker during rapid transitions
-                  dimmingLockUntilRef.current = Date.now() + 800;
+                  // Skip background blocks automatically
+                  let nextIndex = currentIndex;
+                  let nextItem = typedData.flow[nextIndex] as FlowItem;
+                  const backgroundBlocksToAdd: FlowItem[] = [];
                   
-                  // If next item is text-input, wait for input
-                  if (nextItem.type === "text-input") {
-                    setIsWaitingForInput(true);
+                  // Collect all consecutive background blocks first
+                  while (nextItem?.type === "background" && nextIndex < typedData.flow.length) {
+                    backgroundBlocksToAdd.push(nextItem);
+                    nextIndex += 1;
+                    nextItem = typedData.flow[nextIndex] as FlowItem;
+                  }
+                  
+                  if (nextIndex < typedData.flow.length && nextItem) {
+                    // Force dim state immediately to avoid flash before animation hook runs
+                    setAnimatingTrue();
+                    // Add all background blocks and the next non-background block in one update
+                    setDisplayedItems((prev: FlowItem[]) => [...prev, ...backgroundBlocksToAdd, nextItem]);
+                    setCurrentIndex(nextIndex + 1);
+                    // brief suppression window to avoid ghost Enter creating newline in new editor
+                    suppressEnterUntilRef.current = Date.now() + 300;
+                    // lock dimming state briefly to avoid flicker during rapid transitions
+                    dimmingLockUntilRef.current = Date.now() + 800;
+                    
+                    // If next item is text-input, wait for input
+                    if (nextItem.type === "text-input") {
+                      setIsWaitingForInput(true);
+                    }
+                  } else {
+                    setCurrentIndex(nextIndex);
                   }
                 }
               }
             }}
           />
         );
+      case "background":
+        // Background blocks are handled separately in the map, so this shouldn't be called
+        return null;
       default:
         return null;
     }
   };
 
+  // Build background style with smooth transitions
+  const backgroundStyle: React.CSSProperties = {
+    transition: 'background-color 0.8s ease, background-image 0.8s ease, background-size 0.8s ease',
+    minHeight: '100vh',
+  };
+  
+  if (currentBackground.color) {
+    backgroundStyle.backgroundColor = currentBackground.color;
+  } else if (!currentBackground.image) {
+    // Default fallback if no color or image is set
+    backgroundStyle.backgroundColor = 'rgb(250 250 250)'; // zinc-50
+  }
+  
+  if (currentBackground.image) {
+    backgroundStyle.backgroundImage = `url(${currentBackground.image})`;
+    backgroundStyle.backgroundSize = 'cover';
+    backgroundStyle.backgroundPosition = 'center';
+    backgroundStyle.backgroundRepeat = 'no-repeat';
+  }
+
   return (
-    <div className="min-h-screen bg-zinc-50 font-sans dark:bg-black">
+    <div 
+      className="font-sans"
+      style={backgroundStyle}
+    >
       <main className="w-full px-8">
-        <div className={`flex flex-col gap-16 ${displayedItems.length > 1 ? 'pb-[50vh]' : ''}`}>
-          {displayedItems.map((item, index) => (
-            <div
-              key={index}
-              ref={el => { textBlocksRef.current[index] = el; }}
-              className="text-3xl text-gray-800 dark:text-gray-200 whitespace-normal break-normal font-serif"
-            >
-              {renderBlock(item, index)}
-            </div>
-          ))}
+        <div className={`flex flex-col ${displayedItems.length > 1 ? 'pb-[50vh]' : ''}`}>
+          {displayedItems.map((item, index) => {
+            if (item.type === "background") {
+              // Background blocks are rendered as invisible markers without spacing
+              return (
+                <BackgroundBlock
+                  key={index}
+                  ref={el => { backgroundRefs.current[index] = el; }}
+                  color={item.color}
+                  image={item.image}
+                />
+              );
+            }
+            // Add gap before non-background blocks (except the first one)
+            const isFirstNonBgBlock = index === 0 || displayedItems.slice(0, index).every(item => item.type === "background");
+            return (
+              <div
+                key={index}
+                ref={el => { 
+                  // Map displayedItems index to textBlocksRef index (skip background blocks)
+                  let textBlockIndex = 0;
+                  for (let i = 0; i < index; i++) {
+                    if (displayedItems[i]?.type !== "background") {
+                      textBlockIndex += 1;
+                    }
+                  }
+                  textBlocksRef.current[textBlockIndex] = el;
+                }}
+                className={`text-3xl text-gray-800 dark:text-gray-200 whitespace-normal break-normal font-serif ${!isFirstNonBgBlock ? 'mt-16' : ''}`}
+              >
+                {renderBlock(item, index)}
+              </div>
+            );
+          })}
         </div>
       </main>
       

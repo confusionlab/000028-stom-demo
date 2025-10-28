@@ -1,6 +1,10 @@
 {
   "flow": [
     {
+        "type": "background",
+        "image": "/backgrounds/morning.webp"
+    },
+    {
       "type": "heading",
       "topText": "Unraveling",
       "mainText": "Frustration"
@@ -8,6 +12,11 @@
     {
       "type": "text",
       "content": "So, you're frustrated. \n That's alright! Let's dig into it!"
+    },
+
+    {
+        "type": "background",
+        "color": "#00ff00"
     },
     {
       "type": "text-input",
