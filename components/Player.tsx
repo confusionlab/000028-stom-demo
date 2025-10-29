@@ -6,7 +6,7 @@ import { SplitText } from "gsap/SplitText";
 import { ScrollToPlugin } from "gsap/ScrollToPlugin";
 import { convertFromRaw } from 'draft-js';
 import { useParams } from 'next/navigation';
-import { useMutation } from 'convex/react';
+import { useMutation, useAction } from 'convex/react';
 import { api } from '@/convex/_generated/api';
 import { TextBlock, HeadingBlock, TextInputBlock, CardStackBlock, SelectCardStackBlock, BackgroundBlock } from './blocks';
 import DebugModal from './DebugModal';
@@ -38,6 +38,7 @@ export default function Player({ data }: PlayerProps) {
   // Convex hooks
   const createSession = useMutation(api.sessions.create);
   const updateSession = useMutation(api.sessions.update);
+  const processWithAI = useAction(api.ai.processText);
   
   // Save state
   const [isSaving, setIsSaving] = useState(false);
@@ -261,27 +262,15 @@ export default function Player({ data }: PlayerProps) {
     }
   }, [displayedItems]);
 
-  const processWithAI = React.useCallback(async (inputData: string, aiConfig: AIProcessingConfig) => {
+  const processWithAICallback = React.useCallback(async (inputData: string, aiConfig: AIProcessingConfig) => {
     if (!flowEngineRef.current) return;
     
     try {
-      const response = await fetch('/api/ai/process', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          prompt: aiConfig.prompt,
-          inputData: inputData,
-          variables: flowEngineRef.current.getState().variables
-        }),
+      const result = await processWithAI({
+        prompt: aiConfig.prompt,
+        inputData: inputData,
+        variables: flowEngineRef.current.getState().variables
       });
-
-      if (!response.ok) {
-        throw new Error(`API request failed: ${response.status} ${response.statusText}`);
-      }
-
-      const result = await response.json();
       
       if (result.success && result.data !== undefined) {
         // Store in flow engine
@@ -305,7 +294,7 @@ export default function Player({ data }: PlayerProps) {
         setVariables({ ...engineState.variables });
       }
     }
-  }, []);
+  }, [processWithAI]);
 
   const processBulletPointsData = (rawInput: string, dataFormat: "text" | "array" | "kv" = "text") => {
     try {
@@ -369,7 +358,7 @@ export default function Player({ data }: PlayerProps) {
                   // Process with AI if configured (non-blocking)
                   if (lastItem.ai) {
                     // Start AI processing but don't wait - let it run in background
-                    processWithAI(currentInput, lastItem.ai).catch(err => {
+                    processWithAICallback(currentInput, lastItem.ai).catch(err => {
                       console.error('AI processing error:', err);
                     });
                   }
@@ -402,7 +391,7 @@ export default function Player({ data }: PlayerProps) {
 
     window.addEventListener("keydown", handleKeyPress as any);
     return () => window.removeEventListener("keydown", handleKeyPress as any);
-  }, [isWaitingForInput, currentInput, displayedItems, loadNextBlocks, processWithAI]);
+  }, [isWaitingForInput, currentInput, displayedItems, loadNextBlocks, processWithAICallback]);
 
 
   // Auto-focus input when waiting for input

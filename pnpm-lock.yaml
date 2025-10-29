@@ -23,9 +23,6 @@ importers:
       draft-js:
         specifier: ^0.11.7
         version: 0.11.7(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
-      draft-js-export-html:
-        specifier: ^1.4.1
-        version: 1.4.1(draft-js@0.11.7(react-dom@19.2.0(react@19.2.0))(react@19.2.0))(immutable@3.7.6)
       gsap:
         specifier: ^3.13.0
         version: 3.13.0
@@ -1103,18 +1100,6 @@ packages:
   doctrine@2.1.0:
     resolution: {integrity: sha512-35mSku4ZXK0vfCuHEDAwt55dg2jNajHZ1odvF+8SSr82EsZY4QmXfuWso8oEd8zRhVObSN18aM0CjSdoBX7zIw==}
     engines: {node: '>=0.10.0'}
-
-  draft-js-export-html@1.4.1:
-    resolution: {integrity: sha512-G4VGBSalPowktIE4wp3rFbhjs+Ln9IZ2FhXeHjsZDSw0a2+h+BjKu5Enq+mcsyVb51RW740GBK8Xbf7Iic51tw==}
-    peerDependencies:
-      draft-js: '>=0.10.0'
-      immutable: 3.x.x
-
-  draft-js-utils@1.4.1:
-    resolution: {integrity: sha512-xE81Y+z/muC5D5z9qWmKfxEW1XyXfsBzSbSBk2JRsoD0yzMGGHQm/0MtuqHl/EUDkaBJJLjJ2EACycoDMY/OOg==}
-    peerDependencies:
-      draft-js: '>=0.10.0'
-      immutable: 3.x.x
 
   draft-js@0.11.7:
     resolution: {integrity: sha512-ne7yFfN4sEL82QPQEn80xnADR8/Q6ALVworbC5UOSzOvjffmYfFsr3xSZtxbIirti14R7Y33EZC5rivpLgIbsg==}
@@ -3160,17 +3145,6 @@ snapshots:
   doctrine@2.1.0:
     dependencies:
       esutils: 2.0.3
-
-  draft-js-export-html@1.4.1(draft-js@0.11.7(react-dom@19.2.0(react@19.2.0))(react@19.2.0))(immutable@3.7.6):
-    dependencies:
-      draft-js: 0.11.7(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
-      draft-js-utils: 1.4.1(draft-js@0.11.7(react-dom@19.2.0(react@19.2.0))(react@19.2.0))(immutable@3.7.6)
-      immutable: 3.7.6
-
-  draft-js-utils@1.4.1(draft-js@0.11.7(react-dom@19.2.0(react@19.2.0))(react@19.2.0))(immutable@3.7.6):
-    dependencies:
-      draft-js: 0.11.7(react-dom@19.2.0(react@19.2.0))(react@19.2.0)
-      immutable: 3.7.6
 
   draft-js@0.11.7(react-dom@19.2.0(react@19.2.0))(react@19.2.0):
     dependencies:
