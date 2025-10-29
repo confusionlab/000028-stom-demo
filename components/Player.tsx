@@ -550,25 +550,48 @@ export default function Player({ data }: PlayerProps) {
     return { ...engineVariables };
   };
 
-  // Subscribe to AsyncAIService for variable updates
+  // Subscribe to AsyncAIService for variable updates (avoid resubscribing on every render)
+  const variableSubscriptionsRef = useRef<Map<string, () => void>>(new Map());
   useEffect(() => {
-    const unsubscribeFunctions: (() => void)[] = [];
-    
-    // Subscribe to all current variables
-    Object.keys(variables).forEach(variableName => {
-      const unsubscribe = asyncAIService.subscribeToVariable(variableName, (status) => {
-        setVariables(prev => ({
-          ...prev,
-          [variableName]: status
-        }));
-      });
-      unsubscribeFunctions.push(unsubscribe);
+    const currentKeys = Object.keys(variables || {});
+
+    // Subscribe to newly seen keys
+    currentKeys.forEach((variableName) => {
+      if (!variableSubscriptionsRef.current.has(variableName)) {
+        const unsubscribe = asyncAIService.subscribeToVariable(variableName, (status) => {
+          setVariables((prev) => {
+            const prevStatus = prev[variableName];
+            // Avoid unnecessary state updates
+            if (
+              prevStatus &&
+              prevStatus.status === status.status &&
+              prevStatus.value === status.value
+            ) {
+              return prev;
+            }
+            return {
+              ...prev,
+              [variableName]: status,
+            };
+          });
+        });
+        variableSubscriptionsRef.current.set(variableName, unsubscribe);
+      }
     });
 
+    // Unsubscribe removed keys
+    for (const [name, unsubscribe] of Array.from(variableSubscriptionsRef.current.entries())) {
+      if (!currentKeys.includes(name)) {
+        unsubscribe();
+        variableSubscriptionsRef.current.delete(name);
+      }
+    }
+
     return () => {
-      unsubscribeFunctions.forEach(unsubscribe => unsubscribe());
+      // Do not clear all subscriptions on every render; only on unmount
+      // Cleanup handled above when keys are removed
     };
-  }, [variables]);
+  }, [Object.keys(variables || {}).join('|')]);
 
   const setAnimatingTrue = () => {
     animatingCountRef.current += 1;
@@ -585,27 +608,18 @@ export default function Player({ data }: PlayerProps) {
   };
 
 
-  // Sync variables with engine and poll for AI updates
+  // Sync pages with engine periodically; variable updates come via subscriptions and flow actions
   useEffect(() => {
-    if (flowEngineRef.current) {
-      const updateVariables = () => {
-        const engineState = flowEngineRef.current?.getState();
-        if (engineState) {
-          setVariables(prev => {
-            // Only update if variables changed (to trigger re-render of blocks waiting for data)
-            const hasChanged = JSON.stringify(prev) !== JSON.stringify(engineState.variables);
-            return hasChanged ? { ...engineState.variables } : prev;
-          });
-          setPages({ ...engineState.pages });
-        }
-      };
-      
-      updateVariables();
-      
-      // Poll for variable updates (for AI processing completion)
-      const interval = setInterval(updateVariables, 500);
-      return () => clearInterval(interval);
-    }
+    if (!flowEngineRef.current) return;
+    const updatePages = () => {
+      const engineState = flowEngineRef.current?.getState();
+      if (engineState) {
+        setPages({ ...engineState.pages });
+      }
+    };
+    updatePages();
+    const interval = setInterval(updatePages, 1000);
+    return () => clearInterval(interval);
   }, [displayedItems]);
 
 
@@ -655,17 +669,29 @@ export default function Player({ data }: PlayerProps) {
             const lastItem = displayedItems[displayedItems.length - 1];
             
             if (lastItem?.type === "text-input") {
+              console.log('[Player] Text-input completed, processing data:', currentInput);
               // Process the input data based on format
               const processedData = processBulletPointsData(currentInput, lastItem.dataFormat);
+              console.log('[Player] Processed data:', processedData);
               
                 // Save to flow engine
                 if (flowEngineRef.current) {
                   console.log('[Player] Setting variable:', lastItem.data, 'to:', processedData);
-                  flowEngineRef.current.setVariable(lastItem.data, processedData);
+                  console.log('[Player] FlowEngine instance:', flowEngineRef.current);
+                  console.log('[Player] FlowEngine setVariable method:', typeof flowEngineRef.current.setVariable);
+                  console.log('[Player] FlowEngine state before setVariable:', Object.keys(flowEngineRef.current.getState().variables));
+                  
+                  try {
+                    flowEngineRef.current.setVariable(lastItem.data, processedData);
+                    console.log('[Player] setVariable call completed successfully');
+                  } catch (error) {
+                    console.error('[Player] Error calling setVariable:', error);
+                  }
                   
                   // Debug: Check if variable was set correctly
                   const variableStatus = flowEngineRef.current.getVariableStatus(lastItem.data);
                   console.log('[Player] Variable status after setting:', variableStatus);
+                  console.log('[Player] FlowEngine state after setVariable:', Object.keys(flowEngineRef.current.getState().variables));
                   
                   // Auto-save after input
                   const sessionToSave = flowEngineRef.current.getSessionData();
@@ -677,10 +703,12 @@ export default function Player({ data }: PlayerProps) {
                   setIsWaitingForInput(false);
                   setCurrentInput("");
                   
+                  console.log('[Player] About to advance block index');
                   // Immediately advance block index and load next block
                   // This should feel instant - no waiting for AI
                   flowEngineRef.current.advanceBlockIndex();
                   
+                  console.log('[Player] About to call loadNextBlocks');
                   // Clear loading flag and load immediately
                   isLoadingRef.current = false;
                   loadNextBlocks();

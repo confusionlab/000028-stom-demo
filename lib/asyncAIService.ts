@@ -41,6 +41,7 @@ class AsyncAIService {
 
   // Initialize with the Convex action
   public init(processAIAction: AIActionType) {
+    console.log('[AsyncAIService] Initializing with Convex action');
     this.processAIAction = processAIAction;
   }
 
@@ -68,6 +69,7 @@ class AsyncAIService {
   }
 
   public queueAITask(task: AITask, currentVariables: Record<string, any>): Promise<void> {
+    console.log('[AsyncAIService] queueAITask called:', task);
     return new Promise((resolve, reject) => {
       // Set variable as pending immediately
       this.updateVariableStatus(task.dataWrite, { value: null, status: 'pending', aiTask: task });
@@ -79,14 +81,18 @@ class AsyncAIService {
   }
 
   private async processQueue(currentVariables: Record<string, any>) {
+    console.log('[AsyncAIService] processQueue called, isProcessing:', this.isProcessing, 'queue length:', this.queue.length);
     if (this.isProcessing || this.queue.length === 0) {
+      console.log('[AsyncAIService] processQueue early return');
       return;
     }
 
     this.isProcessing = true;
     const task = this.queue.shift(); // Get the next task
+    console.log('[AsyncAIService] Processing task:', task);
 
     if (!task || !this.processAIAction) {
+      console.log('[AsyncAIService] No task or action, stopping');
       this.isProcessing = false;
       return;
     }
