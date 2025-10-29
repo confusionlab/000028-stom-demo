@@ -5,6 +5,7 @@ import { convertFromRaw } from 'draft-js';
 import DraftEditor from '../DraftEditor';
 import BlockWrapper from './BlockWrapper';
 import { interpolateVariables } from '../../lib/variableInterpolation';
+import { VariableStatus } from '../../lib/asyncAIService';
 
 interface TextInputBlockProps {
   prompt: string;
@@ -14,7 +15,7 @@ interface TextInputBlockProps {
   onChange: (value: string) => void;
   isActive: boolean;
   suppressUntilTs?: number;
-  variables?: Record<string, string | string[] | Record<string, any>>;
+  variables?: Record<string, VariableStatus>;
   textColor?: 'white' | 'black';
 }
 
@@ -31,12 +32,23 @@ export default function TextInputBlock({
 }: TextInputBlockProps) {
   // Replace variables in prompt (e.g., ${variableName})
   const processedPrompt = React.useMemo(() => {
-    return interpolateVariables(prompt, variables);
+    // Convert VariableStatus map to legacy values for interpolation
+    const legacyVars = variables
+      ? Object.fromEntries(Object.entries(variables).map(([k, v]) => [k, v?.value]))
+      : undefined;
+    return interpolateVariables(prompt, legacyVars);
   }, [prompt, variables]);
 
   const renderValue = () => {
     // Prefer rendering saved structured value from variables when available
-    const saved = variables ? (variables as any)[data] : undefined;
+    const status: VariableStatus | undefined = variables ? (variables as Record<string, VariableStatus>)[data] : undefined;
+    const saved = status?.status === 'ready' ? status.value : undefined;
+
+    if (status && status.status === 'pending') {
+      return (
+        <div className="opacity-70">Processing...</div>
+      );
+    }
 
     if (saved !== undefined && saved !== null) {
       if (Array.isArray(saved)) {
