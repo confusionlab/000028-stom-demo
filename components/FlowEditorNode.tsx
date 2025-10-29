@@ -141,7 +141,7 @@ export default function FlowEditorNode({ data }: NodeProps<FlowEditorNodeData>) 
         <div className="text-xs text-gray-600 mb-2">
           Blocks ({node.blocks.length}):
         </div>
-        <div className="space-y-1 max-h-32 overflow-y-auto">
+        <div className="space-y-1">
           {node.blocks.length === 0 ? (
             <div className="text-xs text-gray-400 italic">No blocks</div>
           ) : (
