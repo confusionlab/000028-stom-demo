@@ -9,7 +9,7 @@ import { VariableStatus } from '../../lib/asyncAIService';
 
 interface TextInputBlockProps {
   prompt: string;
-  inputType: "bullet-points" | "paragraph" | "single-line";
+  inputType: "bullet-points" | "paragraph";
   data: string;
   value: string;
   onChange: (value: string) => void;
@@ -143,13 +143,13 @@ export default function TextInputBlock({
                 textColor={textColor}
               />
             ) : (
-              <input
-                type="text"
+              <DraftEditor
                 value={value}
-                onChange={(e) => onChange(e.target.value)}
-                className="w-full p-0 border-0 bg-transparent font-serif text-3xl focus:outline-none"
-                style={{ color: textColorValue, transition: 'color 0.3s ease' }}
-                placeholder="Enter your response..."
+                onChange={onChange}
+                placeholder="Write your response here..."
+                inputType="paragraph"
+                suppressUntilTs={suppressUntilTs}
+                textColor={textColor}
               />
             )}
           </div>

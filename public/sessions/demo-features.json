@@ -191,7 +191,7 @@
         {
           "type": "text-input",
           "prompt": "What's the most immediate thing you can do in the next 24 hours to address this?",
-          "inputType": "single-line",
+          "inputType": "paragraph",
           "data": "immediate_action",
           "dataFormat": "text"
         }
@@ -317,7 +317,7 @@
         {
           "type": "text-input",
           "prompt": "Are you satisfied with this clarity? Type 'yes' to continue or 'no' to refine further.",
-          "inputType": "single-line",
+          "inputType": "paragraph",
           "data": "satisfied_with_vision",
           "dataFormat": "text"
         }

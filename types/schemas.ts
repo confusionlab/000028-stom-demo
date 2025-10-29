@@ -48,7 +48,7 @@ export const textBlockSchema = baseBlockSchema.extend({
 export const textInputBlockSchema = baseBlockSchema.extend({
   type: z.literal('text-input'),
   prompt: z.string().describe('Question or prompt displayed to the user'),
-  inputType: z.enum(['bullet-points', 'paragraph', 'single-line']).describe('Type of input field'),
+  inputType: z.enum(['bullet-points', 'paragraph']).describe('Type of input field'),
   data: z.string().describe('Key in data object where user input will be stored'),
   dataFormat: z.enum(['text', 'array', 'kv']).optional().describe('Format to store data: text (plain text), array (array of lines), kv (key-value pairs)'),
 });
