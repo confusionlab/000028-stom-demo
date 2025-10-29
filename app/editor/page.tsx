@@ -13,15 +13,21 @@ import ReactFlow, {
   useEdgesState,
   Panel,
   NodeTypes,
+  EdgeTypes,
 } from "reactflow";
 import "reactflow/dist/style.css";
 import FlowEditorNode from "@/components/FlowEditorNode";
 import FlowEditorSidebar from "@/components/FlowEditorSidebar";
+import CustomEdge from "@/components/CustomEdge";
 import { SessionData, Transition } from "@/types/schemas";
 import { validateSessionData } from "@/types/validation";
 
 const nodeTypes: NodeTypes = {
   flowNode: FlowEditorNode,
+};
+
+const edgeTypes: EdgeTypes = {
+  custom: CustomEdge,
 };
 
 export default function EditorPage() {
@@ -208,7 +214,7 @@ export default function EditorPage() {
           id: `edge-${nodeId}-${transition.target}`,
           source: nodeId,
           target: transition.target,
-          type: "smoothstep",
+          type: "custom",
           label: "jump",
           animated: true,
         });
@@ -218,7 +224,7 @@ export default function EditorPage() {
             id: `edge-${nodeId}-${condition.target}-${idx}`,
             source: nodeId,
             target: condition.target,
-            type: "smoothstep",
+            type: "custom",
             label: condition.check,
             style: { stroke: "#f59e0b" },
             animated: false,
@@ -229,7 +235,7 @@ export default function EditorPage() {
             id: `edge-${nodeId}-${transition.default}-default`,
             source: nodeId,
             target: transition.default,
-            type: "smoothstep",
+            type: "custom",
             label: "default",
             style: { stroke: "#6b7280", strokeDasharray: "5,5" },
             animated: false,
@@ -240,7 +246,7 @@ export default function EditorPage() {
           id: `edge-${nodeId}-${transition.target}-loop`,
           source: nodeId,
           target: transition.target,
-          type: "smoothstep",
+          type: "custom",
           label: "loop",
           style: { stroke: "#8b5cf6" },
           animated: true,
@@ -249,7 +255,7 @@ export default function EditorPage() {
           id: `edge-${nodeId}-${transition.onExit}-exit`,
           source: nodeId,
           target: transition.onExit,
-          type: "smoothstep",
+          type: "custom",
           label: "exit",
           style: { stroke: "#10b981", strokeDasharray: "5,5" },
           animated: false,
@@ -260,7 +266,7 @@ export default function EditorPage() {
           id: `edge-${nodeId}-return`,
           source: nodeId,
           target: nodeId, // Self-reference for visual
-          type: "smoothstep",
+          type: "custom",
           label: "return",
           style: { stroke: "#ec4899", strokeDasharray: "5,5" },
           animated: false,
@@ -343,7 +349,7 @@ export default function EditorPage() {
       setEdges((eds) => addEdge(
         {
           ...params,
-          type: "smoothstep",
+          type: "custom",
           label: "jump",
           animated: true,
         },
@@ -515,6 +521,7 @@ export default function EditorPage() {
             onConnect={onConnect}
             onNodeClick={(_, node) => setSelectedNodeId(node.id)}
             nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
             fitView
           >
             <Background />

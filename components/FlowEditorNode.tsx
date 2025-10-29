@@ -79,8 +79,16 @@ export default function FlowEditorNode({ data }: NodeProps<FlowEditorNodeData>) 
         </div>
       </div>
 
-      <Handle type="target" position={Position.Top} />
-      <Handle type="source" position={Position.Bottom} />
+      {/* Handles on all 4 sides - ReactFlow will automatically use the closest ones */}
+      <Handle type="target" position={Position.Top} id="top-target" />
+      <Handle type="target" position={Position.Right} id="right-target" />
+      <Handle type="target" position={Position.Bottom} id="bottom-target" />
+      <Handle type="target" position={Position.Left} id="left-target" />
+      
+      <Handle type="source" position={Position.Top} id="top-source" />
+      <Handle type="source" position={Position.Right} id="right-source" />
+      <Handle type="source" position={Position.Bottom} id="bottom-source" />
+      <Handle type="source" position={Position.Left} id="left-source" />
     </div>
   );
 }
