@@ -323,7 +323,7 @@ export class FlowEngine {
 
       case 'conditional':
         for (const condition of transition.conditions) {
-          if (evaluateCondition(condition.check, this.state.variables)) {
+          if (evaluateCondition(condition.check, this.convertToLegacyVariables(this.state.variables))) {
             return condition.target;
           }
         }
@@ -453,7 +453,7 @@ export class FlowEngine {
     // Check exit condition
     const shouldExit = evaluateCondition(
       transition.exitCondition,
-      this.state.variables
+      this.convertToLegacyVariables(this.state.variables)
     );
 
     if (shouldExit || loopState.iterations >= transition.maxIterations - 1) {
