@@ -4,10 +4,12 @@ import { v } from "convex/values";
 export default defineSchema({
   sessions: defineTable({
     userId: v.optional(v.string()),
-    startNode: v.string(),
-    nodes: v.any(), // Flexible schema for complex node structure
-    variables: v.any(),
-    pages: v.optional(v.any()),
+    // Flow structure - relatively static, stored as single JSON for simplicity
+    flow: v.any(), // Contains: { startNode, nodes } - the graph structure
+    // Dynamic data - frequently updated, kept separate for partial updates
+    variables: v.any(), // User inputs and AI outputs
+    pages: v.optional(v.any()), // Editable pages
+    // Metadata - indexed and queried frequently
     metadata: v.object({
       created: v.number(),
       updated: v.number(),

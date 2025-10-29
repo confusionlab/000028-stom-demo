@@ -36,9 +36,13 @@ export default function SessionPage() {
             throw new Error("Session not found in Convex");
           }
           // Transform Convex data to SessionData format
+          // Handle both old format (startNode/nodes) and new format (flow)
+          const startNode = convexSession.flow?.startNode || (convexSession as any).startNode;
+          const nodes = convexSession.flow?.nodes || (convexSession as any).nodes;
+          
           setSessionData({
-            startNode: convexSession.startNode,
-            nodes: convexSession.nodes,
+            startNode,
+            nodes,
             variables: convexSession.variables || {},
             pages: convexSession.pages || {},
             metadata: {

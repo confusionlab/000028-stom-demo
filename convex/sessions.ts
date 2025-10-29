@@ -17,14 +17,14 @@ export const get = query({
 export const create = mutation({
   args: {
     userId: v.optional(v.string()),
-    startNode: v.string(),
-    nodes: v.any(),
+    flow: v.any(), // { startNode, nodes } - the graph structure
     variables: v.optional(v.any()),
     pages: v.optional(v.any()),
     metadata: v.object({
       created: v.number(),
       updated: v.number(),
       currentNode: v.optional(v.string()),
+      currentNodeBlockIndex: v.optional(v.number()),
       callStack: v.optional(v.array(v.string())),
       loopStates: v.optional(v.any()),
     }),
@@ -32,8 +32,7 @@ export const create = mutation({
   handler: async (ctx, args) => {
     return await ctx.db.insert("sessions", {
       userId: args.userId,
-      startNode: args.startNode,
-      nodes: args.nodes,
+      flow: args.flow,
       variables: args.variables || {},
       pages: args.pages || {},
       metadata: args.metadata,
@@ -47,14 +46,14 @@ export const create = mutation({
 export const update = mutation({
   args: {
     id: v.id("sessions"),
-    startNode: v.optional(v.string()),
-    nodes: v.optional(v.any()),
+    flow: v.optional(v.any()), // Only update if flow structure changes
     variables: v.optional(v.any()),
     pages: v.optional(v.any()),
     metadata: v.optional(v.object({
       created: v.number(),
       updated: v.number(),
       currentNode: v.optional(v.string()),
+      currentNodeBlockIndex: v.optional(v.number()),
       callStack: v.optional(v.array(v.string())),
       loopStates: v.optional(v.any()),
     })),

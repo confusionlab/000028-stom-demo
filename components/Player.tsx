@@ -80,14 +80,22 @@ export default function Player({ data }: PlayerProps) {
       if (currentConvexId) {
         // Try to update existing session
         try {
-          await updateSession({
+          // Prepare update payload
+          const updatePayload: any = {
             id: currentConvexId as any,
-            startNode: session.startNode,
-            nodes: session.nodes,
             variables: session.variables,
             pages: session.pages,
             metadata: session.metadata,
-          });
+          };
+          
+          // Include flow in update (Convex will handle partial updates)
+          // This ensures we migrate old sessions to new format
+          updatePayload.flow = {
+            startNode: session.startNode,
+            nodes: session.nodes,
+          };
+          
+          await updateSession(updatePayload);
           
           if (showMessage) {
             setSaveMessage('Updated!');
@@ -115,14 +123,17 @@ export default function Player({ data }: PlayerProps) {
         try {
           const created = await createSession({
             userId: undefined,
-            startNode: session.startNode,
-            nodes: session.nodes,
+            flow: {
+              startNode: session.startNode,
+              nodes: session.nodes,
+            },
             variables: session.variables || {},
             pages: session.pages || {},
             metadata: {
               created: session.metadata?.created || Date.now(),
               updated: Date.now(),
               currentNode: session.metadata?.currentNode,
+              currentNodeBlockIndex: session.metadata?.currentNodeBlockIndex,
               callStack: session.metadata?.callStack || [],
               loopStates: session.metadata?.loopStates || {},
             },
