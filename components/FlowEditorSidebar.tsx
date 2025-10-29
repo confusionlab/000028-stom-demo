@@ -29,6 +29,22 @@ export default function FlowEditorSidebar(props: Props) {
 
   const [localError, setLocalError] = useState<string | null>(null);
 
+  // Color scheme for different block types (matching FlowEditorNode)
+  const getBlockTypeColor = (blockType: Block["type"]) => {
+    const colors: Record<Block["type"], { bg: string; text: string; border: string }> = {
+      heading: { bg: "bg-purple-50", text: "text-purple-700", border: "border-purple-300" },
+      text: { bg: "bg-blue-50", text: "text-blue-700", border: "border-blue-300" },
+      "text-input": { bg: "bg-green-50", text: "text-green-700", border: "border-green-300" },
+      "card-stack": { bg: "bg-yellow-50", text: "text-yellow-700", border: "border-yellow-300" },
+      "select-card-stack": { bg: "bg-amber-50", text: "text-amber-700", border: "border-amber-300" },
+      background: { bg: "bg-gray-50", text: "text-gray-700", border: "border-gray-300" },
+      "ai-process": { bg: "bg-pink-50", text: "text-pink-700", border: "border-pink-300" },
+      "ai-branch": { bg: "bg-rose-50", text: "text-rose-700", border: "border-rose-300" },
+      page: { bg: "bg-indigo-50", text: "text-indigo-700", border: "border-indigo-300" },
+    };
+    return colors[blockType] || { bg: "bg-gray-50", text: "text-gray-700", border: "border-gray-300" };
+  };
+
   const selectedNode: FlowNode | null = useMemo(() => {
     if (!sessionData || !selectedNodeId) return null;
     return sessionData.nodes[selectedNodeId] || null;
@@ -219,12 +235,14 @@ export default function FlowEditorSidebar(props: Props) {
               <div className="space-y-2">
                 <div className="text-sm font-medium">Blocks</div>
                 <div className="space-y-2">
-                  {selectedNode.blocks.map((b, i) => (
-                    <div key={i} className="border rounded p-2 space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs uppercase text-gray-500">{b.type}</span>
-                        <button onClick={() => removeBlock(i)} className="text-xs text-red-600">Remove</button>
-                      </div>
+                  {selectedNode.blocks.map((b, i) => {
+                    const blockColor = getBlockTypeColor(b.type);
+                    return (
+                      <div key={i} className={`border rounded p-2 space-y-2 ${blockColor.border}`}>
+                        <div className={`flex items-center justify-between px-2 py-1 rounded ${blockColor.bg}`}>
+                          <span className={`text-xs uppercase font-medium ${blockColor.text}`}>{b.type}</span>
+                          <button onClick={() => removeBlock(i)} className="text-xs text-red-600 hover:text-red-800">Remove</button>
+                        </div>
 
                       {/* Simple editors per type */}
                       {b.type === 'heading' && (
@@ -347,8 +365,9 @@ export default function FlowEditorSidebar(props: Props) {
                           <textarea className="w-full border rounded px-2 py-1" value={b.content || ''} onChange={(e)=>updateBlock(i,{ content: e.target.value })} placeholder="content"/>
                         </div>
                       )}
-                    </div>
-                  ))}
+                      </div>
+                    );
+                  })}
                   <div className="grid grid-cols-2 gap-2">
                     {(["heading","text","text-input","card-stack","select-card-stack","background","ai-process","ai-branch","page"] as Block["type"][]).map((t)=> (
                       <button key={t} onClick={()=>addBlock(t)} className="px-2 py-1 bg-gray-100 rounded text-xs text-left">
