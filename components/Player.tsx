@@ -5,7 +5,7 @@ import { gsap } from "gsap";
 import { SplitText } from "gsap/SplitText";
 import { ScrollToPlugin } from "gsap/ScrollToPlugin";
 import { convertFromRaw } from 'draft-js';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { useMutation } from 'convex/react';
 import { api } from '@/convex/_generated/api';
 import { TextBlock, HeadingBlock, TextInputBlock, CardStackBlock, SelectCardStackBlock, BackgroundBlock } from './blocks';
@@ -26,6 +26,7 @@ interface PlayerProps {
 export default function Player({ data }: PlayerProps) {
   // Get session ID from URL
   const params = useParams();
+  const router = useRouter();
   const sessionId = params?.id as string;
   
   // Initialize flow engine
@@ -140,6 +141,16 @@ export default function Player({ data }: PlayerProps) {
     } catch (error) {
       console.error('Error auto-saving session:', error);
     }
+  };
+
+  // Handle navigation to home with save
+  const handleGoHome = async () => {
+    // Ensure everything is saved before navigating
+    if (flowEngineRef.current) {
+      const session = flowEngineRef.current.getSessionData();
+      await saveSessionProgress(session);
+    }
+    router.push('/');
   };
 
   // Load next block from flow engine (one at a time)
@@ -901,6 +912,15 @@ export default function Player({ data }: PlayerProps) {
           {isWaitingForInput ? "⌘+Enter" : "Enter"}
         </div>
       )}
+
+      {/* Home button */}
+      <button
+        onClick={handleGoHome}
+        className="fixed top-6 left-6 z-50 px-4 py-2 bg-white/10 dark:bg-white/5 hover:bg-white/20 dark:hover:bg-white/10 backdrop-blur-sm border border-white/20 dark:border-white/10 rounded-lg text-sm font-inter text-gray-700 dark:text-gray-300 transition-colors cursor-pointer"
+        style={{ zIndex: 9999 }}
+      >
+        Stom
+      </button>
 
       {/* Pages Sidebar */}
       <PagesSidebar 
