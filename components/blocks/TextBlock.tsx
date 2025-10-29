@@ -17,7 +17,7 @@ export default function TextBlock({ content, data, variables, textColor = 'black
     if (data && variables) {
       const dataValue = variables[data];
       if (dataValue === undefined || dataValue === null) {
-        return "";
+        return null; // Return null to indicate loading
       }
       
       if (typeof dataValue === 'string') {
@@ -42,13 +42,30 @@ export default function TextBlock({ content, data, variables, textColor = 'black
   };
 
   const displayContent = getDisplayContent();
+  const isLoading = data && (!variables || variables[data] === undefined || variables[data] === null);
   
   // Apply variable interpolation to the content
   const interpolatedContent = React.useMemo(() => {
+    if (!displayContent) return "";
     return interpolateVariables(displayContent, variables);
   }, [displayContent, variables]);
 
-  if (!interpolatedContent) {
+  // Show loading state if waiting for AI/variable
+  if (isLoading) {
+    return (
+      <BlockWrapper>
+        <div className="py-10" style={textColor === 'white' ? { color: '#ffffff80' } : { color: '#9ca3af' }}>
+          <div className="flex items-center gap-2">
+            <div className="w-2 h-2 rounded-full bg-current animate-pulse"></div>
+            <div className="w-2 h-2 rounded-full bg-current animate-pulse" style={{ animationDelay: '0.2s' }}></div>
+            <div className="w-2 h-2 rounded-full bg-current animate-pulse" style={{ animationDelay: '0.4s' }}></div>
+          </div>
+        </div>
+      </BlockWrapper>
+    );
+  }
+
+  if (!interpolatedContent && !content) {
     return null;
   }
 

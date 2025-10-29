@@ -17,7 +17,11 @@
           "prompt": "What are you frustrated about?",
           "inputType": "paragraph",
           "data": "frustration_about",
-          "dataFormat": "text"
+          "dataFormat": "text",
+          "ai": {
+            "prompt": "Based on the following response, identify 1-2 specific phrases, words, or concepts that are unclear, vague, ambiguous, or could benefit from clarification. Return only the specific unclear phrases/concepts as a single short sentence or phrase, not explanations. For example: 'the way things are going' or 'not feeling right about it'.",
+            "data": "unclear_parts"
+          }
         }
       ],
       "next": {

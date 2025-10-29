@@ -78,21 +78,16 @@ export class FlowEngine {
       throw new Error(`Node not found: ${this.state.currentNode}`);
     }
 
-    console.log(`[FlowEngine] executeCurrentNode() called - Node: ${this.state.currentNode}, Index: ${this.currentNodeBlockIndex}, Total blocks: ${node.blocks.length}`);
-    
     // Check if we've processed all blocks in this node
     if (this.currentNodeBlockIndex >= node.blocks.length) {
       // All blocks processed, evaluate transition
-      console.log(`[FlowEngine] Finished node ${this.state.currentNode}, evaluating transition...`);
       const nextNode = this.evaluateTransition(node.next);
-      console.log(`[FlowEngine] Transition result: ${nextNode}`);
       
       // Reset block index for next node
       this.currentNodeBlockIndex = 0;
       
       // Move to next node if not ending
       if (nextNode && nextNode !== null) {
-        console.log(`[FlowEngine] Moving from ${this.state.currentNode} to ${nextNode}`);
         this.state.currentNode = nextNode;
       }
       
@@ -105,14 +100,19 @@ export class FlowEngine {
 
     // Get current block
     const block = node.blocks[this.currentNodeBlockIndex];
-    
-    console.log(`[FlowEngine] Processing block - Node: ${this.state.currentNode}, Block index: ${this.currentNodeBlockIndex}, Block type: ${block.type}`);
 
-    // Process block if it needs async processing
-    if (block.type === 'ai-process' || block.type === 'ai-branch') {
-      await this.processAIBlock(block);
-    } else if (block.type === 'page') {
+    // Process non-blocking operations (page blocks)
+    if (block.type === 'page') {
       await this.processPageBlock(block);
+    }
+
+    // For AI blocks, process in background - don't wait
+    // The UI will show loading state if variable isn't ready
+    if (block.type === 'ai-process' || block.type === 'ai-branch') {
+      // Start AI processing but don't await - let it run in background
+      this.processAIBlock(block).catch(err => {
+        console.error('[FlowEngine] AI processing error:', err);
+      });
     }
 
     // Check if block needs user input
@@ -121,7 +121,6 @@ export class FlowEngine {
       
       // If this input block was already processed, skip it and move on
       if (this.inputBlockProcessed.has(blockKey)) {
-        console.log(`[FlowEngine] Input block already processed, skipping and incrementing index`);
         this.currentNodeBlockIndex++;
         // Recursively call to get next block
         return this.executeCurrentNode();
@@ -129,7 +128,6 @@ export class FlowEngine {
       
       // Mark this input block as being processed
       this.inputBlockProcessed.add(blockKey);
-      console.log(`[FlowEngine] Returning input block, needsInput: true`);
       return {
         blocks: [block],
         nextNode: this.state.currentNode,
@@ -140,8 +138,7 @@ export class FlowEngine {
     // Increment index for next call (but not for input blocks - do that after submission)
     this.currentNodeBlockIndex++;
 
-    // Return single block for display
-    console.log(`[FlowEngine] Returning block, next index will be: ${this.currentNodeBlockIndex}`);
+    // Return single block for display - includes AI blocks that may still be processing
     return {
       blocks: [block],
       nextNode: this.state.currentNode,
@@ -154,14 +151,7 @@ export class FlowEngine {
    */
   advanceBlockIndex(): void {
     // Increment index to move past the input block
-    const oldIndex = this.currentNodeBlockIndex;
     this.currentNodeBlockIndex++;
-    console.log(`[FlowEngine] Advanced block index from ${oldIndex} to ${this.currentNodeBlockIndex}`);
-    
-    // Also mark the input block as fully processed
-    const blockKey = `${this.state.currentNode}_${oldIndex}`;
-    // Keep the processed flag but now we're past it
-    console.log(`[FlowEngine] Current state - Node: ${this.state.currentNode}, Block index: ${this.currentNodeBlockIndex}`);
   }
 
   /**

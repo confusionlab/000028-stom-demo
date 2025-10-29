@@ -144,11 +144,26 @@ export default function Player({ data }: PlayerProps) {
   };
 
 
-  // Sync variables with engine
+  // Sync variables with engine and poll for AI updates
   useEffect(() => {
     if (flowEngineRef.current) {
-      const engineState = flowEngineRef.current.getState();
-      setVariables({ ...engineState.variables });
+      const updateVariables = () => {
+        const engineState = flowEngineRef.current?.getState();
+        if (engineState) {
+          setVariables(prev => {
+            // Only update if variables changed (to trigger re-render of blocks waiting for data)
+            const hasChanged = JSON.stringify(prev) !== JSON.stringify(engineState.variables);
+            return hasChanged ? { ...engineState.variables } : prev;
+          });
+          setPages({ ...engineState.pages });
+        }
+      };
+      
+      updateVariables();
+      
+      // Poll for variable updates (for AI processing completion)
+      const interval = setInterval(updateVariables, 500);
+      return () => clearInterval(interval);
     }
   }, [displayedItems]);
 
@@ -251,19 +266,24 @@ export default function Player({ data }: PlayerProps) {
               if (flowEngineRef.current) {
                 flowEngineRef.current.setVariable(lastItem.data, processedData);
                 
-                // Process with AI if configured
+                // Process with AI if configured (non-blocking)
                 if (lastItem.ai) {
-                  await processWithAI(currentInput, lastItem.ai);
-                  // Variable already set by processWithAI via engine
+                  // Start AI processing but don't wait - let it run in background
+                  processWithAI(currentInput, lastItem.ai).catch(err => {
+                    console.error('AI processing error:', err);
+                  });
                 }
                 
-                // Continue flow after input
+                // Continue flow after input - make this instant
                 setIsWaitingForInput(false);
                 setCurrentInput("");
-                // Move to next block
-                console.log('[Player] Input submitted, advancing block index...');
+                
+                // Immediately advance block index and load next block
+                // This should feel instant - no waiting for AI
                 flowEngineRef.current.advanceBlockIndex();
-                console.log('[Player] Calling loadNextBlocks() after input submission...');
+                
+                // Clear loading flag and load immediately
+                isLoadingRef.current = false;
                 loadNextBlocks();
               }
             }
