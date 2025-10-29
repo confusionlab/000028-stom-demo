@@ -44,11 +44,30 @@ export default function TextBlock({ content, data, variables, textColor = 'black
   const displayContent = getDisplayContent();
   const isLoading = data && (!variables || variables[data] === undefined || variables[data] === null);
   
+  // Clean up markdown code fences (```json ... ```) that AI might return
+  const cleanContent = React.useMemo(() => {
+    if (!displayContent || typeof displayContent !== 'string') return displayContent;
+    
+    // Strip markdown code fences
+    let cleaned = displayContent.trim();
+    
+    // Remove opening code fence (```json, ```js, ```, etc.)
+    cleaned = cleaned.replace(/^```[\w]*\n?/gm, '');
+    
+    // Remove closing code fence
+    cleaned = cleaned.replace(/\n?```$/gm, '');
+    
+    // Clean up any extra whitespace
+    cleaned = cleaned.trim();
+    
+    return cleaned;
+  }, [displayContent]);
+  
   // Apply variable interpolation to the content
   const interpolatedContent = React.useMemo(() => {
-    if (!displayContent) return "";
-    return interpolateVariables(displayContent, variables);
-  }, [displayContent, variables]);
+    if (!cleanContent) return "";
+    return interpolateVariables(cleanContent, variables);
+  }, [cleanContent, variables]);
 
   // Show loading state if waiting for AI/variable
   if (isLoading) {
