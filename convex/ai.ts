@@ -34,7 +34,7 @@ export const processText = action({
     }
 
     try {
-      // Replace variables in the prompt
+      // Replace variables in the prompt (supports dot-paths like ${var.status})
       const processedPrompt = replaceVariables(args.prompt, args.variables || {});
       
       let finalPrompt = `${processedPrompt}\n\nInput data: ${args.inputData}`;
@@ -81,17 +81,22 @@ export const processText = action({
 });
 
 function replaceVariables(prompt: string, variables: Record<string, any>): string {
-  return prompt.replace(/\$\{([^}]+)\}/g, (match, variableName) => {
-    const value = variables[variableName];
-    if (value === undefined || value === null) {
-      return match;
+  return prompt.replace(/\$\{([^}]+)\}/g, (match, rawPath) => {
+    const path = String(rawPath).trim();
+    if (!path) return match;
+    const segments = path.split('.');
+    const root = segments.shift() as string;
+    let current: any = Object.prototype.hasOwnProperty.call(variables, root)
+      ? variables[root]
+      : undefined;
+    for (const seg of segments) {
+      if (current === undefined || current === null) break;
+      current = current[seg as any];
     }
-    if (typeof value === 'string') {
-      return value;
-    }
-    if (typeof value === 'object') {
-      return JSON.stringify(value);
-    }
+    const value = current;
+    if (value === undefined || value === null) return match;
+    if (typeof value === 'string') return value;
+    if (typeof value === 'object') return JSON.stringify(value);
     return String(value);
   });
 }

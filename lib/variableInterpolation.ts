@@ -6,25 +6,36 @@
  */
 export function interpolateVariables(
   text: string | undefined | null,
-  variables?: Record<string, string | string[] | Record<string, any>>
+  variables?: Record<string, any>
 ): string {
   if (!text || !variables) return text || '';
-  
-  return text.replace(/\$\{([^}]+)\}/g, (match, variableName) => {
-    const value = variables[variableName];
+
+  return text.replace(/\$\{([^}]+)\}/g, (match, rawPath) => {
+    const path = String(rawPath).trim();
+    if (!path) return match;
+
+    // Support dot-path lookups like var.status or page.meta.title
+    const segments = path.split('.');
+    const root = segments.shift() as string;
+    let current: any = Object.prototype.hasOwnProperty.call(variables, root)
+      ? variables[root]
+      : undefined;
+
+    for (const seg of segments) {
+      if (current === undefined || current === null) break;
+      current = current[seg as any];
+    }
+
+    const value = current;
+
     if (value === undefined || value === null || value === '') {
-      return match; // Keep the placeholder if variable not found or empty
+      // Keep the placeholder if variable not found or empty
+      return match;
     }
-    
-    // Handle different value types
-    if (typeof value === 'string') {
-      return value;
-    } else if (Array.isArray(value)) {
-      return value.join(', ');
-    } else if (typeof value === 'object') {
-      return JSON.stringify(value);
-    }
-    
+
+    if (typeof value === 'string') return value;
+    if (Array.isArray(value)) return value.join(', ');
+    if (typeof value === 'object') return JSON.stringify(value);
     return String(value);
   });
 }

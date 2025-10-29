@@ -24,6 +24,8 @@ export interface ExecutionResult {
   nextNode: string | null;
   needsInput: boolean;
   // If true, execution is paused waiting for user input
+  waiting?: boolean;
+  waitingOn?: string[];
 }
 
 export class FlowEngine {
@@ -189,6 +191,12 @@ export class FlowEngine {
     // Check if we've processed all blocks in this node
     if (this.currentNodeBlockIndex >= node.blocks.length) {
       // All blocks processed, evaluate transition
+      // If transition references pending variables, wait
+      const transitionDeps = this.getTransitionDependencies(node.next);
+      const pendingDeps = transitionDeps.filter((v) => this.state.variables[v]?.status === 'pending');
+      if (pendingDeps.length > 0) {
+        return { blocks: [], nextNode: this.state.currentNode, needsInput: false, waiting: true, waitingOn: pendingDeps };
+      }
       const nextNode = this.evaluateTransition(node.next);
       
       // Reset block index for next node
@@ -222,10 +230,21 @@ export class FlowEngine {
       console.log('[FlowEngine] Block is AI processing, calling processAIBlock');
       // Start AI processing but don't await - let it run in background
       try {
+        // Ensure inputs for AI are ready; otherwise wait
+        const aiInput = (block as any).dataRead as string | undefined;
+        if (aiInput && (!this.state.variables[aiInput] || this.state.variables[aiInput].status === 'pending')) {
+          return { blocks: [], nextNode: this.state.currentNode, needsInput: false, waiting: true, waitingOn: [aiInput] };
+        }
         this.processAIBlock(block);
       } catch (err) {
         console.error('[FlowEngine] AI processing error:', err);
       }
+    }
+
+    // If the current block depends on pending variables, wait before emitting it
+    const blockPending = this.getBlockPendingDependencies(block);
+    if (blockPending.length > 0) {
+      return { blocks: [], nextNode: this.state.currentNode, needsInput: false, waiting: true, waitingOn: blockPending };
     }
 
     // Check if block needs user input using metadata
@@ -324,6 +343,99 @@ export class FlowEngine {
       case 'end':
         return null;
     }
+  }
+
+  /**
+   * Extract variables referenced by a transition for readiness checks
+   */
+  private getTransitionDependencies(transition: Transition): string[] {
+    const deps: Set<string> = new Set();
+    const extract = (expr?: string) => {
+      if (!expr) return;
+      const matches = expr.match(/\$\{([^}]+)\}/g) || [];
+      for (const m of matches) {
+        const inner = m.slice(2, -1).trim();
+        const root = inner.split('.')[0];
+        if (root) deps.add(root);
+      }
+    };
+    switch (transition.type) {
+      case 'conditional':
+        for (const c of transition.conditions) extract(c.check);
+        if (transition.default) {/* no vars in default */}
+        break;
+      case 'loop':
+        extract(transition.exitCondition);
+        break;
+      default:
+        break;
+    }
+    return Array.from(deps);
+  }
+
+  /**
+   * Determine if a block references any pending variables
+   */
+  private getBlockPendingDependencies(block: Block): string[] {
+    const deps: Set<string> = new Set();
+    const addIfPending = (name?: string) => {
+      if (!name) return;
+      const st = this.state.variables[name];
+      if (st && st.status === 'pending') deps.add(name);
+    };
+
+    switch (block.type) {
+      case 'text':
+        // text.data references a variable directly
+        addIfPending((block as any).data);
+        // Also scan content for ${var}
+        if ((block as any).content) {
+          const matches = ((block as any).content as string).match(/\$\{([^}]+)\}/g) || [];
+          for (const m of matches) {
+            const root = m.slice(2, -1).trim().split('.')[0];
+            addIfPending(root);
+          }
+        }
+        break;
+      case 'heading':
+        ['topText','mainText'].forEach((k) => {
+          const val = (block as any)[k];
+          if (typeof val === 'string') {
+            const matches = val.match(/\$\{([^}]+)\}/g) || [];
+            for (const m of matches) {
+              const root = m.slice(2, -1).trim().split('.')[0];
+              addIfPending(root);
+            }
+          }
+        });
+        break;
+      case 'card-stack':
+        addIfPending((block as any).data);
+        break;
+      case 'select-card-stack':
+        addIfPending((block as any).data);
+        break;
+      case 'page':
+        ['title','content'].forEach((k) => {
+          const val = (block as any)[k];
+          if (typeof val === 'string') {
+            const matches = val.match(/\$\{([^}]+)\}/g) || [];
+            for (const m of matches) {
+              const root = m.slice(2, -1).trim().split('.')[0];
+              addIfPending(root);
+            }
+          }
+        });
+        break;
+      case 'ai-process':
+      case 'ai-branch':
+        addIfPending((block as any).dataRead);
+        break;
+      default:
+        break;
+    }
+
+    return Array.from(deps);
   }
 
   /**

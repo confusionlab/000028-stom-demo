@@ -204,6 +204,13 @@ export default function Player({ data }: PlayerProps) {
         nextNode: result.nextNode
       });
       
+      if (result.waiting) {
+        // Record variables we're waiting on and stop until they resolve
+        waitingForVarsRef.current = new Set(result.waitingOn || []);
+        finalize();
+        return;
+      }
+
       if (result.blocks.length > 0) {
         const block = result.blocks[0]; // Always single block now
         
@@ -545,6 +552,7 @@ export default function Player({ data }: PlayerProps) {
   const animatedIndicesRef = useRef<Set<number>>(new Set());
   const pendingAdvanceRef = useRef(false);
   const autoAdvanceOnEnterRef = useRef(false);
+  const waitingForVarsRef = useRef<Set<string>>(new Set());
 
   // Helper function to convert engine state variables to VariableStatus format
   const convertEngineVariables = (engineVariables: Record<string, VariableStatus>): Record<string, VariableStatus> => {
@@ -579,6 +587,17 @@ export default function Player({ data }: PlayerProps) {
               [variableName]: status,
             };
           });
+
+          // If we were waiting on this variable, check and resume
+          if (waitingForVarsRef.current.has(variableName) && (status.status === 'ready' || status.status === 'error')) {
+            waitingForVarsRef.current.delete(variableName);
+            if (waitingForVarsRef.current.size === 0 && !isLoadingRef.current && flowEngineRef.current) {
+              // Resume execution automatically
+              setTimeout(() => {
+                loadNextBlocks();
+              }, 0);
+            }
+          }
         });
         variableSubscriptionsRef.current.set(variableName, unsubscribe);
       }
