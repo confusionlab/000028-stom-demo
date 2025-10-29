@@ -14,6 +14,17 @@ export const aiProcessingConfigSchema = z.object({
 });
 
 /**
+ * AI Response Configuration Schema for structured outputs
+ */
+export const aiResponseConfigSchema = z.object({
+  prompt: z.string().describe('Prompt template for AI processing'),
+  dataRead: z.string().describe('Variable name to read input data from'),
+  dataWrite: z.string().describe('Variable name to write AI output to'),
+  outputType: z.enum(['text', 'json', 'classification']).default('text').describe('Type of output expected from AI'),
+  options: z.record(z.any()).optional().describe('Additional options like classification categories'),
+});
+
+/**
  * Base Block Schema (shared properties)
  */
 const baseBlockSchema = z.object({
@@ -85,6 +96,40 @@ export const backgroundBlockSchema = baseBlockSchema.extend({
 });
 
 /**
+ * AI Process Block Schema
+ */
+export const aiProcessBlockSchema = baseBlockSchema.extend({
+  type: z.literal('ai-process'),
+  prompt: z.string().describe('Prompt template for AI processing (can include ${variable} references)'),
+  dataRead: z.string().describe('Variable name to read input data from'),
+  dataWrite: z.string().describe('Variable name to write AI output to (auto-created if not exists)'),
+  outputType: z.enum(['text', 'json']).default('text').describe('Type of output expected from AI'),
+});
+
+/**
+ * AI Branch Block Schema
+ */
+export const aiBranchBlockSchema = baseBlockSchema.extend({
+  type: z.literal('ai-branch'),
+  prompt: z.string().describe('Classification prompt for AI'),
+  dataRead: z.string().describe('Variable name to read input data from'),
+  dataWrite: z.string().describe('Variable name to store classification result'),
+  options: z.array(z.string()).describe('Possible classification values (e.g., ["positive", "negative", "neutral"])'),
+});
+
+/**
+ * Page Create/Update Block Schema
+ */
+export const pageBlockSchema = baseBlockSchema.extend({
+  type: z.literal('page'),
+  pageId: z.string().describe('Unique identifier for the page'),
+  action: z.enum(['create', 'update', 'display']).describe('Action to perform on the page'),
+  title: z.string().optional().describe('Page title (for create/update)'),
+  content: z.string().optional().describe('Page content (for create/update, can include ${variable} references)'),
+  aiEditable: z.boolean().default(true).describe('Whether AI can edit this page'),
+});
+
+/**
  * Block Union Schema (discriminated union)
  */
 export const blockSchema = z.discriminatedUnion('type', [
@@ -94,40 +139,149 @@ export const blockSchema = z.discriminatedUnion('type', [
   cardStackBlockSchema,
   selectCardStackBlockSchema,
   backgroundBlockSchema,
+  aiProcessBlockSchema,
+  aiBranchBlockSchema,
+  pageBlockSchema,
 ]);
 
 /**
- * Session Data Schema
+ * Transition Schemas
+ */
+export const jumpTransitionSchema = z.object({
+  type: z.literal('jump'),
+  target: z.string().describe('Target node ID to jump to'),
+});
+
+export const conditionalBranchSchema = z.object({
+  check: z.string().describe('Condition to evaluate (e.g., "${var} === \'value\'")'),
+  target: z.string().describe('Target node ID if condition is true'),
+});
+
+export const conditionalTransitionSchema = z.object({
+  type: z.literal('conditional'),
+  conditions: z.array(conditionalBranchSchema).describe('Array of condition checks (first match wins)'),
+  default: z.string().optional().describe('Default target node if no conditions match'),
+});
+
+export const loopTransitionSchema = z.object({
+  type: z.literal('loop'),
+  target: z.string().describe('Target node ID to loop to'),
+  maxIterations: z.number().int().positive().describe('Maximum number of loop iterations'),
+  exitCondition: z.string().describe('Condition to exit loop (e.g., "${ai_satisfied} === true")'),
+  onExit: z.string().describe('Target node ID when loop exits'),
+});
+
+export const returnTransitionSchema = z.object({
+  type: z.literal('return'),
+});
+
+export const endTransitionSchema = z.object({
+  type: z.literal('end'),
+});
+
+export const transitionSchema = z.discriminatedUnion('type', [
+  jumpTransitionSchema,
+  conditionalTransitionSchema,
+  loopTransitionSchema,
+  returnTransitionSchema,
+  endTransitionSchema,
+]);
+
+/**
+ * Flow Node Schema
+ */
+export const flowNodeSchema = z.object({
+  blocks: z.array(blockSchema).describe('Array of blocks to execute in this node'),
+  next: transitionSchema.describe('Transition definition for what happens after blocks execute'),
+});
+
+/**
+ * Page Schema
+ */
+export const pageSchema = z.object({
+  id: z.string().describe('Unique page identifier'),
+  title: z.string().describe('Page title'),
+  content: z.string().describe('Page content (Draft.js JSON or plain text)'),
+  metadata: z.object({
+    created: z.number().describe('Timestamp when page was created'),
+    updated: z.number().describe('Timestamp when page was last updated'),
+    aiEditable: z.boolean().default(true).describe('Whether AI can edit this page'),
+  }),
+});
+
+/**
+ * Session Metadata Schema
+ */
+export const sessionMetadataSchema = z.object({
+  created: z.number().describe('Timestamp when session was created'),
+  updated: z.number().describe('Timestamp when session was last updated'),
+  currentNode: z.string().optional().describe('Current node ID in the flow'),
+  callStack: z.array(z.string()).default([]).describe('Call stack for return transitions'),
+  loopStates: z.record(z.object({
+    iterations: z.number().default(0),
+    targetNode: z.string(),
+  })).default({}).describe('Active loop states by node ID'),
+});
+
+/**
+ * Session Data Schema (New Graph-Based Structure)
  */
 export const sessionDataSchema = z.object({
-  flow: z.array(blockSchema).describe('Array of blocks that make up the session flow'),
-  data: z.record(z.union([z.string(), z.array(z.string()), z.record(z.any())])).describe('Data object storing variables used throughout the session'),
+  startNode: z.string().describe('Starting node ID for the session'),
+  nodes: z.record(flowNodeSchema).describe('Map of node IDs to flow node definitions'),
+  variables: z.record(z.union([z.string(), z.number(), z.boolean(), z.array(z.any()), z.record(z.any())])).default({}).describe('Variables used throughout the session'),
+  pages: z.record(pageSchema).default({}).describe('Pages that can be created and edited'),
+  metadata: sessionMetadataSchema.describe('Session metadata and state'),
 }).refine(
   (data) => {
+    // Validate that startNode exists in nodes
+    if (!data.nodes[data.startNode]) {
+      return false;
+    }
     // Validate text blocks have either content or data
-    return data.flow.every((block) => {
-      if (block.type === 'text') {
-        return block.content !== undefined || block.data !== undefined;
+    for (const node of Object.values(data.nodes)) {
+      for (const block of node.blocks) {
+        if (block.type === 'text') {
+          if (block.content === undefined && block.data === undefined) {
+            return false;
+          }
+        }
+        if (block.type === 'background') {
+          if (block.color === undefined && block.image === undefined) {
+            return false;
+          }
+        }
       }
-      if (block.type === 'background') {
-        return block.color !== undefined || block.image !== undefined;
-      }
-      return true;
-    });
+    }
+    return true;
   },
   {
-    message: 'Text blocks must have either content or data. Background blocks must have either color or image.',
+    message: 'Invalid session structure: startNode must exist, text blocks need content or data, background blocks need color or image.',
   }
 );
 
 // Export inferred types
 export type AIProcessingConfig = z.infer<typeof aiProcessingConfigSchema>;
+export type AIResponseConfig = z.infer<typeof aiResponseConfigSchema>;
 export type HeadingBlock = z.infer<typeof headingBlockSchema>;
 export type TextBlock = z.infer<typeof textBlockSchema>;
 export type TextInputBlock = z.infer<typeof textInputBlockSchema>;
 export type CardStackBlock = z.infer<typeof cardStackBlockSchema>;
 export type SelectCardStackBlock = z.infer<typeof selectCardStackBlockSchema>;
 export type BackgroundBlock = z.infer<typeof backgroundBlockSchema>;
+export type AIProcessBlock = z.infer<typeof aiProcessBlockSchema>;
+export type AIBranchBlock = z.infer<typeof aiBranchBlockSchema>;
+export type PageBlock = z.infer<typeof pageBlockSchema>;
 export type Block = z.infer<typeof blockSchema>;
+export type JumpTransition = z.infer<typeof jumpTransitionSchema>;
+export type ConditionalBranch = z.infer<typeof conditionalBranchSchema>;
+export type ConditionalTransition = z.infer<typeof conditionalTransitionSchema>;
+export type LoopTransition = z.infer<typeof loopTransitionSchema>;
+export type ReturnTransition = z.infer<typeof returnTransitionSchema>;
+export type EndTransition = z.infer<typeof endTransitionSchema>;
+export type Transition = z.infer<typeof transitionSchema>;
+export type FlowNode = z.infer<typeof flowNodeSchema>;
+export type Page = z.infer<typeof pageSchema>;
+export type SessionMetadata = z.infer<typeof sessionMetadataSchema>;
 export type SessionData = z.infer<typeof sessionDataSchema>;
 

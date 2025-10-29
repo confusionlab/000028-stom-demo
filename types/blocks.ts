@@ -25,13 +25,27 @@
 // Re-export types from schemas for backwards compatibility
 export type {
   AIProcessingConfig,
+  AIResponseConfig,
   HeadingBlock,
   TextBlock,
   TextInputBlock,
   CardStackBlock,
   SelectCardStackBlock,
   BackgroundBlock,
+  AIProcessBlock,
+  AIBranchBlock,
+  PageBlock,
   Block,
+  JumpTransition,
+  ConditionalBranch,
+  ConditionalTransition,
+  LoopTransition,
+  ReturnTransition,
+  EndTransition,
+  Transition,
+  FlowNode,
+  Page,
+  SessionMetadata,
   SessionData,
 } from './schemas';
 

@@ -7,8 +7,11 @@ import { ScrollToPlugin } from "gsap/ScrollToPlugin";
 import { convertFromRaw } from 'draft-js';
 import { TextBlock, HeadingBlock, TextInputBlock, CardStackBlock, SelectCardStackBlock, BackgroundBlock } from './blocks';
 import DebugModal from './DebugModal';
+import PagesSidebar from './PagesSidebar';
 import { getContrastColor } from '../lib/contrast';
 import { Block, SessionData, AIProcessingConfig } from '../types/blocks';
+import { FlowEngine } from '../lib/flowEngine';
+import { interpolateVariables } from '../lib/variableInterpolation';
 
 // Register GSAP plugins
 gsap.registerPlugin(SplitText, ScrollToPlugin);
@@ -18,10 +21,21 @@ interface PlayerProps {
 }
 
 export default function Player({ data }: PlayerProps) {
-  const typedData = data;
-  const [currentIndex, setCurrentIndex] = useState(0);
+  // Initialize flow engine
+  const flowEngineRef = useRef<FlowEngine | null>(null);
+  const [sessionData, setSessionData] = useState<SessionData>(data);
+  
+  // Initialize engine on mount
+  useEffect(() => {
+    if (!flowEngineRef.current) {
+      flowEngineRef.current = new FlowEngine(sessionData);
+      loadNextBlocks();
+    }
+  }, []);
+
   const [displayedItems, setDisplayedItems] = useState<Block[]>([]);
-  const [variables, setVariables] = useState<Record<string, string | string[] | Record<string, any>>>(typedData.data);
+  const [variables, setVariables] = useState<Record<string, any>>(sessionData.variables || {});
+  const [pages, setPages] = useState<Record<string, any>>(sessionData.pages || {});
   const [isWaitingForInput, setIsWaitingForInput] = useState(false);
   const [currentInput, setCurrentInput] = useState("");
   const [isAnimating, setIsAnimating] = useState(false);
@@ -52,7 +66,69 @@ export default function Player({ data }: PlayerProps) {
     }
   };
 
+  // Load blocks from flow engine
+  const loadNextBlocks = async () => {
+    if (!flowEngineRef.current) return;
+    
+    try {
+      const result = await flowEngineRef.current.executeCurrentNode();
+      
+      if (result.blocks.length > 0) {
+        const backgroundBlocks: Block[] = [];
+        const contentBlocks: Block[] = [];
+        
+        // Separate background blocks from content blocks
+        result.blocks.forEach(block => {
+          if (block.type === 'background') {
+            backgroundBlocks.push(block);
+          } else {
+            contentBlocks.push(block);
+          }
+        });
+
+        // Update displayed items
+        setDisplayedItems(prev => [...prev, ...backgroundBlocks, ...contentBlocks]);
+        
+        // Update variables from engine
+        const engineState = flowEngineRef.current.getState();
+        setVariables({ ...engineState.variables });
+        setPages({ ...engineState.pages });
+        
+        // Update session data
+        const updatedSession = flowEngineRef.current.getSessionData();
+        setSessionData(updatedSession);
+        
+        // Handle input blocks
+        setIsWaitingForInput(result.needsInput);
+        
+        // Move to next node if no input needed
+        if (!result.needsInput && result.nextNode) {
+          flowEngineRef.current.moveToNode(result.nextNode);
+          // Continue loading if not ended
+          if (result.nextNode !== null) {
+            setTimeout(() => loadNextBlocks(), 100);
+          }
+        } else if (!result.needsInput && result.nextNode === null) {
+          // Flow ended
+          console.log('Flow completed');
+        }
+      }
+    } catch (error) {
+      console.error('Flow execution error:', error);
+    }
+  };
+
+  // Sync variables with engine
+  useEffect(() => {
+    if (flowEngineRef.current) {
+      const engineState = flowEngineRef.current.getState();
+      setVariables({ ...engineState.variables });
+    }
+  }, [displayedItems]);
+
   const processWithAI = async (inputData: string, aiConfig: AIProcessingConfig) => {
+    if (!flowEngineRef.current) return;
+    
     try {
       const response = await fetch('/api/ai/process', {
         method: 'POST',
@@ -62,7 +138,7 @@ export default function Player({ data }: PlayerProps) {
         body: JSON.stringify({
           prompt: aiConfig.prompt,
           inputData: inputData,
-          variables: variables as Record<string, string>
+          variables: flowEngineRef.current.getState().variables
         }),
       });
 
@@ -73,25 +149,26 @@ export default function Player({ data }: PlayerProps) {
       const result = await response.json();
       
       if (result.success && result.data !== undefined) {
-        setVariables(prev => ({
-          ...prev,
-          [aiConfig.data]: result.data!
-        }));
+        // Store in flow engine
+        flowEngineRef.current.setVariable(aiConfig.data, result.data);
+        // Update local state
+        const engineState = flowEngineRef.current.getState();
+        setVariables({ ...engineState.variables });
       } else {
         console.error('AI processing failed:', result.error);
-        // Still save the original input data even if AI processing fails
-        setVariables(prev => ({
-          ...prev,
-          [aiConfig.data]: inputData
-        }));
+        // Fallback to saving original input data
+        flowEngineRef.current.setVariable(aiConfig.data, inputData);
+        const engineState = flowEngineRef.current.getState();
+        setVariables({ ...engineState.variables });
       }
     } catch (error) {
       console.error('AI processing error:', error);
       // Fallback to saving original input data
-      setVariables(prev => ({
-        ...prev,
-        [aiConfig.data]: inputData
-      }));
+      if (flowEngineRef.current) {
+        flowEngineRef.current.setVariable(aiConfig.data, inputData);
+        const engineState = flowEngineRef.current.getState();
+        setVariables({ ...engineState.variables });
+      }
     }
   };
 
@@ -124,7 +201,7 @@ export default function Player({ data }: PlayerProps) {
   };
 
   useEffect(() => {
-    const handleKeyPress = (event: KeyboardEvent) => {
+    const handleKeyPress = async (event: KeyboardEvent) => {
       if (event.key === "1") {
         setIsDebugModalOpen(true);
         return;
@@ -134,115 +211,46 @@ export default function Player({ data }: PlayerProps) {
         if (isWaitingForInput) {
           // Only submit on Command+Enter (Mac) or Ctrl+Enter (Windows/Linux)
           if (event.metaKey || event.ctrlKey) {
-            // prevent the Enter from bleeding into the newly focused editor
             event.preventDefault();
             event.stopPropagation();
-            // Save the input and continue
-            const currentItem = typedData.flow[currentIndex - 1];
-            if (currentItem?.type === "text-input") {
-              // Process the input data based on format
-              const processedData = processBulletPointsData(currentInput, currentItem.dataFormat);
-              
-              // Save the processed data
-              setVariables(prev => ({
-                ...prev,
-                [currentItem.data!]: processedData
-              }));
-              
-              // Process with AI if configured
-              if (currentItem.ai) {
-                processWithAI(currentInput, currentItem.ai);
-              }
-            }
-            setIsWaitingForInput(false);
-            setCurrentInput("");
             
-            // Automatically move to next item if available
-            if (currentIndex < typedData.flow.length) {
-              // Skip background blocks automatically
-              let nextIndex = currentIndex;
-              let nextItem = typedData.flow[nextIndex];
-              const backgroundBlocksToAdd: Block[] = [];
-              
-              // Collect all consecutive background blocks first
-              while (nextItem?.type === "background" && nextIndex < typedData.flow.length) {
-                backgroundBlocksToAdd.push(nextItem);
-                nextIndex += 1;
-                nextItem = typedData.flow[nextIndex];
-              }
-              
-              if (nextIndex < typedData.flow.length && nextItem) {
-                // Force dim state immediately to avoid flash before animation hook runs
-                setAnimatingTrue();
-                // Add all background blocks and the next non-background block in one update
-                setDisplayedItems((prev: Block[]) => [...prev, ...backgroundBlocksToAdd, nextItem]);
-                setCurrentIndex(nextIndex + 1);
-                // brief suppression window to avoid ghost Enter creating newline in new editor
-                suppressEnterUntilRef.current = Date.now() + 300;
-                // lock dimming state briefly to avoid flicker during rapid transitions
-                dimmingLockUntilRef.current = Date.now() + 800;
-                
-                // If next item is also text-input, wait for input
-                if (nextItem.type === "text-input") {
-                  setIsWaitingForInput(true);
-                }
-              } else {
-                setCurrentIndex(nextIndex);
-              }
-            }
-          }
-        } else if (currentIndex < typedData.flow.length) {
-          // Check if current displayed item is select-card-stack (let it handle submission)
-          if (displayedItems.length > 0) {
+            // Get current input block from displayed items
             const lastItem = displayedItems[displayedItems.length - 1];
-            if (lastItem?.type === "select-card-stack") {
-              // Don't proceed - let select-card-stack handle its own submission
-              return;
-            }
-          }
-          
-          // prevent default to avoid the Enter key affecting the next focused editor
-          event.preventDefault();
-          event.stopPropagation();
-          
-          // Skip background blocks automatically
-          let nextIndex = currentIndex;
-          let nextItem = typedData.flow[nextIndex];
-          const backgroundBlocksToAdd: Block[] = [];
-          
-          // Collect all consecutive background blocks first
-          while (nextItem?.type === "background" && nextIndex < typedData.flow.length) {
-            backgroundBlocksToAdd.push(nextItem);
-            nextIndex += 1;
-            nextItem = typedData.flow[nextIndex];
-          }
-          
-          if (nextIndex < typedData.flow.length && nextItem) {
-            const currentItem = nextItem;
-            // Force dim state immediately to avoid flash before animation hook runs
-            setAnimatingTrue();
-            // Add all background blocks and the next non-background block in one update
-            setDisplayedItems((prev: Block[]) => [...prev, ...backgroundBlocksToAdd, currentItem]);
-            setCurrentIndex(nextIndex + 1);
-            // brief suppression window to avoid ghost Enter creating newline in new editor
-            suppressEnterUntilRef.current = Date.now() + 300;
-            // lock dimming state briefly to avoid flicker during rapid transitions
-            dimmingLockUntilRef.current = Date.now() + 800;
             
-            // If it's a text-input, wait for user input
-            if (currentItem.type === "text-input") {
-              setIsWaitingForInput(true);
+            if (lastItem?.type === "text-input") {
+              // Process the input data based on format
+              const processedData = processBulletPointsData(currentInput, lastItem.dataFormat);
+              
+              // Save to flow engine
+              if (flowEngineRef.current) {
+                flowEngineRef.current.setVariable(lastItem.data, processedData);
+                
+                // Process with AI if configured
+                if (lastItem.ai) {
+                  await processWithAI(currentInput, lastItem.ai);
+                  // Variable already set by processWithAI via engine
+                }
+                
+                // Continue flow
+                setIsWaitingForInput(false);
+                setCurrentInput("");
+                loadNextBlocks();
+              }
             }
-          } else {
-            setCurrentIndex(nextIndex);
+          }
+        } else {
+          // Handle non-input Enter key
+          if (flowEngineRef.current && !isWaitingForInput) {
+            loadNextBlocks();
           }
         }
       }
     };
 
-    window.addEventListener("keydown", handleKeyPress);
-    return () => window.removeEventListener("keydown", handleKeyPress);
-  }, [currentIndex, isWaitingForInput, currentInput, typedData.flow]);
+    window.addEventListener("keydown", handleKeyPress as any);
+    return () => window.removeEventListener("keydown", handleKeyPress as any);
+  }, [isWaitingForInput, currentInput, displayedItems]);
+
 
   // Auto-focus input when waiting for input
   useEffect(() => {
@@ -251,36 +259,7 @@ export default function Player({ data }: PlayerProps) {
     }
   }, [isWaitingForInput]);
 
-  // Auto-show first block on page load
-  useEffect(() => {
-    if (currentIndex === 0 && typedData.flow.length > 0) {
-      // Skip background blocks at the start
-      let firstIndex = 0;
-      let firstItem = typedData.flow[firstIndex];
-      const initialItems: Block[] = [];
-      
-      while (firstItem?.type === "background" && firstIndex < typedData.flow.length) {
-        initialItems.push(firstItem);
-        // Set initial background if it's the first block
-        if (firstIndex === 0 && (firstItem.color || firstItem.image)) {
-          setCurrentBackground({ color: firstItem.color, image: firstItem.image });
-        }
-        firstIndex += 1;
-        firstItem = typedData.flow[firstIndex];
-      }
-      
-      if (firstItem) {
-        initialItems.push(firstItem);
-        setDisplayedItems(initialItems);
-        setCurrentIndex(firstIndex + 1);
-        
-        // If first item is text-input, wait for input
-        if (firstItem.type === "text-input") {
-          setIsWaitingForInput(true);
-        }
-      }
-    }
-  }, [typedData.flow, currentIndex]);
+  // Initial load handled by useEffect with flowEngineRef initialization
 
   // Scroll to top on page load/reload
   useEffect(() => {
@@ -410,7 +389,7 @@ export default function Player({ data }: PlayerProps) {
         }
       }
     }
-  }, [displayedItems, currentIndex]);
+  }, [displayedItems]);
 
   // Handle opacity animations for blocks (dim true/false)
   useLayoutEffect(() => {
@@ -573,44 +552,13 @@ export default function Player({ data }: PlayerProps) {
             onSubmit={(selected) => {
               // Store selected cards in variables
               const writeKey = item.dataWrite || item.data;
-              if (writeKey) {
-                const newVariables = { ...variables };
-                newVariables[writeKey] = selected.map(c => c.textContent);
-                setVariables(newVariables);
+              if (writeKey && flowEngineRef.current) {
+                flowEngineRef.current.setVariable(writeKey, selected.map(c => c.textContent));
+                const engineState = flowEngineRef.current.getState();
+                setVariables({ ...engineState.variables });
                 
-                // Move to next item
-                if (currentIndex < typedData.flow.length) {
-                  // Skip background blocks automatically
-                  let nextIndex = currentIndex;
-                  let nextItem = typedData.flow[nextIndex];
-                  const backgroundBlocksToAdd: Block[] = [];
-                  
-                  // Collect all consecutive background blocks first
-                  while (nextItem?.type === "background" && nextIndex < typedData.flow.length) {
-                    backgroundBlocksToAdd.push(nextItem);
-                    nextIndex += 1;
-                    nextItem = typedData.flow[nextIndex];
-                  }
-                  
-                  if (nextIndex < typedData.flow.length && nextItem) {
-                    // Force dim state immediately to avoid flash before animation hook runs
-                    setAnimatingTrue();
-                    // Add all background blocks and the next non-background block in one update
-                    setDisplayedItems((prev: Block[]) => [...prev, ...backgroundBlocksToAdd, nextItem]);
-                    setCurrentIndex(nextIndex + 1);
-                    // brief suppression window to avoid ghost Enter creating newline in new editor
-                    suppressEnterUntilRef.current = Date.now() + 300;
-                    // lock dimming state briefly to avoid flicker during rapid transitions
-                    dimmingLockUntilRef.current = Date.now() + 800;
-                    
-                    // If next item is text-input, wait for input
-                    if (nextItem.type === "text-input") {
-                      setIsWaitingForInput(true);
-                    }
-                  } else {
-                    setCurrentIndex(nextIndex);
-                  }
-                }
+                // Continue flow
+                loadNextBlocks();
               }
             }}
           />
@@ -747,11 +695,37 @@ export default function Player({ data }: PlayerProps) {
       </main>
       
       {/* Fixed Enter indicator */}
-      {currentIndex < typedData.flow.length && (
+      {flowEngineRef.current && (
         <div className="fixed bottom-6 right-6 text-xs text-gray-400 dark:text-gray-500 font-inter">
           {isWaitingForInput ? "⌘+Enter" : "Enter"}
         </div>
       )}
+      
+      {/* Pages Sidebar */}
+      <PagesSidebar 
+        pages={pages}
+        onPageUpdate={(pageId, content) => {
+          if (flowEngineRef.current) {
+            const updatedPages = { ...pages };
+            if (updatedPages[pageId]) {
+              updatedPages[pageId] = {
+                ...updatedPages[pageId],
+                content,
+                metadata: {
+                  ...updatedPages[pageId].metadata,
+                  updated: Date.now(),
+                },
+              };
+              setPages(updatedPages);
+              // Update session data
+              const updatedSession = flowEngineRef.current.getSessionData();
+              updatedSession.pages = updatedPages;
+              setSessionData(updatedSession);
+            }
+          }
+        }}
+        textColor={textColor}
+      />
       
       {/* Debug Modal */}
       <DebugModal 

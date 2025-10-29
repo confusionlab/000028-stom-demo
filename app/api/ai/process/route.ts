@@ -3,16 +3,23 @@ import { openaiService } from '../../../../lib/openai';
 
 export async function POST(request: NextRequest) {
   try {
-    const { prompt, inputData, variables } = await request.json();
+    const { prompt, inputData, variables, outputType, options } = await request.json();
 
-    if (!prompt || !inputData) {
+    if (!prompt || inputData === undefined) {
       return NextResponse.json(
         { success: false, error: 'Missing required parameters: prompt and inputData' },
         { status: 400 }
       );
     }
 
-    const result = await openaiService.processText(prompt, inputData, variables || {});
+    let result;
+    
+    // Handle classification requests
+    if (outputType === 'classification' && options && Array.isArray(options)) {
+      result = await openaiService.classifyResponse(prompt, inputData, options, variables || {});
+    } else {
+      result = await openaiService.processText(prompt, inputData, variables || {});
+    }
 
     return NextResponse.json(result);
   } catch (error) {

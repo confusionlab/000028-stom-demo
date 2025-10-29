@@ -24,7 +24,7 @@ export class OpenAIService {
   async processText(
     prompt: string, 
     inputData: string, 
-    variables: Record<string, string>
+    variables: Record<string, any> = {}
   ): Promise<AIResponse> {
     if (!process.env.OPENROUTER_API_KEY) {
       return {
@@ -39,7 +39,7 @@ export class OpenAIService {
       
       const { text } = await generateText({
         model: openrouter('google/gemini-2.5-flash-lite'),
-        system: 'You are a helpful assistant. Respond with clear, concise answers. If asked for structured data, return valid JSON.',
+        system: 'You are a helpful assistant. Respond with clear, concise answers. If asked for structured data, return valid JSON. If asked to classify or choose from options, respond with ONLY the option name.',
         prompt: `${processedPrompt}\n\nInput data: ${inputData}`,
         temperature: 0.7,
       });
@@ -59,7 +59,7 @@ export class OpenAIService {
         // If not JSON, return as string
         return {
           success: true,
-          data: text
+          data: text.trim()
         };
       }
     } catch (error) {
@@ -71,9 +71,49 @@ export class OpenAIService {
     }
   }
 
-  private replaceVariables(prompt: string, variables: Record<string, string>): string {
+  /**
+   * Classify input into one of the provided options
+   */
+  async classifyResponse(
+    prompt: string,
+    inputData: string,
+    options: string[],
+    variables: Record<string, any> = {}
+  ): Promise<AIResponse> {
+    const optionsList = options.map((opt, i) => `${i + 1}. ${opt}`).join('\n');
+    const classificationPrompt = `${prompt}\n\nOptions:\n${optionsList}\n\nRespond with ONLY the option name.`;
+    
+    return this.processText(classificationPrompt, inputData, variables);
+  }
+
+  /**
+   * Process with structured output request
+   */
+  async processWithStructuredOutput(
+    prompt: string,
+    inputData: string,
+    outputSchema: Record<string, any>,
+    variables: Record<string, any> = {}
+  ): Promise<AIResponse> {
+    // For now, use JSON mode. Can be enhanced with actual schema validation later
+    const schemaPrompt = `${prompt}\n\nReturn a JSON object matching this structure: ${JSON.stringify(outputSchema)}`;
+    
+    return this.processText(schemaPrompt, inputData, variables);
+  }
+
+  private replaceVariables(prompt: string, variables: Record<string, any>): string {
     return prompt.replace(/\$\{([^}]+)\}/g, (match, variableName) => {
-      return variables[variableName] || match;
+      const value = variables[variableName];
+      if (value === undefined || value === null) {
+        return match;
+      }
+      if (typeof value === 'string') {
+        return value;
+      }
+      if (typeof value === 'object') {
+        return JSON.stringify(value);
+      }
+      return String(value);
     });
   }
 }
