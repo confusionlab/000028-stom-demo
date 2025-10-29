@@ -157,18 +157,44 @@ export default function Player({ data }: PlayerProps) {
 
   // Load next block from flow engine (one at a time)
   const loadNextBlocks = React.useCallback(async () => {
-    if (!flowEngineRef.current || isLoadingRef.current) return;
+    console.log('[loadNextBlocks] Called', {
+      hasEngine: !!flowEngineRef.current,
+      isLoading: isLoadingRef.current,
+      stack: new Error().stack?.split('\n').slice(1, 4).map(l => l.trim()).join(' -> ')
+    });
+    
+    if (!flowEngineRef.current || isLoadingRef.current) {
+      console.log('[loadNextBlocks] Early return - no engine or already loading');
+      return;
+    }
     
     isLoadingRef.current = true;
     
     try {
       const result = await flowEngineRef.current.executeCurrentNode();
       
+      console.log('[loadNextBlocks] Got result', {
+        blocksCount: result.blocks.length,
+        blockType: result.blocks[0]?.type,
+        needsInput: result.needsInput,
+        nextNode: result.nextNode
+      });
+      
       if (result.blocks.length > 0) {
         const block = result.blocks[0]; // Always single block now
         
+        console.log('[loadNextBlocks] Adding block to displayedItems', {
+          type: block.type,
+          content: block.type === 'text' ? (block.content || block.data)?.substring(0, 50) : 'N/A'
+        });
+        
         // Update displayed items with single block
-        setDisplayedItems(prev => [...prev, block]);
+        setDisplayedItems(prev => {
+          console.log('[loadNextBlocks] setDisplayedItems - current length:', prev.length, 'adding:', block.type);
+          const newItems = [...prev, block];
+          console.log('[loadNextBlocks] setDisplayedItems - new length:', newItems.length);
+          return newItems;
+        });
         
         // Update variables from engine
         const engineState = flowEngineRef.current.getState();
@@ -274,9 +300,19 @@ export default function Player({ data }: PlayerProps) {
   // Track if we've scrolled for resume to prevent scroll-to-top
   const hasScrolledForResumeRef = useRef(false);
   
+  // Track if engine has been initialized to prevent re-initialization
+  const hasInitializedRef = useRef(false);
+  
   // Initialize engine on mount and restore displayed blocks if resuming
   useEffect(() => {
-    if (!flowEngineRef.current) {
+    console.log('[Init useEffect] Running', {
+      hasEngine: !!flowEngineRef.current,
+      hasInitialized: hasInitializedRef.current
+    });
+    
+    if (!flowEngineRef.current && !hasInitializedRef.current) {
+      console.log('[Init useEffect] Initializing engine');
+      hasInitializedRef.current = true;
       flowEngineRef.current = new FlowEngine(sessionData);
       
       // If resuming (has currentNode), restore displayed blocks
@@ -363,10 +399,13 @@ export default function Player({ data }: PlayerProps) {
         });
       } else {
         // New session, start from beginning
+        console.log('[Init useEffect] New session - calling loadNextBlocks');
         loadNextBlocks();
       }
     }
-  }, [loadNextBlocks, sessionData]);
+    // Only run once on mount - remove sessionData and loadNextBlocks from deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const [displayedItems, setDisplayedItems] = useState<Block[]>([]);
   const [variables, setVariables] = useState<Record<string, any>>(sessionData.variables || {});
@@ -388,6 +427,7 @@ export default function Player({ data }: PlayerProps) {
   const activeImageLayerRef = useRef<'A' | 'B'>('A');
   const hasInitializedImageRef = useRef(false);
   const hasDisplayedFirstBlockRef = useRef(false);
+  const animatedIndicesRef = useRef<Set<number>>(new Set());
 
   const setAnimatingTrue = () => {
     animatingCountRef.current += 1;
@@ -596,6 +636,11 @@ export default function Player({ data }: PlayerProps) {
   }, [sessionData]);
 
   useEffect(() => {
+    console.log('[Animation useEffect] displayedItems changed', {
+      count: displayedItems.length,
+      types: displayedItems.map(b => b.type)
+    });
+    
     if (displayedItems.length > 0) {
       // Find the latest visible block
       let latestIndex = displayedItems.length - 1;
@@ -616,19 +661,21 @@ export default function Player({ data }: PlayerProps) {
       const latestElement = textBlocksRef.current[textBlockIndex];
       
       if (latestElement) {
-        // Animate the new text block
+        // Animate the new block only once (avoid StrictMode double-run)
+        if (animatedIndicesRef.current.has(latestIndex)) {
+          // Ensure visible state in case a previous setup hid it
+          gsap.set(latestElement, { opacity: 1 });
+          return;
+        }
+        animatedIndicesRef.current.add(latestIndex);
+
         const currentItem = displayedItems[latestIndex];
         
         if (currentItem?.type === "text" || currentItem?.type === "heading") {
-          // Only animate text blocks and headings, not input fields
           setIsAnimating(true);
           const split = new SplitText(latestElement, { type: "words" });
           const words = split.words;
-          
-          // Set initial state
           gsap.set(words, { opacity: 0, y: 50 });
-          
-          // Animate words in with delay
           setTimeout(() => {
             gsap.to(words, {
               opacity: 1,
@@ -642,17 +689,12 @@ export default function Player({ data }: PlayerProps) {
             });
           }, 200);
         } else if (currentItem?.type === "text-input" || currentItem?.type === "select-card-stack") {
-          // For text-input and select-card-stack blocks, animate the prompt text immediately
           setAnimatingTrue();
           const promptElement = latestElement.querySelector('.prompt-text');
           if (promptElement) {
             const split = new SplitText(promptElement, { type: "words" });
             const words = split.words;
-            
-            // Set initial state
             gsap.set(words, { opacity: 0, y: 50 });
-            
-            // Animate words in immediately (no delay)
             gsap.to(words, {
               opacity: 1,
               y: 0,
@@ -664,16 +706,12 @@ export default function Player({ data }: PlayerProps) {
               }
             });
           } else {
-            // If no prompt element, just set animating to false
             setAnimatingComplete();
           }
-          
-          // Ensure the rest of the element is visible
           gsap.set(latestElement, { opacity: 1 });
         }
 
         // Auto-scroll to center the latest text
-        // Count how many visible blocks have appeared before this one
         let nonBgBlockCount = 0;
         for (let i = 0; i < latestIndex; i++) {
           if (isBlockVisible(displayedItems[i])) {
@@ -685,17 +723,12 @@ export default function Player({ data }: PlayerProps) {
           const windowHeight = window.innerHeight;
           const elementTop = latestElement.offsetTop;
           const elementHeight = latestElement.offsetHeight;
-          
           let scrollTo;
           if (currentItem?.type === "heading") {
-            // For headings, scroll to show the heading at the top of viewport
-            // since the heading centers itself with padding
             scrollTo = elementTop;
           } else {
-            // For other blocks, use normal centering
             scrollTo = elementTop - (windowHeight / 2) + (elementHeight / 2);
           }
-          
           gsap.to(window, {
             scrollTo: scrollTo,
             duration: 1,
