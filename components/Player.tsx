@@ -136,6 +136,7 @@ export default function Player({ data }: PlayerProps) {
               currentNodeBlockIndex: session.metadata?.currentNodeBlockIndex,
               callStack: session.metadata?.callStack || [],
               loopStates: session.metadata?.loopStates || {},
+              renderedPositions: session.metadata?.renderedPositions || [],
             },
           });
           

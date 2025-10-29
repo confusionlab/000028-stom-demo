@@ -213,6 +213,16 @@ export const sessionMetadataSchema = z.object({
     iterations: z.number().default(0),
     targetNode: z.string(),
   })).default({}).describe('Active loop states by node ID'),
+  renderedPositions: z
+    .array(
+      z.object({
+        nodeId: z.string(),
+        blockIndex: z.number(),
+      })
+    )
+    .default([])
+    .describe('History of executed block positions for deterministic resume'),
+  flowHash: z.string().optional().describe('Hash/version of the flow to detect changes'),
 });
 
 /**

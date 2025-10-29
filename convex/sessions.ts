@@ -29,6 +29,8 @@ export const create = mutation({
       currentNodeBlockIndex: v.optional(v.number()),
       callStack: v.optional(v.array(v.string())),
       loopStates: v.optional(v.any()),
+      renderedPositions: v.optional(v.array(v.object({ nodeId: v.string(), blockIndex: v.number() }))),
+      flowHash: v.optional(v.string()),
     }),
   },
   handler: async (ctx, args) => {
@@ -60,6 +62,8 @@ export const update = mutation({
       currentNodeBlockIndex: v.optional(v.number()),
       callStack: v.optional(v.array(v.string())),
       loopStates: v.optional(v.any()),
+      renderedPositions: v.optional(v.array(v.object({ nodeId: v.string(), blockIndex: v.number() }))),
+      flowHash: v.optional(v.string()),
     })),
   },
   handler: async (ctx, args) => {

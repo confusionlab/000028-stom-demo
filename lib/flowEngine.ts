@@ -16,6 +16,7 @@ export interface FlowState {
   loopStates: Record<string, { iterations: number; targetNode: string }>;
   variables: Record<string, VariableStatus>;
   pages: Record<string, any>;
+  renderedPositions: Array<{ nodeId: string; blockIndex: number }>;
 }
 
 export interface ExecutionResult {
@@ -40,6 +41,7 @@ export class FlowEngine {
       loopStates: session.metadata.loopStates || {},
       variables: this.convertLegacyVariables(session.variables),
       pages: { ...session.pages },
+      renderedPositions: session.metadata.renderedPositions || [],
     };
     // Initialize block index - resume from saved position if available
     this.currentNodeBlockIndex = session.metadata.currentNodeBlockIndex || 0;
@@ -66,53 +68,12 @@ export class FlowEngine {
    */
   replayBlocks(): Block[] {
     const displayedBlocks: Block[] = [];
-    const startNode = this.session.startNode;
-    const visitedNodes = new Set<string>();
-    let currentNode = startNode;
-    
-    // Track which blocks we've seen
-    const processedBlocks = new Set<string>();
-    
-    // Simple approach: Replay from start to saved currentNode
-    while (currentNode && !visitedNodes.has(currentNode)) {
-      visitedNodes.add(currentNode);
-      const node = this.session.nodes[currentNode];
-      
-      if (!node) break;
-      
-      // If we've reached the saved current node, stop at the saved block index
-      const isCurrentNode = currentNode === this.state.currentNode;
-      const blockCount = isCurrentNode ? this.currentNodeBlockIndex : node.blocks.length;
-      
-      for (let i = 0; i < blockCount; i++) {
-        const block = node.blocks[i];
-        if (block) {
-          displayedBlocks.push(block);
-        }
-      }
-      
-      // Stop if we've reached the current node
-      if (isCurrentNode) break;
-      
-      // Move to next node (evaluate transition)
-      const transition = node.next;
-      if (transition.type === 'end') break;
-      if (transition.type === 'jump') {
-        currentNode = transition.target;
-      } else if (transition.type === 'conditional') {
-        // For simplicity, take first path (in real scenario, we'd need to track which path was taken)
-        const firstCondition = transition.conditions?.[0];
-        const nextNode = firstCondition?.target || transition.default;
-        if (nextNode) {
-          currentNode = nextNode;
-        } else {
-          break;
-        }
-      } else {
-        break;
-      }
+    const positions = this.state.renderedPositions || [];
+    for (const pos of positions) {
+      const node = this.session.nodes[pos.nodeId];
+      const block = node?.blocks?.[pos.blockIndex];
+      if (block) displayedBlocks.push(block);
     }
-    
     return displayedBlocks;
   }
 
@@ -137,6 +98,7 @@ export class FlowEngine {
         currentNodeBlockIndex: this.currentNodeBlockIndex,
         callStack: this.state.callStack,
         loopStates: this.state.loopStates,
+        renderedPositions: this.state.renderedPositions,
         updated: Date.now(),
       },
     };
@@ -279,6 +241,8 @@ export class FlowEngine {
       
       // Mark this input block as being processed
       this.inputBlockProcessed.add(blockKey);
+    // Record rendered position for deterministic resume
+    this.state.renderedPositions.push({ nodeId: this.state.currentNode, blockIndex: this.currentNodeBlockIndex });
       return {
         blocks: [block],
         nextNode: this.state.currentNode,
@@ -288,6 +252,8 @@ export class FlowEngine {
 
     // Increment index for next call (but not for input blocks - do that after submission)
     this.currentNodeBlockIndex++;
+  // Record rendered position for deterministic resume
+  this.state.renderedPositions.push({ nodeId: this.state.currentNode, blockIndex: this.currentNodeBlockIndex - 1 });
 
     // Return single block for display - includes AI blocks that may still be processing
     return {
