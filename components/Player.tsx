@@ -25,49 +25,8 @@ export default function Player({ data }: PlayerProps) {
   const flowEngineRef = useRef<FlowEngine | null>(null);
   const [sessionData, setSessionData] = useState<SessionData>(data);
   
-  // Initialize engine on mount
-  useEffect(() => {
-    if (!flowEngineRef.current) {
-      flowEngineRef.current = new FlowEngine(sessionData);
-      loadNextBlocks();
-    }
-  }, []);
-
-  const [displayedItems, setDisplayedItems] = useState<Block[]>([]);
-  const [variables, setVariables] = useState<Record<string, any>>(sessionData.variables || {});
-  const [pages, setPages] = useState<Record<string, any>>(sessionData.pages || {});
-  const [isWaitingForInput, setIsWaitingForInput] = useState(false);
-  const [currentInput, setCurrentInput] = useState("");
-  const [isAnimating, setIsAnimating] = useState(false);
-  const [isDebugModalOpen, setIsDebugModalOpen] = useState(false);
-  const [currentBackground, setCurrentBackground] = useState<{ color?: string; image?: string }>({});
-  const textBlocksRef = useRef<(HTMLDivElement | null)[]>([]);
-  const backgroundRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const singleLineInputRef = useRef<HTMLInputElement | null>(null);
-  const suppressEnterUntilRef = useRef<number>(0);
-  const dimmingLockUntilRef = useRef<number>(0);
-  const animatingCountRef = useRef(0);
-  const imageLayerARef = useRef<HTMLDivElement | null>(null);
-  const imageLayerBRef = useRef<HTMLDivElement | null>(null);
-  const activeImageLayerRef = useRef<'A' | 'B'>('A');
-  const hasInitializedImageRef = useRef(false);
-
-  const setAnimatingTrue = () => {
-    animatingCountRef.current += 1;
-    if (animatingCountRef.current === 1) {
-      setIsAnimating(true);
-    }
-  };
-
-  const setAnimatingComplete = () => {
-    animatingCountRef.current = Math.max(0, animatingCountRef.current - 1);
-    if (animatingCountRef.current === 0) {
-      setIsAnimating(false);
-    }
-  };
-
   // Load blocks from flow engine
-  const loadNextBlocks = async () => {
+  const loadNextBlocks = React.useCallback(async () => {
     if (!flowEngineRef.current) return;
     
     try {
@@ -116,7 +75,49 @@ export default function Player({ data }: PlayerProps) {
     } catch (error) {
       console.error('Flow execution error:', error);
     }
+  }, []);
+
+  // Initialize engine on mount
+  useEffect(() => {
+    if (!flowEngineRef.current) {
+      flowEngineRef.current = new FlowEngine(sessionData);
+      loadNextBlocks();
+    }
+  }, [loadNextBlocks, sessionData]);
+
+  const [displayedItems, setDisplayedItems] = useState<Block[]>([]);
+  const [variables, setVariables] = useState<Record<string, any>>(sessionData.variables || {});
+  const [pages, setPages] = useState<Record<string, any>>(sessionData.pages || {});
+  const [isWaitingForInput, setIsWaitingForInput] = useState(false);
+  const [currentInput, setCurrentInput] = useState("");
+  const [isAnimating, setIsAnimating] = useState(false);
+  const [isDebugModalOpen, setIsDebugModalOpen] = useState(false);
+  const [currentBackground, setCurrentBackground] = useState<{ color?: string; image?: string }>({});
+  const textBlocksRef = useRef<(HTMLDivElement | null)[]>([]);
+  const backgroundRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const singleLineInputRef = useRef<HTMLInputElement | null>(null);
+  const suppressEnterUntilRef = useRef<number>(0);
+  const dimmingLockUntilRef = useRef<number>(0);
+  const animatingCountRef = useRef(0);
+  const imageLayerARef = useRef<HTMLDivElement | null>(null);
+  const imageLayerBRef = useRef<HTMLDivElement | null>(null);
+  const activeImageLayerRef = useRef<'A' | 'B'>('A');
+  const hasInitializedImageRef = useRef(false);
+
+  const setAnimatingTrue = () => {
+    animatingCountRef.current += 1;
+    if (animatingCountRef.current === 1) {
+      setIsAnimating(true);
+    }
   };
+
+  const setAnimatingComplete = () => {
+    animatingCountRef.current = Math.max(0, animatingCountRef.current - 1);
+    if (animatingCountRef.current === 0) {
+      setIsAnimating(false);
+    }
+  };
+
 
   // Sync variables with engine
   useEffect(() => {
@@ -126,7 +127,7 @@ export default function Player({ data }: PlayerProps) {
     }
   }, [displayedItems]);
 
-  const processWithAI = async (inputData: string, aiConfig: AIProcessingConfig) => {
+  const processWithAI = React.useCallback(async (inputData: string, aiConfig: AIProcessingConfig) => {
     if (!flowEngineRef.current) return;
     
     try {
@@ -170,7 +171,7 @@ export default function Player({ data }: PlayerProps) {
         setVariables({ ...engineState.variables });
       }
     }
-  };
+  }, []);
 
   const processBulletPointsData = (rawInput: string, dataFormat: "text" | "array" | "kv" = "text") => {
     try {
@@ -249,7 +250,7 @@ export default function Player({ data }: PlayerProps) {
 
     window.addEventListener("keydown", handleKeyPress as any);
     return () => window.removeEventListener("keydown", handleKeyPress as any);
-  }, [isWaitingForInput, currentInput, displayedItems]);
+  }, [isWaitingForInput, currentInput, displayedItems, loadNextBlocks, processWithAI]);
 
 
   // Auto-focus input when waiting for input

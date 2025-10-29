@@ -78,17 +78,7 @@ export class FlowEngine {
     let needsInput = false;
 
     for (const block of node.blocks) {
-      // Check if block needs user input
-      if (block.type === 'text-input' || block.type === 'select-card-stack') {
-        // Return blocks up to this point, wait for input
-        return {
-          blocks,
-          nextNode: this.state.currentNode,
-          needsInput: true,
-        };
-      }
-
-      // Process block
+      // Process block first (before checking if it needs input)
       if (block.type === 'ai-process' || block.type === 'ai-branch') {
         await this.processAIBlock(block);
       } else if (block.type === 'page') {
@@ -96,6 +86,16 @@ export class FlowEngine {
       }
 
       blocks.push(block);
+
+      // Check if block needs user input AFTER processing
+      if (block.type === 'text-input' || block.type === 'select-card-stack') {
+        // Return blocks including this input block, wait for input
+        return {
+          blocks,
+          nextNode: this.state.currentNode,
+          needsInput: true,
+        };
+      }
     }
 
     // All blocks processed, evaluate transition
