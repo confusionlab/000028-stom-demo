@@ -12,7 +12,7 @@ interface FlowEditorNodeData {
   onRename: (oldId: string, newId: string) => void;
 }
 
-export default function FlowEditorNode({ data }: NodeProps<FlowEditorNodeData>) {
+export default function FlowEditorNode({ data, selected }: NodeProps<FlowEditorNodeData>) {
   const { nodeId, node, isStart, onUpdate, onRename } = data;
   const [isEditing, setIsEditing] = React.useState(false);
   const [editValue, setEditValue] = React.useState(nodeId);
@@ -85,12 +85,12 @@ export default function FlowEditorNode({ data }: NodeProps<FlowEditorNodeData>) 
   return (
     <div
       className={`bg-white border-2 rounded-lg shadow-lg min-w-[250px] ${
-        isStart ? "border-green-500" : "border-gray-300"
+        selected ? "border-blue-500" : isStart ? "border-green-500" : "border-gray-300"
       }`}
     >
       <div
         className={`px-4 py-2 rounded-t-lg ${
-          isStart ? "bg-green-500 text-white" : "bg-gray-100"
+          selected ? "bg-blue-500 text-white" : isStart ? "bg-green-500 text-white" : "bg-gray-100"
         }`}
       >
         <div className="flex items-center justify-between">
@@ -102,7 +102,7 @@ export default function FlowEditorNode({ data }: NodeProps<FlowEditorNodeData>) 
               onChange={(e) => setEditValue(e.target.value)}
               onBlur={handleBlur}
               onKeyDown={handleKeyDown}
-              className="font-bold text-sm bg-white border border-blue-300 rounded px-1 py-0.5 flex-1 mr-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="font-bold text-sm bg-white text-black border border-blue-300 rounded px-1 py-0.5 flex-1 mr-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
               onClick={(e) => e.stopPropagation()}
             />
           ) : (
@@ -117,7 +117,7 @@ export default function FlowEditorNode({ data }: NodeProps<FlowEditorNodeData>) 
               {nodeId}
             </span>
           )}
-          {isStart && <span className="text-xs">START</span>}
+          {isStart && !selected && <span className="text-xs">START</span>}
         </div>
       </div>
 

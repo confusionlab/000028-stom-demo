@@ -224,6 +224,7 @@ export default function FlowEditorSidebar(props: Props) {
           className="px-3 py-1.5 bg-gray-900 text-white rounded hover:bg-black"
         >Copy as JSON</button>
       </div>
+      <div className="border-t" />
 
       {localError && (
         <div className="text-xs text-red-600 whitespace-pre-wrap border border-red-200 bg-red-50 p-2 rounded">
@@ -245,6 +246,8 @@ export default function FlowEditorSidebar(props: Props) {
               ))}
             </select>
           </div>
+
+          <div className="border-t" />
 
           <div className="space-y-2">
             <div 
@@ -284,6 +287,8 @@ export default function FlowEditorSidebar(props: Props) {
               </div>
             )}
           </div>
+
+          <div className="border-t" />
 
           {selectedNode && (
             <div className="space-y-4">
@@ -505,6 +510,8 @@ export default function FlowEditorSidebar(props: Props) {
                   </div>
                 </div>
               </div>
+
+              <div className="border-t" />
 
               <div className="space-y-2">
                 <div className="text-sm font-medium">Transition</div>
