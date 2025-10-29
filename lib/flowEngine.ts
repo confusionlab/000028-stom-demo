@@ -177,13 +177,6 @@ export class FlowEngine {
     this.currentNodeBlockIndex = 0;
   }
 
-  /**
-   * Advance to next block in current node (after input submission)
-   */
-  advanceBlockIndex(): void {
-    // Index was already incremented when returning input block
-    // This is just for clarity/explicit control if needed
-  }
 
   /**
    * Evaluate transition and return next node ID

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { ConvexHttpClient } from 'convex/browser';
 import { readFile } from 'fs/promises';
 import { join } from 'path';
-import { initConvexModules, isConvexAvailable } from '../../../lib/convex-client';
+import { initConvexModules, isConvexAvailable } from '@/lib/convex-client';
 
 // Initialize Convex client
 const getConvexClient = () => {

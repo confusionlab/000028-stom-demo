@@ -12,5 +12,4 @@ export * from './validation';
 export * from './blocks';
 
 // Export example
-export { exampleSession } from './example';
 

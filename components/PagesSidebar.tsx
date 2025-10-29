@@ -58,7 +58,7 @@ export default function PagesSidebar({ pages, onPageUpdate, textColor = 'black' 
                 </button>
                 <Page
                   page={selectedPage}
-                  onUpdate={(content) => onPageUpdate?.(selectedPageId, content)}
+                  onUpdate={(content) => selectedPageId && onPageUpdate?.(selectedPageId, content)}
                   textColor={textColor}
                 />
               </div>

@@ -26,9 +26,9 @@ export function initConvexModules() {
       // Only require if files actually exist
       if (fs.existsSync(apiPath)) {
         try {
-          // @ts-expect-error - Dynamic require, module may not exist in some environments
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
           const api = require('../convex/_generated/api');
-          // @ts-expect-error - Dynamic require, module may not exist in some environments  
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
           const dataModel = require('../convex/_generated/dataModel');
           
           if (api?.api && dataModel?.Id) {
