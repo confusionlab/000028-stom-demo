@@ -14,6 +14,36 @@ interface FlowEditorNodeData {
 export default function FlowEditorNode({ data }: NodeProps<FlowEditorNodeData>) {
   const { nodeId, node, isStart, onUpdate } = data;
 
+  // Color scheme for different block types
+  const getBlockTypeColor = (blockType: Block["type"]) => {
+    const colors: Record<Block["type"], { bg: string; text: string; border: string }> = {
+      heading: { bg: "bg-purple-50", text: "text-purple-700", border: "border-purple-300" },
+      text: { bg: "bg-blue-50", text: "text-blue-700", border: "border-blue-300" },
+      "text-input": { bg: "bg-green-50", text: "text-green-700", border: "border-green-300" },
+      "card-stack": { bg: "bg-yellow-50", text: "text-yellow-700", border: "border-yellow-300" },
+      "select-card-stack": { bg: "bg-amber-50", text: "text-amber-700", border: "border-amber-300" },
+      background: { bg: "bg-gray-50", text: "text-gray-700", border: "border-gray-300" },
+      "ai-process": { bg: "bg-pink-50", text: "text-pink-700", border: "border-pink-300" },
+      "ai-branch": { bg: "bg-rose-50", text: "text-rose-700", border: "border-rose-300" },
+      page: { bg: "bg-indigo-50", text: "text-indigo-700", border: "border-indigo-300" },
+    };
+    return colors[blockType] || { bg: "bg-gray-50", text: "text-gray-700", border: "border-gray-300" };
+  };
+
+  // Get primary block type for node border color (first block or most common)
+  const getPrimaryBlockType = (): Block["type"] | null => {
+    if (node.blocks.length === 0) return null;
+    // Use the first block type, or find the most common non-background block
+    const nonBackgroundBlocks = node.blocks.filter(b => b.type !== "background");
+    if (nonBackgroundBlocks.length > 0) {
+      return nonBackgroundBlocks[0].type;
+    }
+    return node.blocks[0].type;
+  };
+
+  const primaryBlockType = getPrimaryBlockType();
+  const primaryColor = primaryBlockType ? getBlockTypeColor(primaryBlockType) : null;
+
   const getBlockTypeLabel = (block: Block) => {
     return block.type.replace(/-/g, " ");
   };
@@ -59,15 +89,18 @@ export default function FlowEditorNode({ data }: NodeProps<FlowEditorNodeData>) 
           {node.blocks.length === 0 ? (
             <div className="text-xs text-gray-400 italic">No blocks</div>
           ) : (
-            node.blocks.map((block, idx) => (
-              <div
-                key={idx}
-                className="text-xs bg-gray-50 px-2 py-1 rounded flex items-center justify-between"
-              >
-                <span className="capitalize">{getBlockTypeLabel(block)}</span>
-                <span className="text-gray-400 text-xs">#{idx}</span>
-              </div>
-            ))
+            node.blocks.map((block, idx) => {
+              const blockColor = getBlockTypeColor(block.type);
+              return (
+                <div
+                  key={idx}
+                  className={`text-xs px-2 py-1 rounded flex items-center justify-between border ${blockColor.bg} ${blockColor.text} ${blockColor.border}`}
+                >
+                  <span className="capitalize font-medium">{getBlockTypeLabel(block)}</span>
+                  <span className="text-xs opacity-60">#{idx}</span>
+                </div>
+              );
+            })
           )}
         </div>
 

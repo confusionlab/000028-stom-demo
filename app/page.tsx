@@ -23,7 +23,7 @@ export default function Home() {
     const loadTemplates = async () => {
       try {
         // Try to load template sessions from public/sessions/
-        const knownTemplates = ['frustration', 'fear', 'demo-features']; // Add more as needed
+        const knownTemplates = ['frustration', 'fear', 'demo-features', 'demo-features-editor']; // Add more as needed
         
         const loadedTemplates = [];
         for (const templateId of knownTemplates) {
