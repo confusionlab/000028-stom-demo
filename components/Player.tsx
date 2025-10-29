@@ -39,9 +39,7 @@ export default function Player({ data }: PlayerProps) {
   const createSession = useMutation(api.sessions.create);
   const updateSession = useMutation(api.sessions.update);
   
-  // Save state
-  const [isSaving, setIsSaving] = useState(false);
-  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  // Convex session ID tracking (no manual save button needed - auto-save handles it)
   // Check if sessionId is a Convex ID (starts with specific pattern) or initialize from localStorage
   const [convexSessionId, setConvexSessionId] = useState<string | null>(() => {
     // If sessionId looks like a Convex ID (not a template name like "frustration"), use it
@@ -66,13 +64,8 @@ export default function Player({ data }: PlayerProps) {
     }
   }, [convexSessionId, sessionId]);
 
-  // Save function using Convex mutations
-  const saveSessionProgress = async (session: SessionData, showMessage = false) => {
-    if (showMessage) {
-      setIsSaving(true);
-      setSaveMessage(null);
-    }
-    
+  // Auto-save function using Convex mutations (always silent)
+  const saveSessionProgress = async (session: SessionData) => {
     try {
       // Use ref to get current value (handles async updates)
       const currentConvexId = convexSessionIdRef.current || convexSessionId;
@@ -96,11 +89,6 @@ export default function Player({ data }: PlayerProps) {
           };
           
           await updateSession(updatePayload);
-          
-          if (showMessage) {
-            setSaveMessage('Updated!');
-            setTimeout(() => setSaveMessage(null), 2000);
-          }
         } catch (updateError: any) {
           // If update fails because session doesn't exist, create a new one
           if (updateError?.message?.includes('nonexistent')) {
@@ -145,25 +133,12 @@ export default function Player({ data }: PlayerProps) {
           localStorage.setItem(`convex_session_${sessionId}`, newId);
           // Update URL to use the Convex ID
           window.history.replaceState({}, '', `/sessions/${newId}`);
-          
-          if (showMessage) {
-            setSaveMessage('Created!');
-            setTimeout(() => setSaveMessage(null), 2000);
-          }
         } finally {
           setIsCreatingSession(false);
         }
       }
     } catch (error) {
-      console.error('Error saving session:', error);
-      if (showMessage) {
-        setSaveMessage('Save failed');
-        setTimeout(() => setSaveMessage(null), 2000);
-      }
-    } finally {
-      if (showMessage) {
-        setIsSaving(false);
-      }
+      console.error('Error auto-saving session:', error);
     }
   };
 
@@ -927,20 +902,6 @@ export default function Player({ data }: PlayerProps) {
         </div>
       )}
 
-      {/* Save button */}
-      <button
-        onClick={() => {
-          if (flowEngineRef.current) {
-            const session = flowEngineRef.current.getSessionData();
-            saveSessionProgress(session, true);
-          }
-        }}
-        disabled={isSaving}
-        className="fixed top-6 right-6 px-4 py-2 bg-white/10 dark:bg-white/5 hover:bg-white/20 dark:hover:bg-white/10 backdrop-blur-sm border border-white/20 dark:border-white/10 rounded-lg text-sm font-inter text-gray-700 dark:text-gray-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        {isSaving ? 'Saving...' : saveMessage || 'Save'}
-      </button>
-      
       {/* Pages Sidebar */}
       <PagesSidebar 
         pages={pages}
