@@ -116,6 +116,9 @@
   "pages": {},
   "metadata": {
     "created": 1704067200000,
-    "updated": 1704067200000
+    "updated": 1761700344444,
+    "currentNode": "intro",
+    "callStack": [],
+    "loopStates": {}
   }
 }

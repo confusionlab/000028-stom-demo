@@ -5,6 +5,7 @@ import { gsap } from "gsap";
 import { SplitText } from "gsap/SplitText";
 import { ScrollToPlugin } from "gsap/ScrollToPlugin";
 import { convertFromRaw } from 'draft-js';
+import { useParams } from 'next/navigation';
 import { TextBlock, HeadingBlock, TextInputBlock, CardStackBlock, SelectCardStackBlock, BackgroundBlock } from './blocks';
 import DebugModal from './DebugModal';
 import PagesSidebar from './PagesSidebar';
@@ -21,12 +22,37 @@ interface PlayerProps {
 }
 
 export default function Player({ data }: PlayerProps) {
+  // Get session ID from URL
+  const params = useParams();
+  const sessionId = params?.id as string;
+  
   // Initialize flow engine
   const flowEngineRef = useRef<FlowEngine | null>(null);
   const [sessionData, setSessionData] = useState<SessionData>(data);
   
   // Track if we're currently loading to prevent loops
   const isLoadingRef = useRef(false);
+  
+  // Auto-save function
+  const saveSessionProgress = async (session: SessionData) => {
+    if (!sessionId) return;
+    
+    try {
+      const response = await fetch(`/api/sessions/${sessionId}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(session),
+      });
+      
+      if (!response.ok) {
+        throw new Error('Failed to save session');
+      }
+    } catch (error) {
+      console.error('Error saving session:', error);
+    }
+  };
 
   // Load next block from flow engine (one at a time)
   const loadNextBlocks = React.useCallback(async () => {
@@ -48,9 +74,16 @@ export default function Player({ data }: PlayerProps) {
         setVariables({ ...engineState.variables });
         setPages({ ...engineState.pages });
         
-        // Update session data
+        // Update session data and auto-save
         const updatedSession = flowEngineRef.current.getSessionData();
         setSessionData(updatedSession);
+        
+        // Auto-save session progress
+        if (flowEngineRef.current) {
+          saveSessionProgress(updatedSession).catch(err => {
+            console.error('Auto-save failed:', err);
+          });
+        }
         
         // Handle input blocks - stop here and wait for input
         if (result.needsInput) {
@@ -82,6 +115,11 @@ export default function Player({ data }: PlayerProps) {
             
             const updatedSession = flowEngineRef.current.getSessionData();
             setSessionData(updatedSession);
+            
+            // Auto-save on transition
+            saveSessionProgress(updatedSession).catch(err => {
+              console.error('Auto-save failed:', err);
+            });
             
             if (nextResult.needsInput) {
               setIsWaitingForInput(true);
@@ -266,30 +304,36 @@ export default function Player({ data }: PlayerProps) {
               // Process the input data based on format
               const processedData = processBulletPointsData(currentInput, lastItem.dataFormat);
               
-              // Save to flow engine
-              if (flowEngineRef.current) {
-                flowEngineRef.current.setVariable(lastItem.data, processedData);
-                
-                // Process with AI if configured (non-blocking)
-                if (lastItem.ai) {
-                  // Start AI processing but don't wait - let it run in background
-                  processWithAI(currentInput, lastItem.ai).catch(err => {
-                    console.error('AI processing error:', err);
+                // Save to flow engine
+                if (flowEngineRef.current) {
+                  flowEngineRef.current.setVariable(lastItem.data, processedData);
+                  
+                  // Auto-save after input
+                  const sessionToSave = flowEngineRef.current.getSessionData();
+                  saveSessionProgress(sessionToSave).catch(err => {
+                    console.error('Auto-save failed:', err);
                   });
+                  
+                  // Process with AI if configured (non-blocking)
+                  if (lastItem.ai) {
+                    // Start AI processing but don't wait - let it run in background
+                    processWithAI(currentInput, lastItem.ai).catch(err => {
+                      console.error('AI processing error:', err);
+                    });
+                  }
+                  
+                  // Continue flow after input - make this instant
+                  setIsWaitingForInput(false);
+                  setCurrentInput("");
+                  
+                  // Immediately advance block index and load next block
+                  // This should feel instant - no waiting for AI
+                  flowEngineRef.current.advanceBlockIndex();
+                  
+                  // Clear loading flag and load immediately
+                  isLoadingRef.current = false;
+                  loadNextBlocks();
                 }
-                
-                // Continue flow after input - make this instant
-                setIsWaitingForInput(false);
-                setCurrentInput("");
-                
-                // Immediately advance block index and load next block
-                // This should feel instant - no waiting for AI
-                flowEngineRef.current.advanceBlockIndex();
-                
-                // Clear loading flag and load immediately
-                isLoadingRef.current = false;
-                loadNextBlocks();
-              }
             }
           }
         } else {
