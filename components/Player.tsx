@@ -254,18 +254,15 @@ export default function Player({ data }: PlayerProps) {
           return;
         }
         
-        // If user pressed Enter to advance, auto-advance through auto-advanceable or invisible blocks
+        // If user pressed Enter to advance, only auto-advance through invisible blocks (never skip visible ones)
         if (autoAdvanceOnEnterRef.current) {
-          const canAutoAdvance = isAutoAdvanceable(block);
-          if (!isVisible || canAutoAdvance) {
-            // Continue advancing automatically until a non-auto-advanceable visible block or input is reached
+          if (!isVisible) {
             finalize();
             pendingAdvanceRef.current = true;
             return;
-          } else {
-            // Stop auto-advance when hitting a visible, non-auto-advanceable block
-            autoAdvanceOnEnterRef.current = false;
           }
+          // Stop auto-advance once we reach any visible block
+          autoAdvanceOnEnterRef.current = false;
         }
         
         // For subsequent non-input blocks, stop here to wait for Enter key
@@ -304,11 +301,16 @@ export default function Player({ data }: PlayerProps) {
               setIsWaitingForInput(false);
             }
           
-          // If in auto-advance mode (from a single Enter), keep going across transitions
-          if (autoAdvanceOnEnterRef.current) {
-            finalize();
-            pendingAdvanceRef.current = true;
-            return;
+          // If Enter-advance is active, only continue automatically if the next block is invisible
+          if (autoAdvanceOnEnterRef.current && nextResult.blocks.length > 0) {
+            const nextBlockVisible = isBlockVisible(nextResult.blocks[0]);
+            if (!nextBlockVisible) {
+              finalize();
+              pendingAdvanceRef.current = true;
+              return;
+            }
+            // Stop auto-advance at first visible block
+            autoAdvanceOnEnterRef.current = false;
           }
           }
           finalize();
@@ -324,6 +326,62 @@ export default function Player({ data }: PlayerProps) {
       finalize();
     } catch (error) {
       console.error('Flow execution error:', error);
+      isLoadingRef.current = false;
+    }
+  }, []);
+
+  // Advance until the next visible block (skips only invisible markers in one atomic run)
+  const advanceOneVisible = React.useCallback(async () => {
+    if (!flowEngineRef.current || isLoadingRef.current) return;
+    isLoadingRef.current = true;
+    try {
+      let advanced = false;
+      // Safety cap to avoid infinite loops
+      for (let i = 0; i < 20 && !advanced; i++) {
+        const result = await flowEngineRef.current.executeCurrentNode();
+        
+        if (result.blocks.length > 0) {
+          const block = result.blocks[0];
+          // Add block to display
+          setDisplayedItems(prev => [...prev, block]);
+          // Sync engine state
+          const engineState = flowEngineRef.current.getState();
+          setVariables({ ...engineState.variables });
+          setPages({ ...engineState.pages });
+          const updatedSession = flowEngineRef.current.getSessionData();
+          setSessionData(updatedSession);
+          // Silent save
+          saveSessionProgress(updatedSession).catch(() => {});
+          
+          if (result.needsInput) {
+            setIsWaitingForInput(true);
+            break;
+          }
+          
+          setIsWaitingForInput(false);
+          const visible = isBlockVisible(block);
+          const isFirstVisible = !hasDisplayedFirstBlockRef.current && visible;
+          if (isFirstVisible) {
+            hasDisplayedFirstBlockRef.current = true;
+            advanced = true;
+            break;
+          }
+          if (visible) {
+            // We reached the next visible block for this keypress
+            advanced = true;
+            break;
+          }
+          // If invisible, continue loop to fetch next block
+          continue;
+        }
+        // No blocks in this step; if there's a next node, loop will fetch its first block next
+        if (result.nextNode === null) {
+          break;
+        }
+      }
+    } catch (e) {
+      console.error('advanceOneVisible error:', e);
+    } finally {
       isLoadingRef.current = false;
     }
   }, []);
@@ -616,19 +674,13 @@ export default function Player({ data }: PlayerProps) {
             }
           }
         } else {
-          // Handle non-input Enter key - advance to next block
+          // Handle non-input Enter key - advance to next visible block (skip invisible markers)
           if (flowEngineRef.current && !isWaitingForInput) {
             // Prevent default to avoid Enter affecting newly focused input
             event.preventDefault();
             event.stopPropagation();
-            // Enable auto-advance of subsequent auto-advanceable blocks for this keypress
-            autoAdvanceOnEnterRef.current = true;
-            if (isLoadingRef.current) {
-              // Queue one advance once current load finishes
-              pendingAdvanceRef.current = true;
-              console.log('[Keydown] Queued advance while loading');
-            } else {
-              loadNextBlocks();
+            if (!isLoadingRef.current) {
+              advanceOneVisible();
             }
           }
         }
