@@ -56,6 +56,8 @@ export default function Player({ data }: PlayerProps) {
         if (result.needsInput) {
           setIsWaitingForInput(true);
           isLoadingRef.current = false;
+          // Suppress Enter key to prevent it from creating a newline in the new input
+          suppressEnterUntilRef.current = Date.now() + 500;
           return; // Wait for user input
         }
         
@@ -83,6 +85,8 @@ export default function Player({ data }: PlayerProps) {
             
             if (nextResult.needsInput) {
               setIsWaitingForInput(true);
+              // Suppress Enter key when transitioning to input block
+              suppressEnterUntilRef.current = Date.now() + 500;
             }
           }
           isLoadingRef.current = false;
@@ -291,6 +295,9 @@ export default function Player({ data }: PlayerProps) {
         } else {
           // Handle non-input Enter key - advance to next block
           if (flowEngineRef.current && !isWaitingForInput) {
+            // Prevent default to avoid Enter affecting newly focused input
+            event.preventDefault();
+            event.stopPropagation();
             loadNextBlocks();
           }
         }
