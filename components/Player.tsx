@@ -194,7 +194,8 @@ export default function Player({ data }: PlayerProps) {
           return; // Wait for user input
         }
         
-        // For non-input blocks, stop here and wait for Enter key
+        // For non-input blocks, ensure we're not waiting for input and stop here to wait for Enter key
+        setIsWaitingForInput(false);
         isLoadingRef.current = false;
         return;
       } 
@@ -225,6 +226,9 @@ export default function Player({ data }: PlayerProps) {
               setIsWaitingForInput(true);
               // Suppress Enter key when transitioning to input block
               suppressEnterUntilRef.current = Date.now() + 500;
+            } else {
+              // Ensure we're not waiting for input when transitioning to non-input block
+              setIsWaitingForInput(false);
             }
           }
           isLoadingRef.current = false;
