@@ -6,6 +6,8 @@ import { SplitText } from "gsap/SplitText";
 import { ScrollToPlugin } from "gsap/ScrollToPlugin";
 import { convertFromRaw } from 'draft-js';
 import { useParams } from 'next/navigation';
+import { useMutation } from 'convex/react';
+import { api } from '@/convex/_generated/api';
 import { TextBlock, HeadingBlock, TextInputBlock, CardStackBlock, SelectCardStackBlock, BackgroundBlock } from './blocks';
 import DebugModal from './DebugModal';
 import PagesSidebar from './PagesSidebar';
@@ -33,24 +35,74 @@ export default function Player({ data }: PlayerProps) {
   // Track if we're currently loading to prevent loops
   const isLoadingRef = useRef(false);
   
-  // Auto-save function
-  const saveSessionProgress = async (session: SessionData) => {
-    if (!sessionId) return;
+  // Convex hooks
+  const createSession = useMutation(api.sessions.create);
+  const updateSession = useMutation(api.sessions.update);
+  
+  // Save state
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [convexSessionId, setConvexSessionId] = useState<string | null>(null);
+
+  // Save function using Convex mutations
+  const saveSessionProgress = async (session: SessionData, showMessage = false) => {
+    if (showMessage) {
+      setIsSaving(true);
+      setSaveMessage(null);
+    }
     
     try {
-      const response = await fetch(`/api/sessions/${sessionId}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(session),
-      });
-      
-      if (!response.ok) {
-        throw new Error('Failed to save session');
+      if (convexSessionId) {
+        // Update existing session
+        await updateSession({
+          id: convexSessionId as any,
+          startNode: session.startNode,
+          nodes: session.nodes,
+          variables: session.variables,
+          pages: session.pages,
+          metadata: session.metadata,
+        });
+        
+        if (showMessage) {
+          setSaveMessage('Updated!');
+          setTimeout(() => setSaveMessage(null), 2000);
+        }
+      } else {
+        // Create new session
+        const created = await createSession({
+          userId: undefined,
+          startNode: session.startNode,
+          nodes: session.nodes,
+          variables: session.variables || {},
+          pages: session.pages || {},
+          metadata: {
+            created: session.metadata?.created || Date.now(),
+            updated: Date.now(),
+            currentNode: session.metadata?.currentNode,
+            callStack: session.metadata?.callStack || [],
+            loopStates: session.metadata?.loopStates || {},
+          },
+        });
+        
+        setConvexSessionId(created as any);
+        // Update URL to use the Convex ID
+        window.history.replaceState({}, '', `/sessions/${created as any}`);
+        
+        if (showMessage) {
+          setSaveMessage('Created!');
+          setTimeout(() => setSaveMessage(null), 2000);
+        }
       }
     } catch (error) {
       console.error('Error saving session:', error);
+      if (showMessage) {
+        setSaveMessage('Save failed');
+        setTimeout(() => setSaveMessage(null), 2000);
+      }
+    } finally {
+      if (showMessage) {
+        setIsSaving(false);
+      }
     }
   };
 
@@ -801,6 +853,20 @@ export default function Player({ data }: PlayerProps) {
           {isWaitingForInput ? "⌘+Enter" : "Enter"}
         </div>
       )}
+
+      {/* Save button */}
+      <button
+        onClick={() => {
+          if (flowEngineRef.current) {
+            const session = flowEngineRef.current.getSessionData();
+            saveSessionProgress(session, true);
+          }
+        }}
+        disabled={isSaving}
+        className="fixed top-6 right-6 px-4 py-2 bg-white/10 dark:bg-white/5 hover:bg-white/20 dark:hover:bg-white/10 backdrop-blur-sm border border-white/20 dark:border-white/10 rounded-lg text-sm font-inter text-gray-700 dark:text-gray-300 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+      >
+        {isSaving ? 'Saving...' : saveMessage || 'Save'}
+      </button>
       
       {/* Pages Sidebar */}
       <PagesSidebar 
