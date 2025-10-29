@@ -54,6 +54,7 @@ export default function Player({ data }: PlayerProps) {
   });
   const [isCreatingSession, setIsCreatingSession] = useState(false);
   const convexSessionIdRef = useRef<string | null>(convexSessionId);
+  const isCreatingSessionRef = useRef(false); // Use ref for atomic check
   
   // Sync ref with state
   useEffect(() => {
@@ -92,6 +93,7 @@ export default function Player({ data }: PlayerProps) {
           };
           
           await updateSession(updatePayload);
+          return; // Successfully updated, exit early
         } catch (updateError: any) {
           // If update fails because session doesn't exist, create a new one
           if (updateError?.message?.includes('nonexistent')) {
@@ -108,8 +110,10 @@ export default function Player({ data }: PlayerProps) {
       }
       
       // Create new session if we don't have a valid ID
-      if (!convexSessionIdRef.current && !isCreatingSession) {
-        // Create new session only if we don't have a Convex ID yet and aren't already creating one
+      // Use atomic check with ref to prevent race conditions
+      if (!convexSessionIdRef.current && !isCreatingSessionRef.current) {
+        // Set flag immediately to prevent concurrent calls
+        isCreatingSessionRef.current = true;
         setIsCreatingSession(true);
         try {
           const created = await createSession({
@@ -137,11 +141,15 @@ export default function Player({ data }: PlayerProps) {
           // Update URL to use the Convex ID
           window.history.replaceState({}, '', `/sessions/${newId}`);
         } finally {
+          isCreatingSessionRef.current = false;
           setIsCreatingSession(false);
         }
       }
     } catch (error) {
       console.error('Error auto-saving session:', error);
+      // Reset flag on error
+      isCreatingSessionRef.current = false;
+      setIsCreatingSession(false);
     }
   };
 
