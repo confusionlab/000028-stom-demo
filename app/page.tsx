@@ -57,15 +57,21 @@ export default function Home() {
   }, []);
   
   // Transform Convex sessions to match expected format
-  const saved = savedSessions?.map((session: any) => ({
-    id: session._id,
-    name: session.metadata?.title || `Session ${session._id}`,
-    updated: session.metadata?.updated || session.metadata?.created,
-    isResumable: !!session.metadata?.currentNode && 
-                 session.nodes[session.metadata.currentNode] && 
-                 session.nodes[session.metadata.currentNode].next?.type !== 'end',
-    isTemplate: false,
-  })) || [];
+  const saved = savedSessions?.map((session: any) => {
+    // Handle both old format (startNode/nodes) and new format (flow)
+    const nodes = session.flow?.nodes || session.nodes || {};
+    const currentNode = session.metadata?.currentNode;
+    
+    return {
+      id: session._id,
+      name: session.metadata?.title || `Session ${session._id}`,
+      updated: session.metadata?.updated || session.metadata?.created,
+      isResumable: !!currentNode && 
+                   nodes[currentNode] && 
+                   nodes[currentNode].next?.type !== 'end',
+      isTemplate: false,
+    };
+  }) || [];
 
   if (savedSessions === undefined || loadingTemplates) {
     return (
