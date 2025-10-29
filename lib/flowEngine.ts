@@ -7,6 +7,7 @@ import { Block, Transition, FlowNode, SessionData, SessionMetadata } from '../ty
 import { evaluateCondition } from './conditionEvaluator';
 import { interpolateVariables } from './variableInterpolation';
 import { openaiService } from './openai';
+import { requiresUserInput as blockRequiresInput, getBlockMetadata } from './blockMetadata';
 
 export interface FlowState {
   currentNode: string;
@@ -165,15 +166,16 @@ export class FlowEngine {
 
     // For AI blocks, process in background - don't wait
     // The UI will show loading state if variable isn't ready
-    if (block.type === 'ai-process' || block.type === 'ai-branch') {
+    const blockMeta = getBlockMetadata(block);
+    if (blockMeta.isAIProcessing) {
       // Start AI processing but don't await - let it run in background
       this.processAIBlock(block).catch(err => {
         console.error('[FlowEngine] AI processing error:', err);
       });
     }
 
-    // Check if block needs user input
-    if (block.type === 'text-input' || block.type === 'select-card-stack') {
+    // Check if block needs user input using metadata
+    if (blockRequiresInput(block)) {
       const blockKey = `${this.state.currentNode}_${this.currentNodeBlockIndex}`;
       
       // If this input block was already processed, skip it and move on

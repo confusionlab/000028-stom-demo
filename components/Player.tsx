@@ -15,6 +15,7 @@ import { getContrastColor } from '../lib/contrast';
 import { Block, SessionData, AIProcessingConfig } from '../types/blocks';
 import { FlowEngine } from '../lib/flowEngine';
 import { interpolateVariables } from '../lib/variableInterpolation';
+import { isBlockVisible, requiresUserInput, isAutoAdvanceable } from '../lib/blockMetadata';
 
 // Register GSAP plugins
 gsap.registerPlugin(SplitText, ScrollToPlugin);
@@ -194,8 +195,30 @@ export default function Player({ data }: PlayerProps) {
           return; // Wait for user input
         }
         
-        // For non-input blocks, ensure we're not waiting for input and stop here to wait for Enter key
+        // For non-input blocks, ensure we're not waiting for input
         setIsWaitingForInput(false);
+        
+        // Check if this is the first visible block we've encountered
+        const isVisible = isBlockVisible(block);
+        const isFirstVisibleBlock = !hasDisplayedFirstBlockRef.current && isVisible;
+        
+        if (!isVisible) {
+          // Invisible blocks are auto-advanced until we hit the first visible block
+          if (!hasDisplayedFirstBlockRef.current) {
+            isLoadingRef.current = false;
+            setTimeout(() => {
+              loadNextBlocks();
+            }, 50);
+            return;
+          }
+        } else if (isFirstVisibleBlock) {
+          // This is the first visible block - display it and STOP (don't auto-advance)
+          hasDisplayedFirstBlockRef.current = true;
+          isLoadingRef.current = false;
+          return;
+        }
+        
+        // For subsequent non-input blocks, stop here to wait for Enter key
         isLoadingRef.current = false;
         return;
       } 
@@ -273,17 +296,17 @@ export default function Player({ data }: PlayerProps) {
         requestAnimationFrame(() => {
           requestAnimationFrame(() => {
             setTimeout(() => {
-              // Find the latest non-background block in displayedItems
+              // Find the latest visible block in displayedItems
               let latestNonBgIndex = replayedBlocks.length - 1;
-              while (latestNonBgIndex >= 0 && replayedBlocks[latestNonBgIndex]?.type === 'background') {
+              while (latestNonBgIndex >= 0 && !isBlockVisible(replayedBlocks[latestNonBgIndex])) {
                 latestNonBgIndex--;
               }
               
               if (latestNonBgIndex >= 0) {
-                // Count how many non-background blocks before this one
+                // Count how many visible blocks before this one
                 let textBlockRefIndex = 0;
                 for (let i = 0; i < latestNonBgIndex; i++) {
-                  if (replayedBlocks[i]?.type !== 'background') {
+                  if (isBlockVisible(replayedBlocks[i])) {
                     textBlockRefIndex++;
                   }
                 }
@@ -364,6 +387,7 @@ export default function Player({ data }: PlayerProps) {
   const imageLayerBRef = useRef<HTMLDivElement | null>(null);
   const activeImageLayerRef = useRef<'A' | 'B'>('A');
   const hasInitializedImageRef = useRef(false);
+  const hasDisplayedFirstBlockRef = useRef(false);
 
   const setAnimatingTrue = () => {
     animatingCountRef.current += 1;
@@ -573,9 +597,9 @@ export default function Player({ data }: PlayerProps) {
 
   useEffect(() => {
     if (displayedItems.length > 0) {
-      // Find the latest non-background block
+      // Find the latest visible block
       let latestIndex = displayedItems.length - 1;
-      while (latestIndex >= 0 && displayedItems[latestIndex]?.type === "background") {
+      while (latestIndex >= 0 && !isBlockVisible(displayedItems[latestIndex])) {
         latestIndex -= 1;
       }
       
@@ -584,7 +608,7 @@ export default function Player({ data }: PlayerProps) {
       // Map displayedItems index to textBlocksRef index
       let textBlockIndex = 0;
       for (let i = 0; i < latestIndex; i++) {
-        if (displayedItems[i]?.type !== "background") {
+        if (isBlockVisible(displayedItems[i])) {
           textBlockIndex += 1;
         }
       }
@@ -649,10 +673,10 @@ export default function Player({ data }: PlayerProps) {
         }
 
         // Auto-scroll to center the latest text
-        // Count how many non-background blocks have appeared before this one
+        // Count how many visible blocks have appeared before this one
         let nonBgBlockCount = 0;
         for (let i = 0; i < latestIndex; i++) {
-          if (displayedItems[i]?.type !== "background") {
+          if (isBlockVisible(displayedItems[i])) {
             nonBgBlockCount += 1;
           }
         }
@@ -687,18 +711,18 @@ export default function Player({ data }: PlayerProps) {
     const updateOpacity = () => {
       if (displayedItems.length === 0) return;
 
-      // Find the latest non-background block and its textBlocksRef index
+      // Find the latest visible block and its textBlocksRef index
       let latestNonBgIndex = displayedItems.length - 1;
-      while (latestNonBgIndex >= 0 && displayedItems[latestNonBgIndex]?.type === "background") {
+      while (latestNonBgIndex >= 0 && !isBlockVisible(displayedItems[latestNonBgIndex])) {
         latestNonBgIndex -= 1;
       }
       
       if (latestNonBgIndex < 0) return;
       
-      // Map displayedItems index to textBlocksRef index (skip background blocks)
+      // Map displayedItems index to textBlocksRef index (skip invisible blocks)
       let textBlockRefIndex = 0;
       for (let i = 0; i < latestNonBgIndex; i++) {
-        if (displayedItems[i]?.type !== "background") {
+        if (isBlockVisible(displayedItems[i])) {
           textBlockRefIndex += 1;
         }
       }
@@ -968,15 +992,15 @@ export default function Player({ data }: PlayerProps) {
               );
             }
             // Add gap before non-background blocks (except the first one)
-            const isFirstNonBgBlock = index === 0 || displayedItems.slice(0, index).every(item => item.type === "background");
+            const isFirstNonBgBlock = index === 0 || displayedItems.slice(0, index).every(item => !isBlockVisible(item));
             return (
               <div
                 key={index}
                 ref={el => { 
-                  // Map displayedItems index to textBlocksRef index (skip background blocks)
+                  // Map displayedItems index to textBlocksRef index (skip invisible blocks)
                   let textBlockIndex = 0;
                   for (let i = 0; i < index; i++) {
-                    if (displayedItems[i]?.type !== "background") {
+                    if (isBlockVisible(displayedItems[i])) {
                       textBlockIndex += 1;
                     }
                   }
