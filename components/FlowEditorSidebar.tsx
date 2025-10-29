@@ -94,6 +94,12 @@ export default function FlowEditorSidebar(props: Props) {
     updateNode({ blocks: [...selectedNode.blocks, valid] });
   };
 
+  const autoResizeTextarea = (el: HTMLTextAreaElement | null) => {
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  };
+
   const updateBlock = (index: number, patch: Partial<Block>) => {
     if (!selectedNode) return;
     const blocks = selectedNode.blocks.slice();
@@ -329,7 +335,13 @@ export default function FlowEditorSidebar(props: Props) {
 
                           {b.type === 'text' && (
                             <div className="space-y-2">
-                              <textarea className="w-full border rounded px-2 py-1" value={b.content || ''} onChange={(e)=>updateBlock(i,{ content: e.target.value })} placeholder="content"/>
+                              <textarea 
+                                className="w-full border rounded px-2 py-1 overflow-hidden resize-none"
+                                value={b.content || ''}
+                                onChange={(e)=>{ updateBlock(i,{ content: e.target.value }); autoResizeTextarea(e.currentTarget); }}
+                                onFocus={(e)=> autoResizeTextarea(e.currentTarget)}
+                                placeholder="content"
+                              />
                               <input className="w-full border rounded px-2 py-1" value={b.data || ''} onChange={(e)=>updateBlock(i,{ data: e.target.value })} placeholder="data (variable)"/>
                               <select className="w-full border rounded px-2 py-1" value={b.textColor || ''} onChange={(e)=>updateBlock(i,{ textColor: e.target.value as any })}>
                                 <option value="">auto</option>
@@ -404,7 +416,13 @@ export default function FlowEditorSidebar(props: Props) {
 
                           {b.type === 'ai-process' && (
                             <div className="space-y-2">
-                              <textarea className="w-full border rounded px-2 py-1" value={b.prompt} onChange={(e)=>updateBlock(i,{ prompt: e.target.value })} placeholder="prompt"/>
+                              <textarea 
+                                className="w-full border rounded px-2 py-1 overflow-hidden resize-none"
+                                value={b.prompt}
+                                onChange={(e)=>{ updateBlock(i,{ prompt: e.target.value }); autoResizeTextarea(e.currentTarget); }}
+                                onFocus={(e)=> autoResizeTextarea(e.currentTarget)}
+                                placeholder="prompt"
+                              />
                               <input className="w-full border rounded px-2 py-1" value={b.dataRead} onChange={(e)=>updateBlock(i,{ dataRead: e.target.value })} placeholder="dataRead"/>
                               <input className="w-full border rounded px-2 py-1" value={b.dataWrite} onChange={(e)=>updateBlock(i,{ dataWrite: e.target.value })} placeholder="dataWrite"/>
                               <select className="w-full border rounded px-2 py-1" value={b.outputType} onChange={(e)=>updateBlock(i,{ outputType: e.target.value as any })}>
@@ -416,7 +434,13 @@ export default function FlowEditorSidebar(props: Props) {
 
                           {b.type === 'ai-branch' && (
                             <div className="space-y-2">
-                              <textarea className="w-full border rounded px-2 py-1" value={b.prompt} onChange={(e)=>updateBlock(i,{ prompt: e.target.value })} placeholder="prompt"/>
+                              <textarea 
+                                className="w-full border rounded px-2 py-1 overflow-hidden resize-none"
+                                value={b.prompt}
+                                onChange={(e)=>{ updateBlock(i,{ prompt: e.target.value }); autoResizeTextarea(e.currentTarget); }}
+                                onFocus={(e)=> autoResizeTextarea(e.currentTarget)}
+                                placeholder="prompt"
+                              />
                               <input className="w-full border rounded px-2 py-1" value={b.dataRead} onChange={(e)=>updateBlock(i,{ dataRead: e.target.value })} placeholder="dataRead"/>
                               <input className="w-full border rounded px-2 py-1" value={b.dataWrite} onChange={(e)=>updateBlock(i,{ dataWrite: e.target.value })} placeholder="dataWrite"/>
                               <input className="w-full border rounded px-2 py-1" value={(b.options || []).join(", ")} onChange={(e)=>updateBlock(i,{ options: e.target.value.split(/\s*,\s*/) as any })} placeholder="options (comma separated)"/>
@@ -432,7 +456,13 @@ export default function FlowEditorSidebar(props: Props) {
                                 <option value="display">display</option>
                               </select>
                               <input className="w-full border rounded px-2 py-1" value={b.title || ''} onChange={(e)=>updateBlock(i,{ title: e.target.value })} placeholder="title"/>
-                              <textarea className="w-full border rounded px-2 py-1" value={b.content || ''} onChange={(e)=>updateBlock(i,{ content: e.target.value })} placeholder="content"/>
+                              <textarea 
+                                className="w-full border rounded px-2 py-1 overflow-hidden resize-none"
+                                value={b.content || ''}
+                                onChange={(e)=>{ updateBlock(i,{ content: e.target.value }); autoResizeTextarea(e.currentTarget); }}
+                                onFocus={(e)=> autoResizeTextarea(e.currentTarget)}
+                                placeholder="content"
+                              />
                             </div>
                           )}
                         </div>
