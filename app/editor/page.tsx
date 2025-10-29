@@ -30,18 +30,106 @@ export default function EditorPage() {
   const [showVariablesPanel, setShowVariablesPanel] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Calculate chronological layout based on flow graph
+  const calculateLayout = useCallback((data: SessionData) => {
+    const nodePositions: Record<string, { x: number; y: number }> = {};
+    const nodeDepths: Record<string, number> = {};
+    const nodeLanes: Record<string, number> = {};
+    const visited = new Set<string>();
+    let maxLane = 0;
+
+    // Collect edges/targets per node
+    const getTargetNodes = (nodeId: string): string[] => {
+      const node = data.nodes[nodeId];
+      if (!node) return [];
+      const targets: string[] = [];
+      const t = node.next;
+      if (t.type === "jump") targets.push(t.target);
+      else if (t.type === "conditional") {
+        t.conditions.forEach(c => targets.push(c.target));
+        if (t.default) targets.push(t.default);
+      } else if (t.type === "loop") {
+        targets.push(t.target);
+        targets.push(t.onExit);
+      }
+      return targets.filter(id => data.nodes[id]);
+    };
+
+    // BFS with lane assignment: y = depth (chronology), x = lane (branch)
+    type Item = { id: string; depth: number; lane: number };
+    const queue: Item[] = [{ id: data.startNode, depth: 0, lane: 0 }];
+
+    while (queue.length) {
+      const { id, depth, lane } = queue.shift()!;
+
+      const seen = visited.has(id);
+      if (!seen) visited.add(id);
+
+      // Depth: keep min
+      if (nodeDepths[id] === undefined || depth < nodeDepths[id]) {
+        nodeDepths[id] = depth;
+      }
+
+      // Lane: keep first assignment; if merging branches, keep smallest lane to reduce crossings
+      if (nodeLanes[id] === undefined) {
+        nodeLanes[id] = lane;
+        if (lane > maxLane) maxLane = lane;
+      } else {
+        nodeLanes[id] = Math.min(nodeLanes[id], lane);
+      }
+
+      const targets = getTargetNodes(id);
+      if (targets.length === 0) continue;
+
+      // Assign lanes: first child inherits lane; subsequent children increment lanes
+      targets.forEach((targetId, idx) => {
+        const childLane = idx === 0 ? nodeLanes[id] : nodeLanes[id] + idx;
+        if (childLane > maxLane) maxLane = childLane;
+        // Push with increased depth
+        queue.push({ id: targetId, depth: depth + 1, lane: childLane });
+      });
+    }
+
+    // Any unvisited nodes (disconnected) -> place after deepest depth on new lanes
+    const maxDepth = Object.values(nodeDepths).length ? Math.max(...Object.values(nodeDepths)) : 0;
+    Object.keys(data.nodes).forEach((id) => {
+      if (!visited.has(id)) {
+        nodeDepths[id] = maxDepth + 1;
+        nodeLanes[id] = ++maxLane;
+      }
+    });
+
+    // Compute positions: vertical by depth, horizontal by lane
+    const verticalSpacing = 220; // chronology spacing
+    const horizontalSpacing = 320; // branch spacing
+    const originX = 100;
+    const originY = 80;
+
+    Object.keys(data.nodes).forEach((id) => {
+      const depth = nodeDepths[id] ?? 0;
+      const lane = nodeLanes[id] ?? 0;
+      nodePositions[id] = {
+        x: originX + lane * horizontalSpacing,
+        y: originY + depth * verticalSpacing,
+      };
+    });
+
+    return nodePositions;
+  }, []);
+
   // Initialize nodes and edges from sessionData
   const initialNodes = useMemo(() => {
     if (!sessionData) return [];
     
-    const nodes: Node[] = Object.entries(sessionData.nodes).map(([nodeId, node], index) => {
-      const x = (index % 4) * 300 + 100;
-      const y = Math.floor(index / 4) * 200 + 100;
+    const positions = calculateLayout(sessionData);
+    
+    const nodes: Node[] = Object.entries(sessionData.nodes).map(([nodeId, node]) => {
+      const pos = positions[nodeId] || { x: 100, y: 100 };
       
       return {
         id: nodeId,
         type: "flowNode",
-        position: { x, y },
+        position: pos,
         data: {
           nodeId,
           node,
@@ -51,7 +139,7 @@ export default function EditorPage() {
     });
     
     return nodes;
-  }, [sessionData]);
+  }, [sessionData, calculateLayout]);
 
   const initialEdges = useMemo(() => {
     if (!sessionData) return [];
@@ -248,21 +336,23 @@ export default function EditorPage() {
       },
     };
     
-    setSessionData({
+    const updatedData = {
       ...sessionData,
       nodes: newNodes,
-    });
+    };
     
-    // Add to ReactFlow
-    const x = nodes.length * 300 + 100;
-    const y = Math.floor(nodes.length / 4) * 200 + 100;
+    setSessionData(updatedData);
+    
+    // Calculate new layout including the new node
+    const positions = calculateLayout(updatedData);
+    const newPos = positions[newNodeId] || { x: 100, y: 100 };
     
     setNodes((nds) => [
       ...nds,
       {
         id: newNodeId,
         type: "flowNode",
-        position: { x, y },
+        position: newPos,
         data: {
           nodeId: newNodeId,
           node: newNodes[newNodeId],
@@ -270,7 +360,7 @@ export default function EditorPage() {
         },
       },
     ]);
-  }, [sessionData, nodes.length, setNodes, handleNodeUpdate]);
+  }, [sessionData, setNodes, calculateLayout]);
 
   const deleteNode = useCallback((nodeId: string) => {
     if (!sessionData) return;
