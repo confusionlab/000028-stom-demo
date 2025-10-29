@@ -28,6 +28,7 @@ export default function FlowEditorSidebar(props: Props) {
   } = props;
 
   const [localError, setLocalError] = useState<string | null>(null);
+  const [variablesExpanded, setVariablesExpanded] = useState(true);
 
   // Color scheme for different block types (matching FlowEditorNode)
   const getBlockTypeColor = (blockType: Block["type"]) => {
@@ -164,15 +165,6 @@ export default function FlowEditorSidebar(props: Props) {
         >Copy as JSON</button>
       </div>
 
-      <div className="space-y-2">
-        <div className="text-sm font-medium">Load session</div>
-        <div className="grid grid-cols-3 gap-2">
-          <button onClick={() => onLoadFile("demo-features.json")} className="px-2 py-1 bg-blue-500 text-white rounded">demo</button>
-          <button onClick={() => onLoadFile("fear.json")} className="px-2 py-1 bg-blue-500 text-white rounded">fear</button>
-          <button onClick={() => onLoadFile("frustration.json")} className="px-2 py-1 bg-blue-500 text-white rounded">frustration</button>
-        </div>
-      </div>
-
       {localError && (
         <div className="text-xs text-red-600 whitespace-pre-wrap border border-red-200 bg-red-50 p-2 rounded">
           {localError}
@@ -195,34 +187,42 @@ export default function FlowEditorSidebar(props: Props) {
           </div>
 
           <div className="space-y-2">
-            <div className="text-sm font-medium">Variables</div>
-            <div className="space-y-2">
-              {Object.entries(sessionData.variables).map(([k, v]) => (
-                <div key={k} className="flex items-center gap-2">
-                  <input
-                    className="flex-1 border rounded px-2 py-1"
-                    value={k}
-                    readOnly
-                  />
-                  <input
-                    className="flex-1 border rounded px-2 py-1"
-                    value={typeof v === 'string' ? v : JSON.stringify(v)}
-                    onChange={(e) => {
-                      let newVal: any = e.target.value;
-                      try {
-                        // try JSON parse for arrays/objects
-                        if (e.target.value.startsWith('{') || e.target.value.startsWith('[')) {
-                          newVal = JSON.parse(e.target.value);
-                        }
-                      } catch {}
-                      updateVariable(k, newVal);
-                    }}
-                  />
-                  <button onClick={() => deleteVariable(k)} className="px-2 py-1 text-sm bg-red-100 text-red-600 rounded">Delete</button>
-                </div>
-              ))}
-              <button onClick={addVariable} className="px-2 py-1 bg-gray-100 rounded">+ Add variable</button>
+            <div 
+              className="flex items-center justify-between cursor-pointer hover:bg-gray-50 px-2 py-1 rounded"
+              onClick={() => setVariablesExpanded(!variablesExpanded)}
+            >
+              <div className="text-sm font-medium">Variables</div>
+              <span className="text-xs text-gray-500">{variablesExpanded ? '▼' : '▶'}</span>
             </div>
+            {variablesExpanded && (
+              <div className="space-y-2">
+                {Object.entries(sessionData.variables).map(([k, v]) => (
+                  <div key={k} className="flex items-center gap-2">
+                    <input
+                      className="flex-1 border rounded px-2 py-1"
+                      value={k}
+                      readOnly
+                    />
+                    <input
+                      className="flex-1 border rounded px-2 py-1"
+                      value={typeof v === 'string' ? v : JSON.stringify(v)}
+                      onChange={(e) => {
+                        let newVal: any = e.target.value;
+                        try {
+                          // try JSON parse for arrays/objects
+                          if (e.target.value.startsWith('{') || e.target.value.startsWith('[')) {
+                            newVal = JSON.parse(e.target.value);
+                          }
+                        } catch {}
+                        updateVariable(k, newVal);
+                      }}
+                    />
+                    <button onClick={() => deleteVariable(k)} className="px-2 py-1 text-sm bg-red-100 text-red-600 rounded">Delete</button>
+                  </div>
+                ))}
+                <button onClick={addVariable} className="px-2 py-1 bg-gray-100 rounded">+ Add variable</button>
+              </div>
+            )}
           </div>
 
           {selectedNode && (
