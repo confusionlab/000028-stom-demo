@@ -145,6 +145,11 @@
           "type": "text",
           "data": "formatted_analysis"
         },
+
+        {
+            "type": "text",
+            "data": "formatted_analysis"
+          },
         {
           "type": "ai-branch",
           "prompt": "Classify the user's problem by its nature and urgency. Consider the description:",

@@ -190,8 +190,11 @@ export default function Player({ data }: PlayerProps) {
         isLoadingRef.current = false;
         if (pendingAdvanceRef.current) {
           pendingAdvanceRef.current = false;
+          // Use advanceOneVisible for batched advance through invisibles to first visible
           setTimeout(() => {
-            loadNextBlocks();
+            if (!isLoadingRef.current && flowEngineRef.current) {
+              advanceOneVisible();
+            }
           }, 0);
         }
       };
@@ -266,14 +269,13 @@ export default function Player({ data }: PlayerProps) {
         const isFirstVisibleBlock = !hasDisplayedFirstBlockRef.current && isVisible;
         
         if (!isVisible) {
-          // Invisible blocks are auto-advanced until we hit the first visible block
+          // Invisible blocks processed, but not displayed
+          // For first block auto-advance, queue the next advance
           if (!hasDisplayedFirstBlockRef.current) {
-            finalize();
-            setTimeout(() => {
-              loadNextBlocks();
-            }, 50);
-            return;
+            pendingAdvanceRef.current = true;
           }
+          finalize();
+          return;
         } else if (isFirstVisibleBlock) {
           // This is the first visible block - display it and STOP (don't auto-advance)
           hasDisplayedFirstBlockRef.current = true;
@@ -375,8 +377,13 @@ export default function Player({ data }: PlayerProps) {
         
         if (result.blocks.length > 0) {
           const block = result.blocks[0];
-          // Add block to display
-          setDisplayedItems(prev => [...prev, block]);
+          const visible = isBlockVisible(block);
+          
+          // Only add visible blocks to display (invisible blocks are processed but not shown)
+          if (visible) {
+            setDisplayedItems(prev => [...prev, block]);
+          }
+          
           // Sync engine state
           const engineState = flowEngineRef.current.getState();
           setVariables(convertEngineVariables(engineState.variables));
@@ -392,7 +399,6 @@ export default function Player({ data }: PlayerProps) {
           }
           
           setIsWaitingForInput(false);
-          const visible = isBlockVisible(block);
           const isFirstVisible = !hasDisplayedFirstBlockRef.current && visible;
           if (isFirstVisible) {
             hasDisplayedFirstBlockRef.current = true;
@@ -600,9 +606,11 @@ export default function Player({ data }: PlayerProps) {
           if (waitingForVarsRef.current.has(variableName) && (status.status === 'ready' || status.status === 'error')) {
             waitingForVarsRef.current.delete(variableName);
             if (waitingForVarsRef.current.size === 0 && !isLoadingRef.current && flowEngineRef.current) {
-              // Resume execution automatically
+              // Resume execution automatically - use advanceOneVisible to batch through any invisibles
               setTimeout(() => {
-                loadNextBlocks();
+                if (!isLoadingRef.current && flowEngineRef.current) {
+                  advanceOneVisible();
+                }
               }, 0);
             }
           }
@@ -879,14 +887,21 @@ export default function Player({ data }: PlayerProps) {
         }
 
         if (pendingDeps.length > 0) {
+          // Debug: log why we're waiting
+          try {
+            const depStates = pendingDeps.map(name => ({ name, status: variables[name]?.status, valuePreview: typeof variables[name]?.value === 'string' ? variables[name]?.value?.slice(0, 60) : typeof variables[name]?.value }));
+            console.log('[Player] Pending deps for latest block:', depStates);
+          } catch {}
           // Hide content until variables are ready and remember to resume
           waitingForVarsRef.current = new Set(pendingDeps);
-          gsap.set(latestElement, { opacity: 0 });
+          if (!animatedIndicesRef.current.has(latestIndex) && latestElement.getAttribute('data-animated') !== '1') {
+            gsap.set(latestElement, { opacity: 0 });
+          }
           return;
         }
 
         // Animate the new block only once (avoid StrictMode double-run)
-        if (animatedIndicesRef.current.has(latestIndex)) {
+        if (animatedIndicesRef.current.has(latestIndex) || latestElement.getAttribute('data-animated') === '1') {
           // Ensure visible state in case a previous setup hid it
           gsap.set(latestElement, { opacity: 1 });
           return;
@@ -897,6 +912,8 @@ export default function Player({ data }: PlayerProps) {
         
         if (currentItem?.type === "text" || currentItem?.type === "heading") {
           setIsAnimating(true);
+          // Ensure container is visible before animating words (avoids flicker)
+          gsap.set(latestElement, { opacity: 1 });
           const split = new SplitText(latestElement, { type: "words" });
           const words = split.words;
           gsap.set(words, { opacity: 0, y: 50 });
@@ -908,6 +925,7 @@ export default function Player({ data }: PlayerProps) {
               stagger: 0.015,
               ease: "power2.out",
               onComplete: () => {
+                latestElement.setAttribute('data-animated', '1');
                 setAnimatingComplete();
               }
             });
@@ -926,6 +944,7 @@ export default function Player({ data }: PlayerProps) {
               stagger: 0.01,
               ease: "power2.out",
               onComplete: () => {
+                latestElement.setAttribute('data-animated', '1');
                 setAnimatingComplete();
               }
             });
