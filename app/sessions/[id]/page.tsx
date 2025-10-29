@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
+import { useQuery } from "convex/react";
+import { api } from "@/convex/_generated/api";
 import Player from "../../../components/Player";
 import { SessionData } from "../../../types/blocks";
 
@@ -12,40 +14,66 @@ export default function SessionPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // Check if sessionId is a Convex ID (long string without dots)
+  const isConvexId = sessionId && sessionId.length > 20 && !sessionId.includes('.');
+  
+  // Load from Convex if it's a Convex ID
+  const convexSession = useQuery(
+    api.sessions.get,
+    isConvexId ? { id: sessionId as any } : "skip"
+  );
+
   useEffect(() => {
     const loadSession = async () => {
       try {
-        const response = await fetch(`/api/sessions/${sessionId}`);
-        if (!response.ok) {
-          // If 404, try to load from local file as fallback
-          if (response.status === 404) {
-            try {
-              const fallbackResponse = await fetch(`/sessions/${sessionId}.json`);
-              if (fallbackResponse.ok) {
-                const data = await fallbackResponse.json();
-                setSessionData(data);
-                setLoading(false);
-                return;
-              }
-            } catch (fallbackErr) {
-              // Fallback failed, continue with error
-            }
+        // If it's a Convex ID, use the query result
+        if (isConvexId) {
+          if (convexSession === undefined) {
+            // Still loading
+            return;
           }
-          throw new Error(`Failed to load session: ${response.statusText}`);
+          if (convexSession === null) {
+            throw new Error("Session not found in Convex");
+          }
+          // Transform Convex data to SessionData format
+          setSessionData({
+            startNode: convexSession.startNode,
+            nodes: convexSession.nodes,
+            variables: convexSession.variables || {},
+            pages: convexSession.pages || {},
+            metadata: {
+              ...convexSession.metadata,
+              callStack: convexSession.metadata.callStack || [],
+              loopStates: convexSession.metadata.loopStates || {},
+            },
+          });
+          setLoading(false);
+        } else {
+          // Load template session from public folder
+          const response = await fetch(`/sessions/${sessionId}.json`);
+          if (!response.ok) {
+            throw new Error(`Failed to load session: ${response.statusText}`);
+          }
+          const data = await response.json();
+          setSessionData(data);
+          setLoading(false);
         }
-        const data = await response.json();
-        setSessionData(data);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load session");
-      } finally {
         setLoading(false);
       }
     };
 
     if (sessionId) {
-      loadSession();
+      // Wait for Convex query if it's a Convex ID
+      if (isConvexId && convexSession === undefined) {
+        return; // Still loading from Convex
+      }
+      if (!isConvexId || convexSession !== undefined) {
+        loadSession();
+      }
     }
-  }, [sessionId]);
+  }, [sessionId, isConvexId, convexSession]);
 
   if (loading) {
     return (
