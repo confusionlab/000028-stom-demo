@@ -26,6 +26,7 @@ export interface ExecutionResult {
 export class FlowEngine {
   private session: SessionData;
   private state: FlowState;
+  private currentNodeBlockIndex: number = 0; // Track which block within current node
 
   constructor(session: SessionData) {
     this.session = session;
@@ -36,6 +37,8 @@ export class FlowEngine {
       variables: { ...session.variables },
       pages: { ...session.pages },
     };
+    // Initialize block index
+    this.currentNodeBlockIndex = 0;
   }
 
   /**
@@ -64,7 +67,7 @@ export class FlowEngine {
   }
 
   /**
-   * Execute current node and get blocks to display
+   * Execute current node and get next block to display (returns one block at a time)
    */
   async executeCurrentNode(): Promise<ExecutionResult> {
     const node = this.session.nodes[this.state.currentNode];
@@ -73,39 +76,61 @@ export class FlowEngine {
       throw new Error(`Node not found: ${this.state.currentNode}`);
     }
 
-    // Process blocks (some may be async, like AI processing)
-    const blocks: Block[] = [];
-    let needsInput = false;
-
-    for (const block of node.blocks) {
-      // Process block first (before checking if it needs input)
-      if (block.type === 'ai-process' || block.type === 'ai-branch') {
-        await this.processAIBlock(block);
-      } else if (block.type === 'page') {
-        await this.processPageBlock(block);
+    // Check if we've processed all blocks in this node
+    if (this.currentNodeBlockIndex >= node.blocks.length) {
+      // All blocks processed, evaluate transition
+      const nextNode = this.evaluateTransition(node.next);
+      // Reset block index for next node
+      this.currentNodeBlockIndex = 0;
+      // Move to next node if not ending
+      if (nextNode) {
+        this.state.currentNode = nextNode;
       }
-
-      blocks.push(block);
-
-      // Check if block needs user input AFTER processing
-      if (block.type === 'text-input' || block.type === 'select-card-stack') {
-        // Return blocks including this input block, wait for input
-        return {
-          blocks,
-          nextNode: this.state.currentNode,
-          needsInput: true,
-        };
-      }
+      return {
+        blocks: [],
+        nextNode,
+        needsInput: false,
+      };
     }
 
-    // All blocks processed, evaluate transition
-    const nextNode = this.evaluateTransition(node.next);
+    // Get current block
+    const block = node.blocks[this.currentNodeBlockIndex];
 
+    // Process block if it needs async processing
+    if (block.type === 'ai-process' || block.type === 'ai-branch') {
+      await this.processAIBlock(block);
+    } else if (block.type === 'page') {
+      await this.processPageBlock(block);
+    }
+
+    // Check if block needs user input
+    if (block.type === 'text-input' || block.type === 'select-card-stack') {
+      // Return this input block, wait for input
+      // Don't increment index yet - we'll do it after input is submitted
+      return {
+        blocks: [block],
+        nextNode: this.state.currentNode,
+        needsInput: true,
+      };
+    }
+
+    // Increment index for next call (but not for input blocks - do that after submission)
+    this.currentNodeBlockIndex++;
+
+    // Return single block for display
     return {
-      blocks,
-      nextNode,
+      blocks: [block],
+      nextNode: this.state.currentNode,
       needsInput: false,
     };
+  }
+
+  /**
+   * Advance block index after input is submitted
+   */
+  advanceBlockIndex(): void {
+    // Increment index to move past the input block
+    this.currentNodeBlockIndex++;
   }
 
   /**
@@ -127,6 +152,16 @@ export class FlowEngine {
     } else {
       this.state.currentNode = nodeId;
     }
+    // Reset block index when moving to new node
+    this.currentNodeBlockIndex = 0;
+  }
+
+  /**
+   * Advance to next block in current node (after input submission)
+   */
+  advanceBlockIndex(): void {
+    // Index was already incremented when returning input block
+    // This is just for clarity/explicit control if needed
   }
 
   /**

@@ -25,7 +25,7 @@ export default function Player({ data }: PlayerProps) {
   const flowEngineRef = useRef<FlowEngine | null>(null);
   const [sessionData, setSessionData] = useState<SessionData>(data);
   
-  // Load blocks from flow engine
+  // Load next block from flow engine (one at a time)
   const loadNextBlocks = React.useCallback(async () => {
     if (!flowEngineRef.current) return;
     
@@ -33,20 +33,10 @@ export default function Player({ data }: PlayerProps) {
       const result = await flowEngineRef.current.executeCurrentNode();
       
       if (result.blocks.length > 0) {
-        const backgroundBlocks: Block[] = [];
-        const contentBlocks: Block[] = [];
+        const block = result.blocks[0]; // Always single block now
         
-        // Separate background blocks from content blocks
-        result.blocks.forEach(block => {
-          if (block.type === 'background') {
-            backgroundBlocks.push(block);
-          } else {
-            contentBlocks.push(block);
-          }
-        });
-
-        // Update displayed items
-        setDisplayedItems(prev => [...prev, ...backgroundBlocks, ...contentBlocks]);
+        // Update displayed items with single block
+        setDisplayedItems(prev => [...prev, block]);
         
         // Update variables from engine
         const engineState = flowEngineRef.current.getState();
@@ -57,20 +47,29 @@ export default function Player({ data }: PlayerProps) {
         const updatedSession = flowEngineRef.current.getSessionData();
         setSessionData(updatedSession);
         
-        // Handle input blocks
-        setIsWaitingForInput(result.needsInput);
-        
-        // Move to next node if no input needed
-        if (!result.needsInput && result.nextNode) {
-          flowEngineRef.current.moveToNode(result.nextNode);
-          // Continue loading if not ended
-          if (result.nextNode !== null) {
-            setTimeout(() => loadNextBlocks(), 100);
-          }
-        } else if (!result.needsInput && result.nextNode === null) {
-          // Flow ended
-          console.log('Flow completed');
+        // Handle input blocks - stop here and wait for input
+        if (result.needsInput) {
+          setIsWaitingForInput(true);
+          return; // Wait for user input
         }
+        
+        // For non-input blocks, stop here and wait for Enter key
+        // Don't auto-advance - user needs to press Enter to see next block
+        // The only exception is when transitioning to a completely different node
+        // But even then, we want manual control for the first block
+        return;
+      } 
+      
+      // Handle node transitions (no blocks returned means we finished current node)
+      if (result.blocks.length === 0 && result.nextNode && result.nextNode !== null) {
+        // No blocks but has next node (transition happened)
+        flowEngineRef.current.moveToNode(result.nextNode);
+        // Load first block of new node, but don't auto-advance
+        // User needs to press Enter to continue
+        return;
+      } else if (result.nextNode === null) {
+        // Flow ended
+        console.log('Flow completed');
       }
     } catch (error) {
       console.error('Flow execution error:', error);
@@ -232,15 +231,17 @@ export default function Player({ data }: PlayerProps) {
                   // Variable already set by processWithAI via engine
                 }
                 
-                // Continue flow
+                // Continue flow after input
                 setIsWaitingForInput(false);
                 setCurrentInput("");
+                // Move to next block
+                flowEngineRef.current.advanceBlockIndex();
                 loadNextBlocks();
               }
             }
           }
         } else {
-          // Handle non-input Enter key
+          // Handle non-input Enter key - advance to next block
           if (flowEngineRef.current && !isWaitingForInput) {
             loadNextBlocks();
           }
