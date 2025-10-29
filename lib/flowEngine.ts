@@ -526,6 +526,20 @@ export class FlowEngine {
       // Set output variable as pending immediately
       this.setVariablePending(block.dataWrite);
 
+      // Mirror async AI updates back into engine state (subscribe once per variable)
+      if (!this.aiSubscriptions.has(block.dataWrite)) {
+        const unsubscribe = asyncAIService.subscribeToVariable(block.dataWrite, (status) => {
+          if (status.status === 'ready') {
+            this.setVariableReady(block.dataWrite, status.value);
+          } else if (status.status === 'error') {
+            this.setVariableError(block.dataWrite, String(status.value));
+          } else if (status.status === 'pending') {
+            this.setVariablePending(block.dataWrite, status.aiTask);
+          }
+        });
+        this.aiSubscriptions.set(block.dataWrite, unsubscribe);
+      }
+
       // Create classification prompt
       const optionsList = block.options.map((opt, i) => `${i + 1}. ${opt}`).join('\n');
       const prompt = `${block.prompt}\n\nOptions:\n${optionsList}\n\nRespond with ONLY the option name (e.g., "${block.options[0]}"). Input: ${typeof inputDataStatus.value === 'string' ? inputDataStatus.value : JSON.stringify(inputDataStatus.value)}`;
