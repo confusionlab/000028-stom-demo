@@ -205,13 +205,18 @@ export default function Player({ data }: PlayerProps) {
           content: block.type === 'text' ? (block.content || block.data)?.substring(0, 50) : 'N/A'
         });
         
-        // Update displayed items with single block
-        setDisplayedItems(prev => {
-          console.log('[loadNextBlocks] setDisplayedItems - current length:', prev.length, 'adding:', block.type);
-          const newItems = [...prev, block];
-          console.log('[loadNextBlocks] setDisplayedItems - new length:', newItems.length);
-          return newItems;
-        });
+        // Only add visible blocks to displayedItems
+        if (isBlockVisible(block)) {
+          // Update displayed items with single block
+          setDisplayedItems(prev => {
+            console.log('[loadNextBlocks] setDisplayedItems - current length:', prev.length, 'adding:', block.type);
+            const newItems = [...prev, block];
+            console.log('[loadNextBlocks] setDisplayedItems - new length:', newItems.length);
+            return newItems;
+          });
+        } else {
+          console.log('[loadNextBlocks] Skipping invisible block:', block.type);
+        }
         
         // Update variables from engine
         const engineState = flowEngineRef.current.getState();

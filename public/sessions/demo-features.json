@@ -62,7 +62,15 @@
           "inputType": "paragraph",
           "data": "problem_description",
           "dataFormat": "text"
-        },
+        }
+      ],
+      "next": {
+        "type": "jump",
+        "target": "analyze_problem"
+      }
+    },
+    "analyze_problem": {
+      "blocks": [
         {
           "type": "ai-process",
           "prompt": "Analyze the following problem description and identify: 1) The core issue, 2) Potential underlying causes (list 2-3), 3) One encouraging insight. Format as a brief structured response.",
@@ -278,14 +286,30 @@
           "inputType": "paragraph",
           "data": "success_vision",
           "dataFormat": "text"
-        },
+        }
+      ],
+      "next": {
+        "type": "jump",
+        "target": "analyze_vision"
+      }
+    },
+    "analyze_vision": {
+      "blocks": [
         {
           "type": "ai-process",
           "prompt": "Is this success vision specific, measurable, and actionable? Rate clarity 1-10. If score is 7 or above, respond with 'READY'. If below 7, provide one suggestion for improvement. Format: 'Score: X/10. [Suggestion or READY]'",
           "dataRead": "success_vision",
           "dataWrite": "vision_feedback",
           "outputType": "text"
-        },
+        }
+      ],
+      "next": {
+        "type": "jump",
+        "target": "show_vision_feedback"
+      }
+    },
+    "show_vision_feedback": {
+      "blocks": [
         {
           "type": "text",
           "data": "vision_feedback"
