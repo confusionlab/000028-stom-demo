@@ -901,12 +901,15 @@ export default function Player({ data }: PlayerProps) {
       return;
     }
 
+    // Ensure image path starts with / for Next.js public folder
+    const normalizedImageUrl = imageUrl.startsWith('/') ? imageUrl : `/${imageUrl}`;
+
     const currentActive = activeImageLayerRef.current;
     const incoming = currentActive === 'A' ? layerB : layerA;
     const outgoing = currentActive === 'A' ? layerA : layerB;
 
     // Prepare incoming layer
-    incoming.style.backgroundImage = `url(${imageUrl})`;
+    incoming.style.backgroundImage = `url(${normalizedImageUrl})`;
     incoming.style.backgroundSize = 'cover';
     incoming.style.backgroundPosition = 'center';
     incoming.style.backgroundRepeat = 'no-repeat';
