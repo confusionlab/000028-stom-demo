@@ -138,9 +138,7 @@ export default function FlowEditorNode({ data }: NodeProps<FlowEditorNodeData>) 
       </div>
 
       <div className="p-3">
-        <div className="text-xs text-gray-600 mb-2">
-          Blocks ({node.blocks.length}):
-        </div>
+        
         <div className="space-y-1">
           {node.blocks.length === 0 ? (
             <div className="text-xs text-gray-400 italic">No blocks</div>
@@ -161,7 +159,6 @@ export default function FlowEditorNode({ data }: NodeProps<FlowEditorNodeData>) 
         </div>
 
         <div className="mt-3 pt-3 border-t text-xs">
-          <div className="text-gray-600 mb-1">Transition:</div>
           <div className="font-mono text-xs bg-blue-50 px-2 py-1 rounded">
             {getTransitionLabel()}
           </div>

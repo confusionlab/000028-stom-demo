@@ -218,7 +218,6 @@ export default function EditorPage() {
           source: nodeId,
           target: transition.target,
           type: "custom",
-          label: "jump",
           animated: true,
         });
       } else if (transition.type === "conditional") {
@@ -384,7 +383,6 @@ export default function EditorPage() {
         {
           ...params,
           type: "custom",
-          label: "jump",
           animated: true,
         },
         eds
@@ -652,7 +650,8 @@ export default function EditorPage() {
 
   return (
     <div className="w-full h-screen flex">
-      <FlowEditorSidebar
+      {/* Resizable Sidebar */}
+      <ResizableSidebar
         sessionData={sessionData}
         selectedNodeId={selectedNodeId}
         onUpdateSessionData={setSessionData}
@@ -660,7 +659,7 @@ export default function EditorPage() {
         onSetStartNode={setStartNode}
         onDeleteNode={deleteNode}
       />
-      
+
       <div className="flex-1 relative">
         {error && (
           <div className="absolute top-4 right-4 bg-red-500 text-white px-4 py-2 rounded z-50">
@@ -727,6 +726,63 @@ export default function EditorPage() {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+function ResizableSidebar({
+  sessionData,
+  selectedNodeId,
+  onUpdateSessionData,
+  onCopyJSON,
+  onSetStartNode,
+  onDeleteNode,
+}: {
+  sessionData: SessionData | null;
+  selectedNodeId: string | null;
+  onUpdateSessionData: (data: SessionData | null) => void;
+  onCopyJSON: () => void;
+  onSetStartNode: (nodeId: string) => void;
+  onDeleteNode: (nodeId: string) => void;
+}) {
+  const [width, setWidth] = React.useState<number>(384); // default 24rem
+  const [isResizing, setIsResizing] = React.useState(false);
+
+  React.useEffect(() => {
+    const onMouseMove = (e: MouseEvent) => {
+      if (!isResizing) return;
+      const newWidth = Math.min(Math.max(e.clientX, 240), 1000); // clamp between 240px and 1000px
+      setWidth(newWidth);
+    };
+    const onMouseUp = () => setIsResizing(false);
+    if (isResizing) {
+      window.addEventListener('mousemove', onMouseMove);
+      window.addEventListener('mouseup', onMouseUp);
+    }
+    return () => {
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+    };
+  }, [isResizing]);
+
+  return (
+    <div style={{ width, minWidth: 240, maxWidth: 1000 }} className="h-screen flex">
+      <FlowEditorSidebar
+        sessionData={sessionData}
+        selectedNodeId={selectedNodeId}
+        onUpdateSessionData={onUpdateSessionData}
+        onCopyJSON={onCopyJSON}
+        onSetStartNode={onSetStartNode}
+        onDeleteNode={onDeleteNode}
+      />
+      {/* Resizer Handle */}
+      <div
+        onMouseDown={() => setIsResizing(true)}
+        className={`w-1 cursor-col-resize bg-transparent hover:bg-blue-300 transition-colors ${isResizing ? 'bg-blue-400' : ''}`}
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize sidebar"
+      />
     </div>
   );
 }

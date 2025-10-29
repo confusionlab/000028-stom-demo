@@ -190,7 +190,7 @@ export default function FlowEditorSidebar(props: Props) {
   };
 
   return (
-    <div className="w-96 border-r bg-white h-screen overflow-y-auto p-4 space-y-4">
+    <div className="w-full h-full border-r bg-white overflow-y-auto p-4 space-y-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold">Editor</h2>
         <button
