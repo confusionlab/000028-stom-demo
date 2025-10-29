@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useMemo, useEffect } from "react";
+import React, { useState, useCallback, useMemo, useEffect } from "react";
 import ReactFlow, {
   Node,
   Edge,
@@ -58,35 +58,47 @@ export default function EditorPage() {
     // BFS with lane assignment: y = depth (chronology), x = lane (branch)
     type Item = { id: string; depth: number; lane: number };
     const queue: Item[] = [{ id: data.startNode, depth: 0, lane: 0 }];
+    const processed = new Set<string>(); // Track nodes we've processed to avoid infinite loops
+    
+    // Initialize start node
+    if (data.nodes[data.startNode]) {
+      nodeDepths[data.startNode] = 0;
+      nodeLanes[data.startNode] = 0;
+      visited.add(data.startNode);
+    }
 
-    while (queue.length) {
+    while (queue.length > 0) {
       const { id, depth, lane } = queue.shift()!;
-
-      const seen = visited.has(id);
-      if (!seen) visited.add(id);
-
-      // Depth: keep min
-      if (nodeDepths[id] === undefined || depth < nodeDepths[id]) {
-        nodeDepths[id] = depth;
+      
+      // Skip if already processed at this or better depth
+      if (processed.has(id)) {
+        // Update depths/lanes if we found a better path
+        if (nodeDepths[id] === undefined || depth < nodeDepths[id]) {
+          nodeDepths[id] = depth;
+        }
+        if (nodeLanes[id] === undefined || (depth === nodeDepths[id] && lane < nodeLanes[id])) {
+          nodeLanes[id] = lane;
+        }
+        continue;
       }
-
-      // Lane: keep first assignment; if merging branches, keep smallest lane to reduce crossings
-      if (nodeLanes[id] === undefined) {
-        nodeLanes[id] = lane;
-        if (lane > maxLane) maxLane = lane;
-      } else {
-        nodeLanes[id] = Math.min(nodeLanes[id], lane);
-      }
+      
+      processed.add(id);
+      nodeDepths[id] = depth;
+      nodeLanes[id] = lane;
+      if (lane > maxLane) maxLane = lane;
+      visited.add(id);
 
       const targets = getTargetNodes(id);
       if (targets.length === 0) continue;
 
       // Assign lanes: first child inherits lane; subsequent children increment lanes
       targets.forEach((targetId, idx) => {
-        const childLane = idx === 0 ? nodeLanes[id] : nodeLanes[id] + idx;
-        if (childLane > maxLane) maxLane = childLane;
-        // Push with increased depth
-        queue.push({ id: targetId, depth: depth + 1, lane: childLane });
+        // Only add to queue if not already processed or if it's a better path
+        if (!processed.has(targetId)) {
+          const childLane = idx === 0 ? lane : lane + idx;
+          if (childLane > maxLane) maxLane = childLane;
+          queue.push({ id: targetId, depth: depth + 1, lane: childLane });
+        }
       });
     }
 
@@ -99,19 +111,61 @@ export default function EditorPage() {
       }
     });
 
-    // Compute positions: vertical by depth, horizontal by lane
-    const verticalSpacing = 220; // chronology spacing
+    // Estimate node height based on content
+    // Base: header (~40px) + padding (~24px) + blocks label (~20px) + transition section (~60px) = ~144px
+    // Each block adds ~28px, but max scrollable area is ~128px
+    const estimateNodeHeight = (nodeId: string): number => {
+      const node = data.nodes[nodeId];
+      if (!node) return 150;
+      
+      const baseHeight = 144; // Header + padding + labels
+      const blockHeight = Math.min(node.blocks.length * 28, 128); // Capped at scrollable area
+      return baseHeight + blockHeight;
+    };
+
+    // Group nodes by depth and calculate max height per depth
+    const depthGroups: Record<number, string[]> = {};
+    Object.keys(data.nodes).forEach((id) => {
+      const depth = nodeDepths[id] ?? 0;
+      if (!depthGroups[depth]) depthGroups[depth] = [];
+      depthGroups[depth].push(id);
+    });
+
+    // Calculate cumulative Y positions based on max heights per depth
     const horizontalSpacing = 320; // branch spacing
+    const paddingBetweenDepths = 40; // Additional padding between depth levels
     const originX = 100;
     const originY = 80;
 
-    Object.keys(data.nodes).forEach((id) => {
-      const depth = nodeDepths[id] ?? 0;
-      const lane = nodeLanes[id] ?? 0;
-      nodePositions[id] = {
-        x: originX + lane * horizontalSpacing,
-        y: originY + depth * verticalSpacing,
-      };
+    const depthPositions: Record<number, number> = {};
+    let cumulativeY = originY;
+    const depths = Object.keys(depthGroups).map(Number).sort((a, b) => a - b);
+
+    depths.forEach((depth) => {
+      const nodesAtDepth = depthGroups[depth];
+      
+      // Find the tallest node at this depth (chronological level)
+      const nodeHeights = nodesAtDepth.map(id => estimateNodeHeight(id));
+      const maxHeight = Math.max(...nodeHeights);
+      
+      // Calculate spacing: tallest node height + padding
+      // This ensures nodes at this depth don't overlap with nodes at next depth
+      const verticalSpacing = Math.max(maxHeight + paddingBetweenDepths, 250);
+      
+      // Position all nodes at this depth at the same Y (they're at same chronological step)
+      // Different lanes (branches) share the same Y position
+      const yPosition = cumulativeY;
+      
+      nodesAtDepth.forEach((nodeId) => {
+        const lane = nodeLanes[nodeId] ?? 0;
+        nodePositions[nodeId] = {
+          x: originX + lane * horizontalSpacing,
+          y: yPosition,
+        };
+      });
+      
+      // Move to next depth level based on tallest node at current depth
+      cumulativeY += verticalSpacing;
     });
 
     return nodePositions;
@@ -254,11 +308,21 @@ export default function EditorPage() {
     );
   }, [sessionData, setNodes]);
 
-  // Update nodes when sessionData changes
+  // Update nodes when sessionData changes - use a ref to prevent loops
+  const lastSessionDataRef = React.useRef<string | null>(null);
   useEffect(() => {
+    if (!sessionData || initialNodes.length === 0) return;
+    
+    // Use a simple identifier to prevent unnecessary updates
+    const sessionKey = `${sessionData.startNode}-${Object.keys(sessionData.nodes).length}-${JSON.stringify(sessionData.metadata?.updated || 0)}`;
+    if (lastSessionDataRef.current === sessionKey) return;
+    
+    lastSessionDataRef.current = sessionKey;
     setNodes(initialNodes);
     setEdges(initialEdges);
-  }, [initialNodes, initialEdges, setNodes, setEdges]);
+    // Reset selection when loading new file
+    setSelectedNodeId(null);
+  }, [initialNodes, initialEdges, setNodes, setEdges, sessionData]);
 
   const onConnect = useCallback(
     (params: Connection) => {
@@ -291,12 +355,21 @@ export default function EditorPage() {
 
   const loadSessionFromFile = useCallback(async (filename: string) => {
     try {
+      setError(null);
+      // Clear current session first to prevent stale state
+      setSessionData(null);
+      setSelectedNodeId(null);
+      lastSessionDataRef.current = null;
+      
       const response = await fetch(`/sessions/${filename}`);
       if (!response.ok) throw new Error(`Failed to load ${filename}`);
       const json = await response.json();
       const validated = validateSessionData(json);
+      
+      // Small delay to ensure state is cleared
+      await new Promise(resolve => setTimeout(resolve, 10));
+      
       setSessionData(validated);
-      setError(null);
     } catch (err: any) {
       setError(err.message || "Failed to load session");
       console.error(err);

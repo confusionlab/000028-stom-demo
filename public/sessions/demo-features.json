@@ -9,9 +9,9 @@
         },
         {
           "type": "heading",
+          "textColor": "white",
           "topText": "Feature Demo Session",
-          "mainText": "Problem Solving Workshop",
-          "textColor": "white"
+          "mainText": "Problem Solving Workshop"
         },
         {
           "type": "text",
@@ -31,9 +31,9 @@
         },
         {
           "type": "heading",
+          "textColor": "black",
           "topText": "Step 1",
-          "mainText": "Choose Your Challenge",
-          "textColor": "black"
+          "mainText": "Choose Your Challenge"
         },
         {
           "type": "select-card-stack",
@@ -145,17 +145,20 @@
           "type": "text",
           "data": "formatted_analysis"
         },
-
         {
-            "type": "text",
-            "data": "formatted_analysis"
-          },
+          "type": "text",
+          "data": "formatted_analysis"
+        },
         {
           "type": "ai-branch",
           "prompt": "Classify the user's problem by its nature and urgency. Consider the description:",
           "dataRead": "problem_description",
           "dataWrite": "problem_type",
-          "options": ["urgent_critical", "moderate_complex", "long_term_strategic"]
+          "options": [
+            "urgent_critical",
+            "moderate_complex",
+            "long_term_strategic"
+          ]
         }
       ],
       "next": {
@@ -185,9 +188,9 @@
         },
         {
           "type": "heading",
+          "textColor": "black",
           "topText": "Urgent Path",
-          "mainText": "Quick Action Mode",
-          "textColor": "black"
+          "mainText": "Quick Action Mode"
         },
         {
           "type": "text",
@@ -214,9 +217,9 @@
         },
         {
           "type": "heading",
+          "textColor": "black",
           "topText": "Moderate Path",
-          "mainText": "Structured Approach",
-          "textColor": "black"
+          "mainText": "Structured Approach"
         },
         {
           "type": "text",
@@ -246,9 +249,9 @@
         },
         {
           "type": "heading",
+          "textColor": "black",
           "topText": "Strategic Path",
-          "mainText": "Long-term Vision",
-          "textColor": "black"
+          "mainText": "Long-term Vision"
         },
         {
           "type": "text",
@@ -342,7 +345,8 @@
           "pageId": "action_plan",
           "action": "create",
           "title": "My Action Plan",
-          "content": "## Problem Summary\n\n${selected_problem}\n\n## Detailed Description\n\n${problem_description}\n\n## Analysis\n\n${problem_analysis}\n\n## Success Vision\n\n${success_vision}\n\n## Next Steps\n\nTo be filled in..."
+          "content": "## Problem Summary\n\n${selected_problem}\n\n## Detailed Description\n\n${problem_description}\n\n## Analysis\n\n${problem_analysis}\n\n## Success Vision\n\n${success_vision}\n\n## Next Steps\n\nTo be filled in...",
+          "aiEditable": true
         },
         {
           "type": "text",
@@ -367,7 +371,8 @@
           "type": "page",
           "pageId": "action_plan",
           "action": "update",
-          "content": "## Problem Summary\n\n${selected_problem}\n\n## Detailed Description\n\n${problem_description}\n\n## Analysis\n\n${problem_analysis}\n\n## Success Vision\n\n${success_vision}\n\n## Action Steps\n\n${action_steps}"
+          "content": "## Problem Summary\n\n${selected_problem}\n\n## Detailed Description\n\n${problem_description}\n\n## Analysis\n\n${problem_analysis}\n\n## Success Vision\n\n${success_vision}\n\n## Action Steps\n\n${action_steps}",
+          "aiEditable": true
         },
         {
           "type": "heading",
@@ -394,9 +399,9 @@
         },
         {
           "type": "heading",
+          "textColor": "white",
           "topText": "Conclusion",
-          "mainText": "You're All Set!",
-          "textColor": "white"
+          "mainText": "You're All Set!"
         },
         {
           "type": "text",
@@ -405,7 +410,8 @@
         {
           "type": "page",
           "pageId": "action_plan",
-          "action": "display"
+          "action": "display",
+          "aiEditable": true
         }
       ],
       "next": {
@@ -449,13 +455,11 @@
   },
   "pages": {},
   "metadata": {
-    "title": "Problem Solving Workshop - Feature Demo",
-    "description": "A comprehensive demo showcasing all platform features including branching, AI processing, loops, and more",
     "created": 1704067200000,
-    "updated": 1761700344444,
+    "updated": 1761776120293,
     "currentNode": "intro",
     "callStack": [],
-    "loopStates": {}
+    "loopStates": {},
+    "renderedPositions": []
   }
 }
-
