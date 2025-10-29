@@ -171,6 +171,16 @@ export default function Player({ data }: PlayerProps) {
     isLoadingRef.current = true;
     
     try {
+      const finalize = () => {
+        isLoadingRef.current = false;
+        if (pendingAdvanceRef.current) {
+          pendingAdvanceRef.current = false;
+          setTimeout(() => {
+            loadNextBlocks();
+          }, 0);
+        }
+      };
+
       const result = await flowEngineRef.current.executeCurrentNode();
       
       console.log('[loadNextBlocks] Got result', {
@@ -215,7 +225,7 @@ export default function Player({ data }: PlayerProps) {
         // Handle input blocks - stop here and wait for input
         if (result.needsInput) {
           setIsWaitingForInput(true);
-          isLoadingRef.current = false;
+          finalize();
           // Suppress Enter key to prevent it from creating a newline in the new input
           suppressEnterUntilRef.current = Date.now() + 500;
           return; // Wait for user input
@@ -231,7 +241,7 @@ export default function Player({ data }: PlayerProps) {
         if (!isVisible) {
           // Invisible blocks are auto-advanced until we hit the first visible block
           if (!hasDisplayedFirstBlockRef.current) {
-            isLoadingRef.current = false;
+            finalize();
             setTimeout(() => {
               loadNextBlocks();
             }, 50);
@@ -240,12 +250,26 @@ export default function Player({ data }: PlayerProps) {
         } else if (isFirstVisibleBlock) {
           // This is the first visible block - display it and STOP (don't auto-advance)
           hasDisplayedFirstBlockRef.current = true;
-          isLoadingRef.current = false;
+          finalize();
           return;
         }
         
+        // If user pressed Enter to advance, auto-advance through auto-advanceable or invisible blocks
+        if (autoAdvanceOnEnterRef.current) {
+          const canAutoAdvance = isAutoAdvanceable(block);
+          if (!isVisible || canAutoAdvance) {
+            // Continue advancing automatically until a non-auto-advanceable visible block or input is reached
+            finalize();
+            pendingAdvanceRef.current = true;
+            return;
+          } else {
+            // Stop auto-advance when hitting a visible, non-auto-advanceable block
+            autoAdvanceOnEnterRef.current = false;
+          }
+        }
+        
         // For subsequent non-input blocks, stop here to wait for Enter key
-        isLoadingRef.current = false;
+        finalize();
         return;
       } 
       
@@ -279,18 +303,25 @@ export default function Player({ data }: PlayerProps) {
               // Ensure we're not waiting for input when transitioning to non-input block
               setIsWaitingForInput(false);
             }
+          
+          // If in auto-advance mode (from a single Enter), keep going across transitions
+          if (autoAdvanceOnEnterRef.current) {
+            finalize();
+            pendingAdvanceRef.current = true;
+            return;
           }
-          isLoadingRef.current = false;
+          }
+          finalize();
           return;
         } else if (result.nextNode === null) {
           // Flow ended
           console.log('Flow completed');
-          isLoadingRef.current = false;
+          finalize();
           return;
         }
       }
       
-      isLoadingRef.current = false;
+      finalize();
     } catch (error) {
       console.error('Flow execution error:', error);
       isLoadingRef.current = false;
@@ -428,6 +459,8 @@ export default function Player({ data }: PlayerProps) {
   const hasInitializedImageRef = useRef(false);
   const hasDisplayedFirstBlockRef = useRef(false);
   const animatedIndicesRef = useRef<Set<number>>(new Set());
+  const pendingAdvanceRef = useRef(false);
+  const autoAdvanceOnEnterRef = useRef(false);
 
   const setAnimatingTrue = () => {
     animatingCountRef.current += 1;
@@ -586,9 +619,17 @@ export default function Player({ data }: PlayerProps) {
           // Handle non-input Enter key - advance to next block
           if (flowEngineRef.current && !isWaitingForInput) {
             // Prevent default to avoid Enter affecting newly focused input
-          event.preventDefault();
-          event.stopPropagation();
-            loadNextBlocks();
+            event.preventDefault();
+            event.stopPropagation();
+            // Enable auto-advance of subsequent auto-advanceable blocks for this keypress
+            autoAdvanceOnEnterRef.current = true;
+            if (isLoadingRef.current) {
+              // Queue one advance once current load finishes
+              pendingAdvanceRef.current = true;
+              console.log('[Keydown] Queued advance while loading');
+            } else {
+              loadNextBlocks();
+            }
           }
         }
       }
