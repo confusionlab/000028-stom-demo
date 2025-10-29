@@ -567,6 +567,7 @@ export default function Player({ data }: PlayerProps) {
   const pendingAdvanceRef = useRef(false);
   const autoAdvanceOnEnterRef = useRef(false);
   const waitingForVarsRef = useRef<Set<string>>(new Set());
+  const contentWaitingVarsRef = useRef<Set<string>>(new Set());
 
   // Helper function to convert engine state variables to VariableStatus format
   const convertEngineVariables = (engineVariables: Record<string, VariableStatus>): Record<string, VariableStatus> => {
@@ -613,6 +614,11 @@ export default function Player({ data }: PlayerProps) {
                 }
               }, 0);
             }
+          }
+
+          // Clear UI content-wait tracking (no auto-advance)
+          if (contentWaitingVarsRef.current.has(variableName) && (status.status === 'ready' || status.status === 'error')) {
+            contentWaitingVarsRef.current.delete(variableName);
           }
         });
         variableSubscriptionsRef.current.set(variableName, unsubscribe);
@@ -892,8 +898,8 @@ export default function Player({ data }: PlayerProps) {
             const depStates = pendingDeps.map(name => ({ name, status: variables[name]?.status, valuePreview: typeof variables[name]?.value === 'string' ? variables[name]?.value?.slice(0, 60) : typeof variables[name]?.value }));
             console.log('[Player] Pending deps for latest block:', depStates);
           } catch {}
-          // Hide content until variables are ready and remember to resume
-          waitingForVarsRef.current = new Set(pendingDeps);
+          // Hide content until variables are ready and remember to resume (UI-only, do not auto-advance)
+          contentWaitingVarsRef.current = new Set(pendingDeps);
           if (!animatedIndicesRef.current.has(latestIndex) && latestElement.getAttribute('data-animated') !== '1') {
             gsap.set(latestElement, { opacity: 0 });
           }
