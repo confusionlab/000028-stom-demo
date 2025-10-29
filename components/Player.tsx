@@ -365,6 +365,12 @@ export default function Player({ data }: PlayerProps) {
       // Safety cap to avoid infinite loops
       for (let i = 0; i < 20 && !advanced; i++) {
         const result = await flowEngineRef.current.executeCurrentNode();
+
+        // Handle engine waiting state to avoid tight loops on pending deps
+        if ((result as any).waiting) {
+          waitingForVarsRef.current = new Set((result as any).waitingOn || []);
+          break;
+        }
         
         if (result.blocks.length > 0) {
           const block = result.blocks[0];
@@ -822,6 +828,57 @@ export default function Player({ data }: PlayerProps) {
       const latestElement = textBlocksRef.current[textBlockIndex];
       
       if (latestElement) {
+        // Determine if latest block depends on pending variables; if so, show placeholder (opacity 0) and wait
+        const latestItem = displayedItems[latestIndex];
+        const pendingDeps: string[] = [];
+        const addIfPending = (name?: string) => {
+          if (!name) return;
+          const st = variables[name];
+          if (st && st.status === 'pending' && !pendingDeps.includes(name)) pendingDeps.push(name);
+        };
+        if (latestItem?.type === 'text') {
+          addIfPending((latestItem as any).data);
+          const content = (latestItem as any).content;
+          if (typeof content === 'string') {
+            const matches = content.match(/\$\{([^}]+)\}/g) || [];
+            for (const m of matches) {
+              const root = m.slice(2, -1).trim().split('.')[0];
+              addIfPending(root);
+            }
+          }
+        } else if (latestItem?.type === 'heading') {
+          ['topText','mainText'].forEach((k) => {
+            const val = (latestItem as any)[k];
+            if (typeof val === 'string') {
+              const matches = val.match(/\$\{([^}]+)\}/g) || [];
+              for (const m of matches) {
+                const root = m.slice(2, -1).trim().split('.')[0];
+                addIfPending(root);
+              }
+            }
+          });
+        } else if (latestItem?.type === 'card-stack' || latestItem?.type === 'select-card-stack') {
+          addIfPending((latestItem as any).data);
+        } else if (latestItem?.type === 'page') {
+          ['title','content'].forEach((k) => {
+            const val = (latestItem as any)[k];
+            if (typeof val === 'string') {
+              const matches = val.match(/\$\{([^}]+)\}/g) || [];
+              for (const m of matches) {
+                const root = m.slice(2, -1).trim().split('.')[0];
+                addIfPending(root);
+              }
+            }
+          });
+        }
+
+        if (pendingDeps.length > 0) {
+          // Hide content until variables are ready and remember to resume
+          waitingForVarsRef.current = new Set(pendingDeps);
+          gsap.set(latestElement, { opacity: 0 });
+          return;
+        }
+
         // Animate the new block only once (avoid StrictMode double-run)
         if (animatedIndicesRef.current.has(latestIndex)) {
           // Ensure visible state in case a previous setup hid it
@@ -872,7 +929,7 @@ export default function Player({ data }: PlayerProps) {
           gsap.set(latestElement, { opacity: 1 });
         }
 
-        // Auto-scroll to center the latest text
+        // Auto-scroll to center the latest text (only after content is ready)
         let nonBgBlockCount = 0;
         for (let i = 0; i < latestIndex; i++) {
           if (isBlockVisible(displayedItems[i])) {
@@ -898,7 +955,7 @@ export default function Player({ data }: PlayerProps) {
         }
       }
     }
-  }, [displayedItems]);
+  }, [displayedItems, Object.keys(variables || {}).join('|')]);
 
   // Handle opacity animations for blocks (dim true/false)
   useLayoutEffect(() => {

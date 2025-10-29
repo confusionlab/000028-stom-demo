@@ -194,7 +194,9 @@ export class FlowEngine {
       // If transition references pending variables, wait
       const transitionDeps = this.getTransitionDependencies(node.next);
       const pendingDeps = transitionDeps.filter((v) => this.state.variables[v]?.status === 'pending');
+      console.log('[FlowEngine] Transition deps:', transitionDeps, 'pending:', pendingDeps);
       if (pendingDeps.length > 0) {
+        console.log('[FlowEngine] Waiting for transition variables:', pendingDeps);
         return { blocks: [], nextNode: this.state.currentNode, needsInput: false, waiting: true, waitingOn: pendingDeps };
       }
       const nextNode = this.evaluateTransition(node.next);
@@ -239,12 +241,6 @@ export class FlowEngine {
       } catch (err) {
         console.error('[FlowEngine] AI processing error:', err);
       }
-    }
-
-    // If the current block depends on pending variables, wait before emitting it
-    const blockPending = this.getBlockPendingDependencies(block);
-    if (blockPending.length > 0) {
-      return { blocks: [], nextNode: this.state.currentNode, needsInput: false, waiting: true, waitingOn: blockPending };
     }
 
     // Check if block needs user input using metadata
