@@ -100,6 +100,26 @@ export default function FlowEditorSidebar(props: Props) {
     el.style.height = `${el.scrollHeight}px`;
   };
 
+  // Auto-resize all textareas when blocks change
+  React.useEffect(() => {
+    if (!selectedNode) return;
+    const timer = setTimeout(() => {
+      const textareas = document.querySelectorAll('textarea[data-auto-resize="true"]');
+      textareas.forEach((el) => autoResizeTextarea(el as HTMLTextAreaElement));
+    }, 10);
+    return () => clearTimeout(timer);
+  }, [selectedNodeId, selectedNode?.blocks]);
+
+  // Also auto-resize when sidebar width changes (during drag resize)
+  React.useEffect(() => {
+    const onSidebarResize = () => {
+      const textareas = document.querySelectorAll('textarea[data-auto-resize="true"]');
+      textareas.forEach((el) => autoResizeTextarea(el as HTMLTextAreaElement));
+    };
+    window.addEventListener('flow-editor:sidebar-resized', onSidebarResize as EventListener);
+    return () => window.removeEventListener('flow-editor:sidebar-resized', onSidebarResize as EventListener);
+  }, []);
+
   const updateBlock = (index: number, patch: Partial<Block>) => {
     if (!selectedNode) return;
     const blocks = selectedNode.blocks.slice();
@@ -336,6 +356,7 @@ export default function FlowEditorSidebar(props: Props) {
                           {b.type === 'text' && (
                             <div className="space-y-2">
                               <textarea 
+                                data-auto-resize="true"
                                 className="w-full border rounded px-2 py-1 overflow-hidden resize-none"
                                 value={b.content || ''}
                                 onChange={(e)=>{ updateBlock(i,{ content: e.target.value }); autoResizeTextarea(e.currentTarget); }}
@@ -417,6 +438,7 @@ export default function FlowEditorSidebar(props: Props) {
                           {b.type === 'ai-process' && (
                             <div className="space-y-2">
                               <textarea 
+                                data-auto-resize="true"
                                 className="w-full border rounded px-2 py-1 overflow-hidden resize-none"
                                 value={b.prompt}
                                 onChange={(e)=>{ updateBlock(i,{ prompt: e.target.value }); autoResizeTextarea(e.currentTarget); }}
@@ -435,6 +457,7 @@ export default function FlowEditorSidebar(props: Props) {
                           {b.type === 'ai-branch' && (
                             <div className="space-y-2">
                               <textarea 
+                                data-auto-resize="true"
                                 className="w-full border rounded px-2 py-1 overflow-hidden resize-none"
                                 value={b.prompt}
                                 onChange={(e)=>{ updateBlock(i,{ prompt: e.target.value }); autoResizeTextarea(e.currentTarget); }}
@@ -457,6 +480,7 @@ export default function FlowEditorSidebar(props: Props) {
                               </select>
                               <input className="w-full border rounded px-2 py-1" value={b.title || ''} onChange={(e)=>updateBlock(i,{ title: e.target.value })} placeholder="title"/>
                               <textarea 
+                                data-auto-resize="true"
                                 className="w-full border rounded px-2 py-1 overflow-hidden resize-none"
                                 value={b.content || ''}
                                 onChange={(e)=>{ updateBlock(i,{ content: e.target.value }); autoResizeTextarea(e.currentTarget); }}

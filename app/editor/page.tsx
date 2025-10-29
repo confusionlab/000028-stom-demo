@@ -753,6 +753,8 @@ function ResizableSidebar({
       if (!isResizing) return;
       const newWidth = Math.min(Math.max(e.clientX, 240), 1000); // clamp between 240px and 1000px
       setWidth(newWidth);
+      // Notify listeners (e.g., sidebar textareas) to recalc layout-based heights
+      window.dispatchEvent(new CustomEvent('flow-editor:sidebar-resized', { detail: { width: newWidth } }));
     };
     const onMouseUp = () => setIsResizing(false);
     if (isResizing) {
