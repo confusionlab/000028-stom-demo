@@ -6,7 +6,7 @@ import { SplitText } from "gsap/SplitText";
 import { ScrollToPlugin } from "gsap/ScrollToPlugin";
 import { convertFromRaw } from 'draft-js';
 import { useParams, useRouter } from 'next/navigation';
-import { useMutation } from 'convex/react';
+import { useMutation, useAction } from 'convex/react';
 import { api } from '@/convex/_generated/api';
 import { TextBlock, HeadingBlock, TextInputBlock, CardStackBlock, SelectCardStackBlock, BackgroundBlock } from './blocks';
 import DebugModal from './DebugModal';
@@ -39,6 +39,7 @@ export default function Player({ data }: PlayerProps) {
   // Convex hooks
   const createSession = useMutation(api.sessions.create);
   const updateSession = useMutation(api.sessions.update);
+  const processWithAIAction = useAction(api.ai.processText);
   
   // Convex session ID tracking (no manual save button needed - auto-save handles it)
   // Check if sessionId is a Convex ID (starts with specific pattern) or initialize from localStorage
@@ -402,23 +403,11 @@ export default function Player({ data }: PlayerProps) {
     if (!flowEngineRef.current) return;
     
     try {
-      const response = await fetch('/api/ai/process', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          prompt: aiConfig.prompt,
-          inputData: inputData,
-          variables: flowEngineRef.current.getState().variables
-        }),
+      const result = await processWithAIAction({
+        prompt: aiConfig.prompt,
+        inputData: inputData,
+        variables: flowEngineRef.current.getState().variables
       });
-
-      if (!response.ok) {
-        throw new Error(`API request failed: ${response.status} ${response.statusText}`);
-      }
-
-      const result = await response.json();
       
       if (result.success && result.data !== undefined) {
         // Store in flow engine
@@ -442,7 +431,7 @@ export default function Player({ data }: PlayerProps) {
         setVariables({ ...engineState.variables });
       }
     }
-  }, []);
+  }, [processWithAIAction]);
 
   const processBulletPointsData = (rawInput: string, dataFormat: "text" | "array" | "kv" = "text") => {
     try {
