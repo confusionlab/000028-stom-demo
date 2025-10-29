@@ -4,6 +4,7 @@ import React from 'react';
 import { parseMarkdown } from '../../lib/markdown';
 import BlockWrapper from './BlockWrapper';
 import { interpolateVariables } from '../../lib/variableInterpolation';
+import { VariableStatus } from '../../lib/asyncAIService';
 
 // Type for values that can be stored in variables (supports nested structures)
 // Using json-serializable types with eslint-disable to allow for flexible nested structures
@@ -13,7 +14,7 @@ type VariableValue = string | number | boolean | null | undefined | any[] | Reco
 interface TextBlockProps {
   content?: string;
   data?: string;
-  variables?: Record<string, VariableValue>;
+  variables?: Record<string, VariableStatus>;
   textColor?: 'white' | 'black';
 }
 
@@ -128,10 +129,25 @@ export default function TextBlock({ content, data, variables, textColor = 'black
 
   const getDisplayContent = () => {
     if (data && variables) {
-      const dataValue = variables[data];
-      if (dataValue === undefined || dataValue === null) {
+      const variableStatus = variables[data];
+      if (!variableStatus) {
         return null; // Return null to indicate loading
       }
+
+      // Handle different variable statuses
+      if (variableStatus.status === 'pending') {
+        return null; // Show loading state
+      }
+
+      if (variableStatus.status === 'error') {
+        return `Error: ${variableStatus.value}`;
+      }
+
+      if (variableStatus.status !== 'ready') {
+        return null; // Unknown status, show loading
+      }
+
+      const dataValue = variableStatus.value;
 
       // If the value is already an object, format it directly
       // If it's a string, check if it contains JSON (possibly wrapped in markdown code fences)
@@ -164,7 +180,7 @@ export default function TextBlock({ content, data, variables, textColor = 'black
   };
 
   const displayContent = getDisplayContent();
-  const isLoading = data && (!variables || variables[data] === undefined || variables[data] === null);
+  const isLoading = data && (!variables || !variables[data] || variables[data].status === 'pending');
   
   // Clean up markdown code fences (```json ... ```) that AI might return
   const cleanContent = React.useMemo(() => {
@@ -188,7 +204,11 @@ export default function TextBlock({ content, data, variables, textColor = 'black
   // Apply variable interpolation to the content
   const interpolatedContent = React.useMemo(() => {
     if (!cleanContent) return "";
-    return interpolateVariables(cleanContent, variables);
+    // Convert VariableStatus to legacy format for interpolation
+    const legacyVariables = variables ? Object.fromEntries(
+      Object.entries(variables).map(([key, status]) => [key, status.value])
+    ) : undefined;
+    return interpolateVariables(cleanContent, legacyVariables);
   }, [cleanContent, variables]);
 
   // Show loading state if waiting for AI/variable

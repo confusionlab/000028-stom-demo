@@ -6,14 +6,6 @@
 import { z } from 'zod';
 
 /**
- * AI Processing Configuration Schema
- */
-export const aiProcessingConfigSchema = z.object({
-  prompt: z.string().describe('Prompt to send to AI for processing'),
-  data: z.string().describe('Key in the data object where the AI result will be stored'),
-});
-
-/**
  * AI Response Configuration Schema for structured outputs
  */
 export const aiResponseConfigSchema = z.object({
@@ -59,7 +51,6 @@ export const textInputBlockSchema = baseBlockSchema.extend({
   inputType: z.enum(['bullet-points', 'paragraph', 'single-line']).describe('Type of input field'),
   data: z.string().describe('Key in data object where user input will be stored'),
   dataFormat: z.enum(['text', 'array', 'kv']).optional().describe('Format to store data: text (plain text), array (array of lines), kv (key-value pairs)'),
-  ai: aiProcessingConfigSchema.optional().describe('Optional AI processing configuration to process input before storing'),
 });
 
 /**
@@ -262,7 +253,6 @@ export const sessionDataSchema = z.object({
 );
 
 // Export inferred types
-export type AIProcessingConfig = z.infer<typeof aiProcessingConfigSchema>;
 export type AIResponseConfig = z.infer<typeof aiResponseConfigSchema>;
 export type HeadingBlock = z.infer<typeof headingBlockSchema>;
 export type TextBlock = z.infer<typeof textBlockSchema>;

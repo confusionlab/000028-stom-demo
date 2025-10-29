@@ -24,7 +24,6 @@
 
 // Re-export types from schemas for backwards compatibility
 export type {
-  AIProcessingConfig,
   AIResponseConfig,
   HeadingBlock,
   TextBlock,

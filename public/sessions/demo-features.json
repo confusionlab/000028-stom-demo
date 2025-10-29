@@ -61,11 +61,14 @@
           "prompt": "Describe your problem in detail. What makes it challenging?",
           "inputType": "paragraph",
           "data": "problem_description",
-          "dataFormat": "text",
-          "ai": {
-            "prompt": "Analyze the following problem description and identify: 1) The core issue, 2) Potential underlying causes (list 2-3), 3) One encouraging insight. Format as a brief structured response.",
-            "data": "problem_analysis"
-          }
+          "dataFormat": "text"
+        },
+        {
+          "type": "ai-process",
+          "prompt": "Analyze the following problem description and identify: 1) The core issue, 2) Potential underlying causes (list 2-3), 3) One encouraging insight. Format as a brief structured response.",
+          "dataRead": "problem_description",
+          "dataWrite": "problem_analysis",
+          "outputType": "text"
         }
       ],
       "next": {
@@ -274,11 +277,14 @@
           "prompt": "What would success look like? What outcome are you seeking?",
           "inputType": "paragraph",
           "data": "success_vision",
-          "dataFormat": "text",
-          "ai": {
-            "prompt": "Is this success vision specific, measurable, and actionable? Rate clarity 1-10. If score is 7 or above, respond with 'READY'. If below 7, provide one suggestion for improvement. Format: 'Score: X/10. [Suggestion or READY]'",
-            "data": "vision_feedback"
-          }
+          "dataFormat": "text"
+        },
+        {
+          "type": "ai-process",
+          "prompt": "Is this success vision specific, measurable, and actionable? Rate clarity 1-10. If score is 7 or above, respond with 'READY'. If below 7, provide one suggestion for improvement. Format: 'Score: X/10. [Suggestion or READY]'",
+          "dataRead": "success_vision",
+          "dataWrite": "vision_feedback",
+          "outputType": "text"
         },
         {
           "type": "text",

@@ -8,12 +8,13 @@ import { evaluateCondition } from './conditionEvaluator';
 import { interpolateVariables } from './variableInterpolation';
 import { openaiService } from './openai';
 import { requiresUserInput as blockRequiresInput, getBlockMetadata } from './blockMetadata';
+import { asyncAIService, VariableStatus, AITask } from './asyncAIService';
 
 export interface FlowState {
   currentNode: string;
   callStack: string[];
   loopStates: Record<string, { iterations: number; targetNode: string }>;
-  variables: Record<string, any>;
+  variables: Record<string, VariableStatus>;
   pages: Record<string, any>;
 }
 
@@ -36,12 +37,26 @@ export class FlowEngine {
       currentNode: session.metadata.currentNode || session.startNode,
       callStack: session.metadata.callStack || [],
       loopStates: session.metadata.loopStates || {},
-      variables: { ...session.variables },
+      variables: this.convertLegacyVariables(session.variables),
       pages: { ...session.pages },
     };
     // Initialize block index - resume from saved position if available
     this.currentNodeBlockIndex = session.metadata.currentNodeBlockIndex || 0;
     this.inputBlockProcessed.clear();
+  }
+
+  /**
+   * Convert legacy variables to new VariableStatus format
+   */
+  private convertLegacyVariables(legacyVariables: Record<string, any>): Record<string, VariableStatus> {
+    const converted: Record<string, VariableStatus> = {};
+    for (const [key, value] of Object.entries(legacyVariables)) {
+      converted[key] = {
+        value,
+        status: 'ready',
+      };
+    }
+    return converted;
   }
 
   /**
@@ -113,7 +128,7 @@ export class FlowEngine {
   getSessionData(): SessionData {
     return {
       ...this.session,
-      variables: this.state.variables,
+      variables: this.convertToLegacyVariables(this.state.variables),
       pages: this.state.pages,
       metadata: {
         ...this.session.metadata,
@@ -124,6 +139,70 @@ export class FlowEngine {
         updated: Date.now(),
       },
     };
+  }
+
+  /**
+   * Convert VariableStatus format back to legacy format for session storage
+   */
+  private convertToLegacyVariables(variables: Record<string, VariableStatus>): Record<string, any> {
+    const legacy: Record<string, any> = {};
+    for (const [key, status] of Object.entries(variables)) {
+      legacy[key] = status.value;
+    }
+    return legacy;
+  }
+
+  /**
+   * Get variable value (backward compatibility)
+   */
+  getVariableValue(key: string): any {
+    const status = this.state.variables[key];
+    return status ? status.value : undefined;
+  }
+
+  /**
+   * Get variable status
+   */
+  getVariableStatus(key: string): VariableStatus | undefined {
+    return this.state.variables[key];
+  }
+
+  /**
+   * Set variable as ready
+   */
+  setVariableReady(key: string, value: any): void {
+    this.state.variables[key] = {
+      value,
+      status: 'ready',
+    };
+  }
+
+  /**
+   * Set variable as pending
+   */
+  setVariablePending(key: string, aiTask?: AITask): void {
+    this.state.variables[key] = {
+      value: null,
+      status: 'pending',
+      aiTask,
+    };
+  }
+
+  /**
+   * Set variable as error
+   */
+  setVariableError(key: string, error: string): void {
+    this.state.variables[key] = {
+      value: error,
+      status: 'error',
+    };
+  }
+
+  /**
+   * Set variable (backward compatibility)
+   */
+  setVariable(key: string, value: any): void {
+    this.setVariableReady(key, value);
   }
 
   /**
@@ -169,9 +248,11 @@ export class FlowEngine {
     const blockMeta = getBlockMetadata(block);
     if (blockMeta.isAIProcessing) {
       // Start AI processing but don't await - let it run in background
-      this.processAIBlock(block).catch(err => {
+      try {
+        this.processAIBlock(block);
+      } catch (err) {
         console.error('[FlowEngine] AI processing error:', err);
-      });
+      }
     }
 
     // Check if block needs user input using metadata
@@ -299,69 +380,62 @@ export class FlowEngine {
   }
 
   /**
-   * Process AI block (ai-process or ai-branch)
+   * Process AI block (ai-process or ai-branch) - Non-blocking
    */
-  private async processAIBlock(block: Block): Promise<void> {
+  private processAIBlock(block: Block): void {
     if (block.type === 'ai-process') {
       // Read input data
-      const inputData = this.state.variables[block.dataRead];
-      if (inputData === undefined) {
-        console.warn(`Variable ${block.dataRead} not found for AI processing`);
+      const inputDataStatus = this.state.variables[block.dataRead];
+      if (!inputDataStatus || inputDataStatus.status !== 'ready') {
+        console.warn(`Variable ${block.dataRead} not found or not ready for AI processing`);
         return;
       }
 
-      // Interpolate prompt with variables
-      const prompt = interpolateVariables(block.prompt, this.state.variables);
-      
-      // Process with AI
-      const result = await openaiService.processText(
-        prompt,
-        typeof inputData === 'string' ? inputData : JSON.stringify(inputData),
-        this.state.variables
-      );
+      // Set output variable as pending immediately
+      this.setVariablePending(block.dataWrite);
 
-      if (result.success && result.data !== undefined) {
-        // Store result
-        if (block.outputType === 'json' && typeof result.data === 'string') {
-          try {
-            this.state.variables[block.dataWrite] = JSON.parse(result.data);
-          } catch {
-            this.state.variables[block.dataWrite] = result.data;
-          }
-        } else {
-          this.state.variables[block.dataWrite] = result.data;
-        }
-      }
+      // Queue AI task (non-blocking)
+      asyncAIService.queueAITask({
+        prompt: block.prompt,
+        dataRead: block.dataRead,
+        dataWrite: block.dataWrite,
+        outputType: block.outputType || 'text',
+      }, this.convertToLegacyVariables(this.state.variables)).then(() => {
+        // AI completed - variable will be updated by asyncAIService
+        console.log(`AI processing completed for ${block.dataWrite}`);
+      }).catch((error) => {
+        console.error(`AI processing failed for ${block.dataWrite}:`, error);
+        this.setVariableError(block.dataWrite, error.message || 'AI processing failed');
+      });
+
     } else if (block.type === 'ai-branch') {
       // Read input data
-      const inputData = this.state.variables[block.dataRead];
-      if (inputData === undefined) {
-        console.warn(`Variable ${block.dataRead} not found for AI branching`);
+      const inputDataStatus = this.state.variables[block.dataRead];
+      if (!inputDataStatus || inputDataStatus.status !== 'ready') {
+        console.warn(`Variable ${block.dataRead} not found or not ready for AI branching`);
         return;
       }
+
+      // Set output variable as pending immediately
+      this.setVariablePending(block.dataWrite);
 
       // Create classification prompt
       const optionsList = block.options.map((opt, i) => `${i + 1}. ${opt}`).join('\n');
-      const prompt = `${block.prompt}\n\nOptions:\n${optionsList}\n\nRespond with ONLY the option name (e.g., "${block.options[0]}"). Input: ${typeof inputData === 'string' ? inputData : JSON.stringify(inputData)}`;
+      const prompt = `${block.prompt}\n\nOptions:\n${optionsList}\n\nRespond with ONLY the option name (e.g., "${block.options[0]}"). Input: ${typeof inputDataStatus.value === 'string' ? inputDataStatus.value : JSON.stringify(inputDataStatus.value)}`;
 
-      const result = await openaiService.processText(
+      // Queue AI task (non-blocking)
+      asyncAIService.queueAITask({
         prompt,
-        typeof inputData === 'string' ? inputData : JSON.stringify(inputData),
-        this.state.variables
-      );
-
-      if (result.success && result.data) {
-        const classification = typeof result.data === 'string' 
-          ? result.data.trim() 
-          : JSON.stringify(result.data);
-        
-        // Match to one of the options (case-insensitive)
-        const matched = block.options.find(
-          opt => opt.toLowerCase() === classification.toLowerCase()
-        ) || block.options[0]; // Default to first option if no match
-
-        this.state.variables[block.dataWrite] = matched;
-      }
+        dataRead: block.dataRead,
+        dataWrite: block.dataWrite,
+        outputType: 'text',
+      }, this.convertToLegacyVariables(this.state.variables)).then(() => {
+        // AI completed - variable will be updated by asyncAIService
+        console.log(`AI branching completed for ${block.dataWrite}`);
+      }).catch((error) => {
+        console.error(`AI branching failed for ${block.dataWrite}:`, error);
+        this.setVariableError(block.dataWrite, error.message || 'AI branching failed');
+      });
     }
   }
 
@@ -376,10 +450,10 @@ export class FlowEngine {
     if (block.action === 'create' || block.action === 'update') {
       // Interpolate content with variables
       const content = block.content 
-        ? interpolateVariables(block.content, this.state.variables)
+        ? interpolateVariables(block.content, this.convertToLegacyVariables(this.state.variables))
         : '';
       const title = block.title 
-        ? interpolateVariables(block.title, this.state.variables)
+        ? interpolateVariables(block.title, this.convertToLegacyVariables(this.state.variables))
         : block.pageId;
 
       if (this.state.pages[block.pageId]) {

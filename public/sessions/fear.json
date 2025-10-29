@@ -61,11 +61,14 @@
       "prompt": "Dump every fear that has consumed your mind in the past few days. Tiny, irrational, big, existential, anything.",
       "inputType": "bullet-points",
       "data": "fears",
-      "dataFormat": "array",
-      "ai": {
-        "prompt": "Based on ${fears}, pick the three most important ones and explain why each was significant.",
-        "data": "fear_helpful_situations_processed"
-      }
+      "dataFormat": "array"
+    },
+    {
+      "type": "ai-process",
+      "prompt": "Based on ${fears}, pick the three most important ones and explain why each was significant.",
+      "dataRead": "fears",
+      "dataWrite": "fear_helpful_situations_processed",
+      "outputType": "text"
     },
     
     {

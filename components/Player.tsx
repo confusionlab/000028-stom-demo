@@ -6,16 +6,16 @@ import { SplitText } from "gsap/SplitText";
 import { ScrollToPlugin } from "gsap/ScrollToPlugin";
 import { convertFromRaw } from 'draft-js';
 import { useParams, useRouter } from 'next/navigation';
-import { useMutation, useAction } from 'convex/react';
+import { useMutation } from 'convex/react';
 import { api } from '@/convex/_generated/api';
 import { TextBlock, HeadingBlock, TextInputBlock, CardStackBlock, SelectCardStackBlock, BackgroundBlock } from './blocks';
 import DebugModal from './DebugModal';
 import PagesSidebar from './PagesSidebar';
 import { getContrastColor } from '../lib/contrast';
-import { Block, SessionData, AIProcessingConfig } from '../types/blocks';
+import { Block, SessionData } from '../types/blocks';
 import { FlowEngine } from '../lib/flowEngine';
-import { interpolateVariables } from '../lib/variableInterpolation';
-import { isBlockVisible, requiresUserInput, isAutoAdvanceable } from '../lib/blockMetadata';
+import { isBlockVisible } from '../lib/blockMetadata';
+import { asyncAIService, VariableStatus } from '../lib/asyncAIService';
 
 // Register GSAP plugins
 gsap.registerPlugin(SplitText, ScrollToPlugin);
@@ -40,7 +40,6 @@ export default function Player({ data }: PlayerProps) {
   // Convex hooks
   const createSession = useMutation(api.sessions.create);
   const updateSession = useMutation(api.sessions.update);
-  const processWithAIAction = useAction(api.ai.processText);
   
   // Convex session ID tracking (no manual save button needed - auto-save handles it)
   // Check if sessionId is a Convex ID (starts with specific pattern) or initialize from localStorage
@@ -216,7 +215,7 @@ export default function Player({ data }: PlayerProps) {
         
         // Update variables from engine
         const engineState = flowEngineRef.current.getState();
-        setVariables({ ...engineState.variables });
+        setVariables(convertEngineVariables(engineState.variables));
         setPages({ ...engineState.pages });
         
         // Update session data and auto-save
@@ -289,7 +288,7 @@ export default function Player({ data }: PlayerProps) {
             setDisplayedItems(prev => [...prev, block]);
             
             const engineState = flowEngineRef.current.getState();
-            setVariables({ ...engineState.variables });
+            setVariables(convertEngineVariables(engineState.variables));
             setPages({ ...engineState.pages });
             
             const updatedSession = flowEngineRef.current.getSessionData();
@@ -354,7 +353,7 @@ export default function Player({ data }: PlayerProps) {
           setDisplayedItems(prev => [...prev, block]);
           // Sync engine state
           const engineState = flowEngineRef.current.getState();
-          setVariables({ ...engineState.variables });
+          setVariables(convertEngineVariables(engineState.variables));
           setPages({ ...engineState.pages });
           const updatedSession = flowEngineRef.current.getSessionData();
           setSessionData(updatedSession);
@@ -505,7 +504,14 @@ export default function Player({ data }: PlayerProps) {
   }, []);
 
   const [displayedItems, setDisplayedItems] = useState<Block[]>([]);
-  const [variables, setVariables] = useState<Record<string, any>>(sessionData.variables || {});
+  const [variables, setVariables] = useState<Record<string, VariableStatus>>(() => {
+    // Convert legacy variables to VariableStatus format
+    const converted: Record<string, VariableStatus> = {};
+    for (const [key, value] of Object.entries(sessionData.variables || {})) {
+      converted[key] = { value, status: 'ready' };
+    }
+    return converted;
+  });
   const [pages, setPages] = useState<Record<string, any>>(sessionData.pages || {});
   const [isWaitingForInput, setIsWaitingForInput] = useState(false);
   const [currentInput, setCurrentInput] = useState("");
@@ -527,6 +533,31 @@ export default function Player({ data }: PlayerProps) {
   const animatedIndicesRef = useRef<Set<number>>(new Set());
   const pendingAdvanceRef = useRef(false);
   const autoAdvanceOnEnterRef = useRef(false);
+
+  // Helper function to convert engine state variables to VariableStatus format
+  const convertEngineVariables = (engineVariables: Record<string, VariableStatus>): Record<string, VariableStatus> => {
+    return { ...engineVariables };
+  };
+
+  // Subscribe to AsyncAIService for variable updates
+  useEffect(() => {
+    const unsubscribeFunctions: (() => void)[] = [];
+    
+    // Subscribe to all current variables
+    Object.keys(variables).forEach(variableName => {
+      const unsubscribe = asyncAIService.subscribeToVariable(variableName, (status) => {
+        setVariables(prev => ({
+          ...prev,
+          [variableName]: status
+        }));
+      });
+      unsubscribeFunctions.push(unsubscribe);
+    });
+
+    return () => {
+      unsubscribeFunctions.forEach(unsubscribe => unsubscribe());
+    };
+  }, [variables]);
 
   const setAnimatingTrue = () => {
     animatingCountRef.current += 1;
@@ -566,39 +597,6 @@ export default function Player({ data }: PlayerProps) {
     }
   }, [displayedItems]);
 
-  const processWithAI = React.useCallback(async (inputData: string, aiConfig: AIProcessingConfig) => {
-    if (!flowEngineRef.current) return;
-    
-    try {
-      const result = await processWithAIAction({
-        prompt: aiConfig.prompt,
-        inputData: inputData,
-        variables: flowEngineRef.current.getState().variables
-      });
-      
-      if (result.success && result.data !== undefined) {
-        // Store in flow engine
-        flowEngineRef.current.setVariable(aiConfig.data, result.data);
-        // Update local state
-        const engineState = flowEngineRef.current.getState();
-        setVariables({ ...engineState.variables });
-      } else {
-        console.error('AI processing failed:', result.error);
-        // Fallback to saving original input data
-        flowEngineRef.current.setVariable(aiConfig.data, inputData);
-        const engineState = flowEngineRef.current.getState();
-        setVariables({ ...engineState.variables });
-      }
-    } catch (error) {
-      console.error('AI processing error:', error);
-      // Fallback to saving original input data
-      if (flowEngineRef.current) {
-        flowEngineRef.current.setVariable(aiConfig.data, inputData);
-        const engineState = flowEngineRef.current.getState();
-        setVariables({ ...engineState.variables });
-      }
-    }
-  }, [processWithAIAction]);
 
   const processBulletPointsData = (rawInput: string, dataFormat: "text" | "array" | "kv" = "text") => {
     try {
@@ -659,18 +657,10 @@ export default function Player({ data }: PlayerProps) {
                     console.error('Auto-save failed:', err);
                   });
                   
-                  // Process with AI if configured (non-blocking)
-                  if (lastItem.ai) {
-                    // Start AI processing but don't wait - let it run in background
-                    processWithAI(currentInput, lastItem.ai).catch(err => {
-                      console.error('AI processing error:', err);
-                    });
-                  }
-                  
                   // Continue flow after input - make this instant
-            setIsWaitingForInput(false);
-            setCurrentInput("");
-            
+                  setIsWaitingForInput(false);
+                  setCurrentInput("");
+                  
                   // Immediately advance block index and load next block
                   // This should feel instant - no waiting for AI
                   flowEngineRef.current.advanceBlockIndex();
@@ -697,7 +687,7 @@ export default function Player({ data }: PlayerProps) {
 
     window.addEventListener("keydown", handleKeyPress as any);
     return () => window.removeEventListener("keydown", handleKeyPress as any);
-  }, [isWaitingForInput, currentInput, displayedItems, loadNextBlocks, processWithAI]);
+  }, [isWaitingForInput, currentInput, displayedItems, loadNextBlocks]);
 
 
   // Auto-focus input when waiting for input
@@ -978,7 +968,7 @@ export default function Player({ data }: PlayerProps) {
             prompt={item.prompt!}
             inputType={item.inputType!}
             data={item.data!}
-            value={isActive ? currentInput : (typeof variables[item.data!] === 'string' ? variables[item.data!] as string : "")}
+            value={isActive ? currentInput : (variables[item.data!]?.value || "")}
             onChange={setCurrentInput}
             isActive={isActive}
             suppressUntilTs={suppressEnterUntilRef.current}
@@ -1004,7 +994,7 @@ export default function Player({ data }: PlayerProps) {
               if (writeKey && flowEngineRef.current) {
                 flowEngineRef.current.setVariable(writeKey, selected.map(c => c.textContent));
                 const engineState = flowEngineRef.current.getState();
-                setVariables({ ...engineState.variables });
+                setVariables(convertEngineVariables(engineState.variables));
                 
                 // Continue flow
                 loadNextBlocks();
