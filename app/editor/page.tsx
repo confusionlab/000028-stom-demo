@@ -675,6 +675,14 @@ export default function EditorPage() {
             onEdgesChange={onEdgesChange}
             onConnect={onConnect}
             onNodeClick={(_, node) => setSelectedNodeId(node.id)}
+            onPaneClick={() => setSelectedNodeId(null)}
+            onSelectionChange={({ nodes }) => {
+              if (nodes.length === 1) {
+                setSelectedNodeId(nodes[0].id);
+              } else if (nodes.length === 0) {
+                setSelectedNodeId(null);
+              }
+            }}
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}
             fitView
