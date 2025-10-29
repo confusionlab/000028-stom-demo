@@ -82,22 +82,6 @@ export default function FlowEditorNode({ data }: NodeProps<FlowEditorNodeData>) 
     return block.type.replace(/-/g, " ");
   };
 
-  const getTransitionLabel = () => {
-    const transition = node.next;
-    switch (transition.type) {
-      case "jump":
-        return `→ ${transition.target}`;
-      case "conditional":
-        return `? ${transition.conditions.length} branches`;
-      case "loop":
-        return `⟲ ${transition.target}`;
-      case "return":
-        return "↩ return";
-      case "end":
-        return "⏹ end";
-    }
-  };
-
   return (
     <div
       className={`bg-white border-2 rounded-lg shadow-lg min-w-[250px] ${
@@ -158,11 +142,6 @@ export default function FlowEditorNode({ data }: NodeProps<FlowEditorNodeData>) 
           )}
         </div>
 
-        <div className="mt-3 pt-3 border-t text-xs">
-          <div className="font-mono text-xs bg-blue-50 px-2 py-1 rounded">
-            {getTransitionLabel()}
-          </div>
-        </div>
       </div>
 
       {/* Handles on all 4 sides - ReactFlow will automatically use the closest ones */}
