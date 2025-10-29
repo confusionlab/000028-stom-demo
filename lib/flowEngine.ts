@@ -293,6 +293,8 @@ export class FlowEngine {
     }
     // Reset block index when moving to new node
     this.currentNodeBlockIndex = 0;
+    // Clear processed input tracking when entering a node (ensures inputs show on loop re-entry)
+    this.inputBlockProcessed.clear();
   }
 
 
