@@ -42,8 +42,29 @@ export default function Player({ data }: PlayerProps) {
   // Save state
   const [isSaving, setIsSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
-  const [convexSessionId, setConvexSessionId] = useState<string | null>(null);
+  // Check if sessionId is a Convex ID (starts with specific pattern) or initialize from localStorage
+  const [convexSessionId, setConvexSessionId] = useState<string | null>(() => {
+    // If sessionId looks like a Convex ID (not a template name like "frustration"), use it
+    const isConvexId = sessionId && sessionId.length > 20 && !sessionId.includes('.');
+    if (isConvexId) return sessionId;
+    // For template sessions, don't use localStorage - we want to create new sessions
+    // Only check localStorage if we're resuming a saved Convex session
+    return null;
+  });
   const [isCreatingSession, setIsCreatingSession] = useState(false);
+  const convexSessionIdRef = useRef<string | null>(convexSessionId);
+  
+  // Sync ref with state
+  useEffect(() => {
+    convexSessionIdRef.current = convexSessionId;
+    if (convexSessionId) {
+      // Only store in localStorage if the sessionId is a Convex ID (not a template)
+      const isConvexId = sessionId && sessionId.length > 20 && !sessionId.includes('.');
+      if (isConvexId) {
+        localStorage.setItem(`convex_session_${sessionId}`, convexSessionId);
+      }
+    }
+  }, [convexSessionId, sessionId]);
 
   // Save function using Convex mutations
   const saveSessionProgress = async (session: SessionData, showMessage = false) => {
@@ -53,22 +74,42 @@ export default function Player({ data }: PlayerProps) {
     }
     
     try {
-      if (convexSessionId) {
-        // Update existing session
-        await updateSession({
-          id: convexSessionId as any,
-          startNode: session.startNode,
-          nodes: session.nodes,
-          variables: session.variables,
-          pages: session.pages,
-          metadata: session.metadata,
-        });
-        
-        if (showMessage) {
-          setSaveMessage('Updated!');
-          setTimeout(() => setSaveMessage(null), 2000);
+      // Use ref to get current value (handles async updates)
+      const currentConvexId = convexSessionIdRef.current || convexSessionId;
+      
+      if (currentConvexId) {
+        // Try to update existing session
+        try {
+          await updateSession({
+            id: currentConvexId as any,
+            startNode: session.startNode,
+            nodes: session.nodes,
+            variables: session.variables,
+            pages: session.pages,
+            metadata: session.metadata,
+          });
+          
+          if (showMessage) {
+            setSaveMessage('Updated!');
+            setTimeout(() => setSaveMessage(null), 2000);
+          }
+        } catch (updateError: any) {
+          // If update fails because session doesn't exist, create a new one
+          if (updateError?.message?.includes('nonexistent')) {
+            console.warn('Session not found, creating new one:', updateError);
+            // Clear the invalid ID and create new session
+            setConvexSessionId(null);
+            convexSessionIdRef.current = null;
+            localStorage.removeItem(`convex_session_${sessionId}`);
+            // Fall through to create new session
+          } else {
+            throw updateError;
+          }
         }
-      } else if (!isCreatingSession) {
+      }
+      
+      // Create new session if we don't have a valid ID
+      if (!convexSessionIdRef.current && !isCreatingSession) {
         // Create new session only if we don't have a Convex ID yet and aren't already creating one
         setIsCreatingSession(true);
         try {
@@ -87,9 +128,12 @@ export default function Player({ data }: PlayerProps) {
             },
           });
           
-          setConvexSessionId(created as any);
+          const newId = created as any;
+          setConvexSessionId(newId);
+          convexSessionIdRef.current = newId;
+          localStorage.setItem(`convex_session_${sessionId}`, newId);
           // Update URL to use the Convex ID
-          window.history.replaceState({}, '', `/sessions/${created as any}`);
+          window.history.replaceState({}, '', `/sessions/${newId}`);
           
           if (showMessage) {
             setSaveMessage('Created!');
