@@ -323,7 +323,7 @@ export class FlowEngine {
 
       case 'conditional':
         for (const condition of transition.conditions) {
-          if (evaluateCondition(condition.check, this.convertToLegacyVariables(this.state.variables))) {
+          if (evaluateCondition(condition.check, this.state.variables)) {
             return condition.target;
           }
         }
@@ -453,7 +453,7 @@ export class FlowEngine {
     // Check exit condition
     const shouldExit = evaluateCondition(
       transition.exitCondition,
-      this.convertToLegacyVariables(this.state.variables)
+      this.state.variables
     );
 
     if (shouldExit || loopState.iterations >= transition.maxIterations - 1) {
@@ -571,10 +571,10 @@ export class FlowEngine {
     if (block.action === 'create' || block.action === 'update') {
       // Interpolate content with variables
       const content = block.content 
-        ? interpolateVariables(block.content, this.convertToLegacyVariables(this.state.variables))
+        ? interpolateVariables(block.content, this.state.variables)
         : '';
       const title = block.title 
-        ? interpolateVariables(block.title, this.convertToLegacyVariables(this.state.variables))
+        ? interpolateVariables(block.title, this.state.variables)
         : block.pageId;
 
       if (this.state.pages[block.pageId]) {
