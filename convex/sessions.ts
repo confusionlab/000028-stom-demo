@@ -21,6 +21,8 @@ export const create = mutation({
     variables: v.optional(v.any()),
     pages: v.optional(v.any()),
     metadata: v.object({
+      title: v.optional(v.string()),
+      description: v.optional(v.string()),
       created: v.number(),
       updated: v.number(),
       currentNode: v.optional(v.string()),
@@ -50,6 +52,8 @@ export const update = mutation({
     variables: v.optional(v.any()),
     pages: v.optional(v.any()),
     metadata: v.optional(v.object({
+      title: v.optional(v.string()),
+      description: v.optional(v.string()),
       created: v.number(),
       updated: v.number(),
       currentNode: v.optional(v.string()),

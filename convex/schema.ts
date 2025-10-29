@@ -11,6 +11,8 @@ export default defineSchema({
     pages: v.optional(v.any()), // Editable pages
     // Metadata - indexed and queried frequently
     metadata: v.object({
+      title: v.optional(v.string()),
+      description: v.optional(v.string()),
       created: v.number(),
       updated: v.number(),
       currentNode: v.optional(v.string()),

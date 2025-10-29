@@ -414,6 +414,8 @@
   },
   "pages": {},
   "metadata": {
+    "title": "Problem Solving Workshop - Feature Demo",
+    "description": "A comprehensive demo showcasing all platform features including branching, AI processing, loops, and more",
     "created": 1704067200000,
     "updated": 1761700344444,
     "currentNode": "intro",
