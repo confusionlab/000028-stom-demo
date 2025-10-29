@@ -6,7 +6,7 @@ import { SplitText } from "gsap/SplitText";
 import { ScrollToPlugin } from "gsap/ScrollToPlugin";
 import { convertFromRaw } from 'draft-js';
 import { useParams, useRouter } from 'next/navigation';
-import { useMutation } from 'convex/react';
+import { useMutation, useAction } from 'convex/react';
 import { api } from '@/convex/_generated/api';
 import { TextBlock, HeadingBlock, TextInputBlock, CardStackBlock, SelectCardStackBlock, BackgroundBlock } from './blocks';
 import DebugModal from './DebugModal';
@@ -40,6 +40,12 @@ export default function Player({ data }: PlayerProps) {
   // Convex hooks
   const createSession = useMutation(api.sessions.create);
   const updateSession = useMutation(api.sessions.update);
+  const processWithAIAction = useAction(api.ai.processText);
+
+  // Initialize asyncAIService
+  useEffect(() => {
+    asyncAIService.init(processWithAIAction);
+  }, [processWithAIAction]);
   
   // Convex session ID tracking (no manual save button needed - auto-save handles it)
   // Check if sessionId is a Convex ID (starts with specific pattern) or initialize from localStorage
@@ -654,7 +660,12 @@ export default function Player({ data }: PlayerProps) {
               
                 // Save to flow engine
                 if (flowEngineRef.current) {
+                  console.log('[Player] Setting variable:', lastItem.data, 'to:', processedData);
                   flowEngineRef.current.setVariable(lastItem.data, processedData);
+                  
+                  // Debug: Check if variable was set correctly
+                  const variableStatus = flowEngineRef.current.getVariableStatus(lastItem.data);
+                  console.log('[Player] Variable status after setting:', variableStatus);
                   
                   // Auto-save after input
                   const sessionToSave = flowEngineRef.current.getSessionData();

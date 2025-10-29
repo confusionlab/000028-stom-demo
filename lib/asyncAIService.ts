@@ -4,213 +4,129 @@
  * Provides non-blocking AI processing with automatic variable management
  */
 
-import { openaiService } from './openai';
-import { interpolateVariables } from './variableInterpolation';
-
-export interface VariableStatus {
-  value: any;
-  status: 'ready' | 'pending' | 'error';
-  aiTask?: AITask;
-}
-
+// Define the structure for AI tasks
 export interface AITask {
-  id: string;
-  prompt: string;
-  inputData: string;
-  outputVariable: string;
-  outputType: 'text' | 'json';
-  variables: Record<string, any>;
-  onComplete?: (result: any) => void;
-  onError?: (error: string) => void;
-}
-
-export interface AIProcessingConfig {
   prompt: string;
   dataRead: string;
   dataWrite: string;
-  outputType?: 'text' | 'json';
+  outputType: 'text' | 'json';
 }
+
+// Define the status of a variable
+export interface VariableStatus {
+  value: any;
+  status: 'ready' | 'pending' | 'error';
+  aiTask?: AITask; // Optional: if this variable is being populated by an AI task
+}
+
+// Callback type for subscribers
+type VariableUpdateCallback = (status: VariableStatus) => void;
+
+// Type for the AI action
+type AIActionType = (args: {
+  prompt: string;
+  inputData: string;
+  variables: any;
+  outputType: string;
+}) => Promise<{ success: boolean; data?: any; error?: string }>;
 
 class AsyncAIService {
-  private taskQueue: AITask[] = [];
-  private activeTasks: Map<string, AITask> = new Map();
-  private variableCallbacks: Map<string, Set<(status: VariableStatus) => void>> = new Map();
-  private maxConcurrentTasks = 3;
+  private queue: AITask[] = [];
+  private isProcessing = false;
+  private variableSubscribers: Map<string, Set<VariableUpdateCallback>> = new Map();
+  private variableStates: Map<string, VariableStatus> = new Map(); // Cache variable states
 
-  /**
-   * Queue an AI task for processing
-   */
-  async queueAITask(config: AIProcessingConfig, variables: Record<string, any>): Promise<string> {
-    const taskId = `ai-task-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-    
-    // Get input data
-    const inputData = variables[config.dataRead];
-    if (inputData === undefined) {
-      throw new Error(`Variable ${config.dataRead} not found for AI processing`);
+  // Convex action for AI processing
+  private processAIAction: AIActionType | null = null;
+
+  // Initialize with the Convex action
+  public init(processAIAction: AIActionType) {
+    this.processAIAction = processAIAction;
+  }
+
+  // Subscribe to changes for a specific variable
+  public subscribeToVariable(variableName: string, callback: VariableUpdateCallback): () => void {
+    if (!this.variableSubscribers.has(variableName)) {
+      this.variableSubscribers.set(variableName, new Set());
+    }
+    this.variableSubscribers.get(variableName)?.add(callback);
+
+    // Immediately send current state if available
+    if (this.variableStates.has(variableName)) {
+      callback(this.variableStates.get(variableName)!);
     }
 
-    // Interpolate prompt with variables
-    const prompt = interpolateVariables(config.prompt, variables);
-
-    const task: AITask = {
-      id: taskId,
-      prompt,
-      inputData: typeof inputData === 'string' ? inputData : JSON.stringify(inputData),
-      outputVariable: config.dataWrite,
-      outputType: config.outputType || 'text',
-      variables,
+    return () => {
+      this.variableSubscribers.get(variableName)?.delete(callback);
     };
-
-    this.taskQueue.push(task);
-    this.processQueue();
-
-    return taskId;
   }
 
-  /**
-   * Process the task queue
-   */
-  private async processQueue(): Promise<void> {
-    while (this.taskQueue.length > 0 && this.activeTasks.size < this.maxConcurrentTasks) {
-      const task = this.taskQueue.shift();
-      if (task) {
-        this.activeTasks.set(task.id, task);
-        this.executeTask(task);
-      }
+  // Update a variable's status and notify subscribers
+  private updateVariableStatus(variableName: string, status: VariableStatus) {
+    this.variableStates.set(variableName, status);
+    this.variableSubscribers.get(variableName)?.forEach(callback => callback(status));
+  }
+
+  public queueAITask(task: AITask, currentVariables: Record<string, any>): Promise<void> {
+    return new Promise((resolve, reject) => {
+      // Set variable as pending immediately
+      this.updateVariableStatus(task.dataWrite, { value: null, status: 'pending', aiTask: task });
+
+      this.queue.push(task);
+      this.processQueue(currentVariables); // Start processing if not already
+      resolve();
+    });
+  }
+
+  private async processQueue(currentVariables: Record<string, any>) {
+    if (this.isProcessing || this.queue.length === 0) {
+      return;
     }
-  }
 
-  /**
-   * Execute an AI task
-   */
-  private async executeTask(task: AITask): Promise<void> {
+    this.isProcessing = true;
+    const task = this.queue.shift(); // Get the next task
+
+    if (!task || !this.processAIAction) {
+      this.isProcessing = false;
+      return;
+    }
+
     try {
-      const result = await openaiService.processText(
-        task.prompt,
-        task.inputData,
-        task.variables
-      );
+      // Read input data from the current variables snapshot
+      const inputData = currentVariables[task.dataRead];
+      if (inputData === undefined) {
+        throw new Error(`Variable ${task.dataRead} not found for AI processing`);
+      }
+
+      const result = await this.processAIAction({
+        prompt: task.prompt,
+        inputData: typeof inputData === 'string' ? inputData : JSON.stringify(inputData),
+        variables: currentVariables, // Pass current variables for interpolation
+        outputType: task.outputType,
+      });
 
       if (result.success && result.data !== undefined) {
-        let processedData = result.data;
-        
-        // Handle JSON output type
+        let finalValue = result.data;
         if (task.outputType === 'json' && typeof result.data === 'string') {
           try {
-            processedData = JSON.parse(result.data);
-          } catch {
-            // Keep as string if parsing fails
-            processedData = result.data;
+            finalValue = JSON.parse(result.data);
+          } catch (e) {
+            console.warn(`Failed to parse AI JSON output for ${task.dataWrite}:`, e);
+            // Fallback to string if parsing fails
           }
         }
-
-        // Notify completion
-        this.notifyVariableUpdate(task.outputVariable, {
-          value: processedData,
-          status: 'ready',
-        });
-
-        // Call completion callback
-        task.onComplete?.(processedData);
+        this.updateVariableStatus(task.dataWrite, { value: finalValue, status: 'ready' });
       } else {
-        throw new Error(result.error || 'AI processing failed');
+        this.updateVariableStatus(task.dataWrite, { value: result.error || 'AI processing failed', status: 'error' });
       }
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
-      
-      // Notify error
-      this.notifyVariableUpdate(task.outputVariable, {
-        value: null,
-        status: 'error',
-      });
-
-      // Call error callback
-      task.onError?.(errorMessage);
+    } catch (error: any) {
+      console.error('Async AI task failed:', error);
+      this.updateVariableStatus(task.dataWrite, { value: error.message || 'AI processing failed', status: 'error' });
     } finally {
-      // Remove from active tasks
-      this.activeTasks.delete(task.id);
-      
-      // Process next task in queue
-      this.processQueue();
+      this.isProcessing = false;
+      this.processQueue(currentVariables); // Process next task
     }
-  }
-
-  /**
-   * Subscribe to variable updates
-   */
-  subscribeToVariable(variableName: string, callback: (status: VariableStatus) => void): () => void {
-    if (!this.variableCallbacks.has(variableName)) {
-      this.variableCallbacks.set(variableName, new Set());
-    }
-    
-    this.variableCallbacks.get(variableName)!.add(callback);
-
-    // Return unsubscribe function
-    return () => {
-      const callbacks = this.variableCallbacks.get(variableName);
-      if (callbacks) {
-        callbacks.delete(callback);
-        if (callbacks.size === 0) {
-          this.variableCallbacks.delete(variableName);
-        }
-      }
-    };
-  }
-
-  /**
-   * Notify subscribers of variable updates
-   */
-  private notifyVariableUpdate(variableName: string, status: VariableStatus): void {
-    const callbacks = this.variableCallbacks.get(variableName);
-    if (callbacks) {
-      callbacks.forEach(callback => {
-        try {
-          callback(status);
-        } catch (error) {
-          console.error('Error in variable update callback:', error);
-        }
-      });
-    }
-  }
-
-  /**
-   * Get task status
-   */
-  getTaskStatus(taskId: string): 'queued' | 'active' | 'completed' | 'error' | 'not-found' {
-    if (this.activeTasks.has(taskId)) {
-      return 'active';
-    }
-    
-    const inQueue = this.taskQueue.some(task => task.id === taskId);
-    if (inQueue) {
-      return 'queued';
-    }
-    
-    return 'not-found';
-  }
-
-  /**
-   * Get queue status
-   */
-  getQueueStatus(): { queued: number; active: number } {
-    return {
-      queued: this.taskQueue.length,
-      active: this.activeTasks.size,
-    };
-  }
-
-  /**
-   * Cancel a task (if not yet started)
-   */
-  cancelTask(taskId: string): boolean {
-    const queueIndex = this.taskQueue.findIndex(task => task.id === taskId);
-    if (queueIndex !== -1) {
-      this.taskQueue.splice(queueIndex, 1);
-      return true;
-    }
-    return false;
   }
 }
 
-// Export singleton instance
 export const asyncAIService = new AsyncAIService();

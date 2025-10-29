@@ -384,8 +384,13 @@ export class FlowEngine {
    */
   private processAIBlock(block: Block): void {
     if (block.type === 'ai-process') {
+      console.log('[FlowEngine] Processing AI block, looking for variable:', block.dataRead);
+      console.log('[FlowEngine] Current variables:', Object.keys(this.state.variables));
+      
       // Read input data
       const inputDataStatus = this.state.variables[block.dataRead];
+      console.log('[FlowEngine] Variable status for', block.dataRead, ':', inputDataStatus);
+      
       if (!inputDataStatus || inputDataStatus.status !== 'ready') {
         console.warn(`Variable ${block.dataRead} not found or not ready for AI processing`);
         return;
