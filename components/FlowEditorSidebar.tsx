@@ -7,9 +7,7 @@ import { validateBlock, validateSessionData, formatValidationError, safeValidate
 interface Props {
   sessionData: SessionData | null;
   selectedNodeId: string | null;
-  showVariablesPanel: boolean;
   onUpdateSessionData: (data: SessionData | null) => void;
-  onLoadFile: (filename: string) => void;
   onCopyJSON: () => void;
   onSetStartNode: (nodeId: string) => void;
   onDeleteNode: (nodeId: string) => void;
@@ -19,9 +17,7 @@ export default function FlowEditorSidebar(props: Props) {
   const {
     sessionData,
     selectedNodeId,
-    showVariablesPanel,
     onUpdateSessionData,
-    onLoadFile,
     onCopyJSON,
     onSetStartNode,
     onDeleteNode,
@@ -29,6 +25,8 @@ export default function FlowEditorSidebar(props: Props) {
 
   const [localError, setLocalError] = useState<string | null>(null);
   const [variablesExpanded, setVariablesExpanded] = useState(true);
+  const [draggedBlockIndex, setDraggedBlockIndex] = useState<number | null>(null);
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
 
   // Color scheme for different block types (matching FlowEditorNode)
   const getBlockTypeColor = (blockType: Block["type"]) => {
@@ -114,6 +112,42 @@ export default function FlowEditorSidebar(props: Props) {
     if (!selectedNode) return;
     const blocks = selectedNode.blocks.filter((_, i) => i !== index);
     updateNode({ blocks });
+  };
+
+  const reorderBlocks = (fromIndex: number, toIndex: number) => {
+    if (!selectedNode || fromIndex === toIndex) return;
+    const blocks = [...selectedNode.blocks];
+    const [moved] = blocks.splice(fromIndex, 1);
+    blocks.splice(toIndex, 0, moved);
+    updateNode({ blocks });
+  };
+
+  const handleDragStart = (index: number) => {
+    setDraggedBlockIndex(index);
+    setDragOverIndex(index);
+  };
+
+  const handleDragOver = (e: React.DragEvent, index: number) => {
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = "move";
+    setDragOverIndex(index);
+  };
+
+  const handleDrop = (e: React.DragEvent, dropIndex: number) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const targetIndex = dragOverIndex !== null ? dragOverIndex : dropIndex;
+    if (draggedBlockIndex !== null && targetIndex !== null) {
+      reorderBlocks(draggedBlockIndex, targetIndex);
+    }
+    setDraggedBlockIndex(null);
+    setDragOverIndex(null);
+  };
+
+  const handleDragEnd = () => {
+    setDraggedBlockIndex(null);
+    setDragOverIndex(null);
   };
 
   const setTransition = (transition: Transition) => {
@@ -234,140 +268,180 @@ export default function FlowEditorSidebar(props: Props) {
 
               <div className="space-y-2">
                 <div className="text-sm font-medium">Blocks</div>
-                <div className="space-y-2">
+                <div 
+                  className="space-y-2"
+                  onDragOver={(e) => handleDragOver(e, selectedNode.blocks.length)}
+                  onDrop={(e) => handleDrop(e, selectedNode.blocks.length)}
+                >
                   {selectedNode.blocks.map((b, i) => {
                     const blockColor = getBlockTypeColor(b.type);
+                    const isDragging = draggedBlockIndex === i;
+                    const showDropAbove = dragOverIndex === i;
                     return (
-                      <div key={i} className={`border rounded p-2 space-y-2 ${blockColor.border}`}>
-                        <div className={`flex items-center justify-between px-2 py-1 rounded ${blockColor.bg}`}>
-                          <span className={`text-xs uppercase font-medium ${blockColor.text}`}>{b.type}</span>
-                          <button onClick={() => removeBlock(i)} className="text-xs text-red-600 hover:text-red-800">Remove</button>
-                        </div>
+                      <div key={i}>
+                        {showDropAbove && (
+                          <div className="h-1 rounded bg-blue-500/60 border border-blue-600" />
+                        )}
+                        <div 
+                          className={`border rounded p-2 space-y-2 ${blockColor.border} ${isDragging ? 'opacity-60' : ''}`}
+                          onDragOver={(e) => {
+                            if (draggedBlockIndex !== null) {
+                              handleDragOver(e, i);
+                            }
+                          }}
+                          onDrop={(e) => handleDrop(e, i)}
+                        >
+                          <div
+                            className={`flex items-center justify-between px-2 py-1 rounded ${blockColor.bg} cursor-move select-none ${isDragging ? 'ring-2 ring-blue-500' : ''}`}
+                            draggable
+                            onDragStart={(e) => {
+                              handleDragStart(i);
+                              e.dataTransfer.effectAllowed = "move";
+                              e.dataTransfer.setData("text/plain", String(i));
+                            }}
+                            onDragEnd={handleDragEnd}
+                          >
+                            <span className={`text-xs uppercase font-medium ${blockColor.text}`}>{b.type}</span>
+                            <button
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                removeBlock(i);
+                              }}
+                              onMouseDown={(event) => event.stopPropagation()}
+                              className="text-xs text-red-600 hover:text-red-800"
+                            >
+                              Remove
+                            </button>
+                          </div>
 
-                      {/* Simple editors per type */}
-                      {b.type === 'heading' && (
-                        <div className="space-y-2">
-                          <input className="w-full border rounded px-2 py-1" value={b.topText} onChange={(e)=>updateBlock(i,{ topText: e.target.value })} placeholder="topText"/>
-                          <input className="w-full border rounded px-2 py-1" value={b.mainText} onChange={(e)=>updateBlock(i,{ mainText: e.target.value })} placeholder="mainText"/>
-                          <select className="w-full border rounded px-2 py-1" value={b.textColor || ''} onChange={(e)=>updateBlock(i,{ textColor: e.target.value as any })}>
-                            <option value="">auto</option>
-                            <option value="white">white</option>
-                            <option value="black">black</option>
-                          </select>
-                        </div>
-                      )}
+                          {/* Simple editors per type */}
+                          {b.type === 'heading' && (
+                            <div className="space-y-2">
+                              <input className="w-full border rounded px-2 py-1" value={b.topText} onChange={(e)=>updateBlock(i,{ topText: e.target.value })} placeholder="topText"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.mainText} onChange={(e)=>updateBlock(i,{ mainText: e.target.value })} placeholder="mainText"/>
+                              <select className="w-full border rounded px-2 py-1" value={b.textColor || ''} onChange={(e)=>updateBlock(i,{ textColor: e.target.value as any })}>
+                                <option value="">auto</option>
+                                <option value="white">white</option>
+                                <option value="black">black</option>
+                              </select>
+                            </div>
+                          )}
 
-                      {b.type === 'text' && (
-                        <div className="space-y-2">
-                          <textarea className="w-full border rounded px-2 py-1" value={b.content || ''} onChange={(e)=>updateBlock(i,{ content: e.target.value })} placeholder="content"/>
-                          <input className="w-full border rounded px-2 py-1" value={b.data || ''} onChange={(e)=>updateBlock(i,{ data: e.target.value })} placeholder="data (variable)"/>
-                          <select className="w-full border rounded px-2 py-1" value={b.textColor || ''} onChange={(e)=>updateBlock(i,{ textColor: e.target.value as any })}>
-                            <option value="">auto</option>
-                            <option value="white">white</option>
-                            <option value="black">black</option>
-                          </select>
-                        </div>
-                      )}
+                          {b.type === 'text' && (
+                            <div className="space-y-2">
+                              <textarea className="w-full border rounded px-2 py-1" value={b.content || ''} onChange={(e)=>updateBlock(i,{ content: e.target.value })} placeholder="content"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.data || ''} onChange={(e)=>updateBlock(i,{ data: e.target.value })} placeholder="data (variable)"/>
+                              <select className="w-full border rounded px-2 py-1" value={b.textColor || ''} onChange={(e)=>updateBlock(i,{ textColor: e.target.value as any })}>
+                                <option value="">auto</option>
+                                <option value="white">white</option>
+                                <option value="black">black</option>
+                              </select>
+                            </div>
+                          )}
 
-                      {b.type === 'text-input' && (
-                        <div className="space-y-2">
-                          <input className="w-full border rounded px-2 py-1" value={b.prompt} onChange={(e)=>updateBlock(i,{ prompt: e.target.value })} placeholder="prompt"/>
-                          <select className="w-full border rounded px-2 py-1" value={b.inputType} onChange={(e)=>updateBlock(i,{ inputType: e.target.value as any })}>
-                            <option value="paragraph">paragraph</option>
-                            <option value="bullet-points">bullet-points</option>
-                          </select>
-                          <input className="w-full border rounded px-2 py-1" value={b.data} onChange={(e)=>updateBlock(i,{ data: e.target.value })} placeholder="data (variable)"/>
-                          <select className="w-full border rounded px-2 py-1" value={b.dataFormat || ''} onChange={(e)=>updateBlock(i,{ dataFormat: (e.target.value || undefined) as any })}>
-                            <option value="">auto</option>
-                            <option value="text">text</option>
-                            <option value="array">array</option>
-                            <option value="kv">kv</option>
-                          </select>
-                          <select className="w-full border rounded px-2 py-1" value={b.textColor || ''} onChange={(e)=>updateBlock(i,{ textColor: e.target.value as any })}>
-                            <option value="">auto</option>
-                            <option value="white">white</option>
-                            <option value="black">black</option>
-                          </select>
-                        </div>
-                      )}
+                          {b.type === 'text-input' && (
+                            <div className="space-y-2">
+                              <input className="w-full border rounded px-2 py-1" value={b.prompt} onChange={(e)=>updateBlock(i,{ prompt: e.target.value })} placeholder="prompt"/>
+                              <select className="w-full border rounded px-2 py-1" value={b.inputType} onChange={(e)=>updateBlock(i,{ inputType: e.target.value as any })}>
+                                <option value="paragraph">paragraph</option>
+                                <option value="bullet-points">bullet-points</option>
+                              </select>
+                              <input className="w-full border rounded px-2 py-1" value={b.data} onChange={(e)=>updateBlock(i,{ data: e.target.value })} placeholder="data (variable)"/>
+                              <select className="w-full border rounded px-2 py-1" value={b.dataFormat || ''} onChange={(e)=>updateBlock(i,{ dataFormat: (e.target.value || undefined) as any })}>
+                                <option value="">auto</option>
+                                <option value="text">text</option>
+                                <option value="array">array</option>
+                                <option value="kv">kv</option>
+                              </select>
+                              <select className="w-full border rounded px-2 py-1" value={b.textColor || ''} onChange={(e)=>updateBlock(i,{ textColor: e.target.value as any })}>
+                                <option value="">auto</option>
+                                <option value="white">white</option>
+                                <option value="black">black</option>
+                              </select>
+                            </div>
+                          )}
 
-                      {b.type === 'card-stack' && (
-                        <div className="space-y-2">
-                          <input className="w-full border rounded px-2 py-1" value={b.data} onChange={(e)=>updateBlock(i,{ data: e.target.value })} placeholder="data (variable)"/>
-                          <input className="w-full border rounded px-2 py-1" value={b.topText || ''} onChange={(e)=>updateBlock(i,{ topText: e.target.value })} placeholder="topText"/>
-                          <input className="w-full border rounded px-2 py-1" value={b.bottomText || ''} onChange={(e)=>updateBlock(i,{ bottomText: e.target.value })} placeholder="bottomText"/>
-                          <select className="w-full border rounded px-2 py-1" value={b.textColor || ''} onChange={(e)=>updateBlock(i,{ textColor: e.target.value as any })}>
-                            <option value="">auto</option>
-                            <option value="white">white</option>
-                            <option value="black">black</option>
-                          </select>
-                        </div>
-                      )}
+                          {b.type === 'card-stack' && (
+                            <div className="space-y-2">
+                              <input className="w-full border rounded px-2 py-1" value={b.data} onChange={(e)=>updateBlock(i,{ data: e.target.value })} placeholder="data (variable)"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.topText || ''} onChange={(e)=>updateBlock(i,{ topText: e.target.value })} placeholder="topText"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.bottomText || ''} onChange={(e)=>updateBlock(i,{ bottomText: e.target.value })} placeholder="bottomText"/>
+                              <select className="w-full border rounded px-2 py-1" value={b.textColor || ''} onChange={(e)=>updateBlock(i,{ textColor: e.target.value as any })}>
+                                <option value="">auto</option>
+                                <option value="white">white</option>
+                                <option value="black">black</option>
+                              </select>
+                            </div>
+                          )}
 
-                      {b.type === 'select-card-stack' && (
-                        <div className="space-y-2">
-                          <input className="w-full border rounded px-2 py-1" value={b.prompt || ''} onChange={(e)=>updateBlock(i,{ prompt: e.target.value })} placeholder="prompt"/>
-                          <input className="w-full border rounded px-2 py-1" value={b.data} onChange={(e)=>updateBlock(i,{ data: e.target.value })} placeholder="data (variable)"/>
-                          <input className="w-full border rounded px-2 py-1" value={b.dataWrite || ''} onChange={(e)=>updateBlock(i,{ dataWrite: e.target.value })} placeholder="dataWrite (variable)"/>
-                          <input className="w-full border rounded px-2 py-1" value={b.topText || ''} onChange={(e)=>updateBlock(i,{ topText: e.target.value })} placeholder="topText"/>
-                          <input className="w-full border rounded px-2 py-1" value={b.bottomText || ''} onChange={(e)=>updateBlock(i,{ bottomText: e.target.value })} placeholder="bottomText"/>
-                          <select className="w-full border rounded px-2 py-1" value={b.selectType || ''} onChange={(e)=>updateBlock(i,{ selectType: (e.target.value || undefined) as any })}>
-                            <option value="">auto</option>
-                            <option value="single-select">single-select</option>
-                            <option value="multi-select">multi-select</option>
-                          </select>
-                          <input className="w-full border rounded px-2 py-1" value={b.limit?.toString() || ''} onChange={(e)=>updateBlock(i,{ limit: e.target.value ? Number(e.target.value) : undefined as any })} placeholder="limit (number)"/>
-                          <select className="w-full border rounded px-2 py-1" value={b.textColor || ''} onChange={(e)=>updateBlock(i,{ textColor: e.target.value as any })}>
-                            <option value="">auto</option>
-                            <option value="white">white</option>
-                            <option value="black">black</option>
-                          </select>
-                        </div>
-                      )}
+                          {b.type === 'select-card-stack' && (
+                            <div className="space-y-2">
+                              <input className="w-full border rounded px-2 py-1" value={b.prompt || ''} onChange={(e)=>updateBlock(i,{ prompt: e.target.value })} placeholder="prompt"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.data} onChange={(e)=>updateBlock(i,{ data: e.target.value })} placeholder="data (variable)"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.dataWrite || ''} onChange={(e)=>updateBlock(i,{ dataWrite: e.target.value })} placeholder="dataWrite (variable)"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.topText || ''} onChange={(e)=>updateBlock(i,{ topText: e.target.value })} placeholder="topText"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.bottomText || ''} onChange={(e)=>updateBlock(i,{ bottomText: e.target.value })} placeholder="bottomText"/>
+                              <select className="w-full border rounded px-2 py-1" value={b.selectType || ''} onChange={(e)=>updateBlock(i,{ selectType: (e.target.value || undefined) as any })}>
+                                <option value="">auto</option>
+                                <option value="single-select">single-select</option>
+                                <option value="multi-select">multi-select</option>
+                              </select>
+                              <input className="w-full border rounded px-2 py-1" value={b.limit?.toString() || ''} onChange={(e)=>updateBlock(i,{ limit: e.target.value ? Number(e.target.value) : undefined as any })} placeholder="limit (number)"/>
+                              <select className="w-full border rounded px-2 py-1" value={b.textColor || ''} onChange={(e)=>updateBlock(i,{ textColor: e.target.value as any })}>
+                                <option value="">auto</option>
+                                <option value="white">white</option>
+                                <option value="black">black</option>
+                              </select>
+                            </div>
+                          )}
 
-                      {b.type === 'background' && (
-                        <div className="space-y-2">
-                          <input className="w-full border rounded px-2 py-1" value={b.color || ''} onChange={(e)=>updateBlock(i,{ color: e.target.value })} placeholder="color"/>
-                          <input className="w-full border rounded px-2 py-1" value={b.image || ''} onChange={(e)=>updateBlock(i,{ image: e.target.value })} placeholder="image path"/>
-                        </div>
-                      )}
+                          {b.type === 'background' && (
+                            <div className="space-y-2">
+                              <input className="w-full border rounded px-2 py-1" value={b.color || ''} onChange={(e)=>updateBlock(i,{ color: e.target.value })} placeholder="color"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.image || ''} onChange={(e)=>updateBlock(i,{ image: e.target.value })} placeholder="image path"/>
+                            </div>
+                          )}
 
-                      {b.type === 'ai-process' && (
-                        <div className="space-y-2">
-                          <textarea className="w-full border rounded px-2 py-1" value={b.prompt} onChange={(e)=>updateBlock(i,{ prompt: e.target.value })} placeholder="prompt"/>
-                          <input className="w-full border rounded px-2 py-1" value={b.dataRead} onChange={(e)=>updateBlock(i,{ dataRead: e.target.value })} placeholder="dataRead"/>
-                          <input className="w-full border rounded px-2 py-1" value={b.dataWrite} onChange={(e)=>updateBlock(i,{ dataWrite: e.target.value })} placeholder="dataWrite"/>
-                          <select className="w-full border rounded px-2 py-1" value={b.outputType} onChange={(e)=>updateBlock(i,{ outputType: e.target.value as any })}>
-                            <option value="text">text</option>
-                            <option value="json">json</option>
-                          </select>
-                        </div>
-                      )}
+                          {b.type === 'ai-process' && (
+                            <div className="space-y-2">
+                              <textarea className="w-full border rounded px-2 py-1" value={b.prompt} onChange={(e)=>updateBlock(i,{ prompt: e.target.value })} placeholder="prompt"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.dataRead} onChange={(e)=>updateBlock(i,{ dataRead: e.target.value })} placeholder="dataRead"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.dataWrite} onChange={(e)=>updateBlock(i,{ dataWrite: e.target.value })} placeholder="dataWrite"/>
+                              <select className="w-full border rounded px-2 py-1" value={b.outputType} onChange={(e)=>updateBlock(i,{ outputType: e.target.value as any })}>
+                                <option value="text">text</option>
+                                <option value="json">json</option>
+                              </select>
+                            </div>
+                          )}
 
-                      {b.type === 'ai-branch' && (
-                        <div className="space-y-2">
-                          <textarea className="w-full border rounded px-2 py-1" value={b.prompt} onChange={(e)=>updateBlock(i,{ prompt: e.target.value })} placeholder="prompt"/>
-                          <input className="w-full border rounded px-2 py-1" value={b.dataRead} onChange={(e)=>updateBlock(i,{ dataRead: e.target.value })} placeholder="dataRead"/>
-                          <input className="w-full border rounded px-2 py-1" value={b.dataWrite} onChange={(e)=>updateBlock(i,{ dataWrite: e.target.value })} placeholder="dataWrite"/>
-                          <input className="w-full border rounded px-2 py-1" value={(b.options || []).join(", ")} onChange={(e)=>updateBlock(i,{ options: e.target.value.split(/\s*,\s*/) as any })} placeholder="options (comma separated)"/>
-                        </div>
-                      )}
+                          {b.type === 'ai-branch' && (
+                            <div className="space-y-2">
+                              <textarea className="w-full border rounded px-2 py-1" value={b.prompt} onChange={(e)=>updateBlock(i,{ prompt: e.target.value })} placeholder="prompt"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.dataRead} onChange={(e)=>updateBlock(i,{ dataRead: e.target.value })} placeholder="dataRead"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.dataWrite} onChange={(e)=>updateBlock(i,{ dataWrite: e.target.value })} placeholder="dataWrite"/>
+                              <input className="w-full border rounded px-2 py-1" value={(b.options || []).join(", ")} onChange={(e)=>updateBlock(i,{ options: e.target.value.split(/\s*,\s*/) as any })} placeholder="options (comma separated)"/>
+                            </div>
+                          )}
 
-                      {b.type === 'page' && (
-                        <div className="space-y-2">
-                          <input className="w-full border rounded px-2 py-1" value={b.pageId} onChange={(e)=>updateBlock(i,{ pageId: e.target.value })} placeholder="pageId"/>
-                          <select className="w-full border rounded px-2 py-1" value={b.action} onChange={(e)=>updateBlock(i,{ action: e.target.value as any })}>
-                            <option value="create">create</option>
-                            <option value="update">update</option>
-                            <option value="display">display</option>
-                          </select>
-                          <input className="w-full border rounded px-2 py-1" value={b.title || ''} onChange={(e)=>updateBlock(i,{ title: e.target.value })} placeholder="title"/>
-                          <textarea className="w-full border rounded px-2 py-1" value={b.content || ''} onChange={(e)=>updateBlock(i,{ content: e.target.value })} placeholder="content"/>
+                          {b.type === 'page' && (
+                            <div className="space-y-2">
+                              <input className="w-full border rounded px-2 py-1" value={b.pageId} onChange={(e)=>updateBlock(i,{ pageId: e.target.value })} placeholder="pageId"/>
+                              <select className="w-full border rounded px-2 py-1" value={b.action} onChange={(e)=>updateBlock(i,{ action: e.target.value as any })}>
+                                <option value="create">create</option>
+                                <option value="update">update</option>
+                                <option value="display">display</option>
+                              </select>
+                              <input className="w-full border rounded px-2 py-1" value={b.title || ''} onChange={(e)=>updateBlock(i,{ title: e.target.value })} placeholder="title"/>
+                              <textarea className="w-full border rounded px-2 py-1" value={b.content || ''} onChange={(e)=>updateBlock(i,{ content: e.target.value })} placeholder="content"/>
+                            </div>
+                          )}
                         </div>
-                      )}
                       </div>
                     );
                   })}
+                  {draggedBlockIndex !== null && dragOverIndex === selectedNode.blocks.length && (
+                    <div className="h-1 rounded bg-blue-500/60 border border-blue-600" />
+                  )}
                   <div className="grid grid-cols-2 gap-2">
                     {(["heading","text","text-input","card-stack","select-card-stack","background","ai-process","ai-branch","page"] as Block["type"][]).map((t)=> (
                       <button key={t} onClick={()=>addBlock(t)} className="px-2 py-1 bg-gray-100 rounded text-xs text-left">
@@ -409,39 +483,45 @@ export default function FlowEditorSidebar(props: Props) {
                     />
                   )}
 
-                  {selectedNode.next.type === 'conditional' && (
-                    <div className="space-y-2">
-                      {selectedNode.next.conditions.map((c, idx) => (
-                        <div key={idx} className="flex items-center gap-2">
-                          <input className="flex-1 border rounded px-2 py-1" value={c.check} onChange={(e)=>{
-                            const conds = selectedNode.next.conditions.slice();
-                            conds[idx] = { ...conds[idx], check: e.target.value };
-                            setTransition({ type: 'conditional', conditions: conds, default: selectedNode.next.default });
-                          }} placeholder="condition (e.g. ${var} === 'x')"/>
-                          <input className="flex-1 border rounded px-2 py-1" value={c.target} onChange={(e)=>{
-                            const conds = selectedNode.next.conditions.slice();
-                            conds[idx] = { ...conds[idx], target: e.target.value };
-                            setTransition({ type: 'conditional', conditions: conds, default: selectedNode.next.default });
-                          }} placeholder="target node id"/>
-                          <button onClick={()=>{
-                            const conds = selectedNode.next.conditions.filter((_,i)=>i!==idx);
-                            setTransition({ type: 'conditional', conditions: conds, default: selectedNode.next.default });
-                          }} className="text-xs text-red-600">Remove</button>
-                        </div>
-                      ))}
-                      <button onClick={()=>setTransition({ type: 'conditional', conditions: [...selectedNode.next.conditions, { check: "", target: "" }], default: selectedNode.next.default })} className="px-2 py-1 bg-gray-100 rounded">+ Add condition</button>
-                      <input className="w-full border rounded px-2 py-1" value={selectedNode.next.default || ''} onChange={(e)=>setTransition({ type: 'conditional', conditions: selectedNode.next.conditions, default: e.target.value || undefined })} placeholder="default target (optional)"/>
-                    </div>
-                  )}
+                  {selectedNode.next.type === 'conditional' && (() => {
+                    const conditionalNext = selectedNode.next;
+                    return (
+                      <div className="space-y-2">
+                        {conditionalNext.conditions.map((c, idx) => (
+                          <div key={idx} className="flex items-center gap-2">
+                            <input className="flex-1 border rounded px-2 py-1" value={c.check} onChange={(e)=>{
+                              const conds = conditionalNext.conditions.slice();
+                              conds[idx] = { ...conds[idx], check: e.target.value };
+                              setTransition({ type: 'conditional', conditions: conds, default: conditionalNext.default });
+                            }} placeholder="condition (e.g. ${var} === 'x')"/>
+                            <input className="flex-1 border rounded px-2 py-1" value={c.target} onChange={(e)=>{
+                              const conds = conditionalNext.conditions.slice();
+                              conds[idx] = { ...conds[idx], target: e.target.value };
+                              setTransition({ type: 'conditional', conditions: conds, default: conditionalNext.default });
+                            }} placeholder="target node id"/>
+                            <button onClick={()=>{
+                              const conds = conditionalNext.conditions.filter((_,i)=>i!==idx);
+                              setTransition({ type: 'conditional', conditions: conds, default: conditionalNext.default });
+                            }} className="text-xs text-red-600">Remove</button>
+                          </div>
+                        ))}
+                        <button onClick={()=>setTransition({ type: 'conditional', conditions: [...conditionalNext.conditions, { check: "", target: "" }], default: conditionalNext.default })} className="px-2 py-1 bg-gray-100 rounded">+ Add condition</button>
+                        <input className="w-full border rounded px-2 py-1" value={conditionalNext.default || ''} onChange={(e)=>setTransition({ type: 'conditional', conditions: conditionalNext.conditions, default: e.target.value || undefined })} placeholder="default target (optional)"/>
+                      </div>
+                    );
+                  })()}
 
-                  {selectedNode.next.type === 'loop' && (
-                    <div className="space-y-2">
-                      <input className="w-full border rounded px-2 py-1" value={selectedNode.next.target} onChange={(e)=>setTransition({ ...selectedNode.next, target: e.target.value })} placeholder="loop target node id"/>
-                      <input className="w-full border rounded px-2 py-1" value={selectedNode.next.maxIterations.toString()} onChange={(e)=>setTransition({ ...selectedNode.next, maxIterations: Number(e.target.value) || 1 })} placeholder="max iterations"/>
-                      <input className="w-full border rounded px-2 py-1" value={selectedNode.next.exitCondition} onChange={(e)=>setTransition({ ...selectedNode.next, exitCondition: e.target.value })} placeholder="exit condition (e.g. ${var} === 'yes')"/>
-                      <input className="w-full border rounded px-2 py-1" value={selectedNode.next.onExit} onChange={(e)=>setTransition({ ...selectedNode.next, onExit: e.target.value })} placeholder="onExit node id"/>
-                    </div>
-                  )}
+                  {selectedNode.next.type === 'loop' && (() => {
+                    const loopNext = selectedNode.next;
+                    return (
+                      <div className="space-y-2">
+                        <input className="w-full border rounded px-2 py-1" value={loopNext.target} onChange={(e)=>setTransition({ type: 'loop', target: e.target.value, maxIterations: loopNext.maxIterations, exitCondition: loopNext.exitCondition, onExit: loopNext.onExit })} placeholder="loop target node id"/>
+                        <input className="w-full border rounded px-2 py-1" value={loopNext.maxIterations.toString()} onChange={(e)=>setTransition({ type: 'loop', target: loopNext.target, maxIterations: Number(e.target.value) || 1, exitCondition: loopNext.exitCondition, onExit: loopNext.onExit })} placeholder="max iterations"/>
+                        <input className="w-full border rounded px-2 py-1" value={loopNext.exitCondition} onChange={(e)=>setTransition({ type: 'loop', target: loopNext.target, maxIterations: loopNext.maxIterations, exitCondition: e.target.value, onExit: loopNext.onExit })} placeholder="exit condition (e.g. ${var} === 'yes')"/>
+                        <input className="w-full border rounded px-2 py-1" value={loopNext.onExit} onChange={(e)=>setTransition({ type: 'loop', target: loopNext.target, maxIterations: loopNext.maxIterations, exitCondition: loopNext.exitCondition, onExit: e.target.value })} placeholder="onExit node id"/>
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
             </div>

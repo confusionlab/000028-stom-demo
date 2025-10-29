@@ -16,9 +16,9 @@ import ReactFlow, {
   EdgeTypes,
 } from "reactflow";
 import "reactflow/dist/style.css";
-import FlowEditorNode from "@/components/FlowEditorNode";
-import FlowEditorSidebar from "@/components/FlowEditorSidebar";
-import CustomEdge from "@/components/CustomEdge";
+import FlowEditorNode from "../../components/FlowEditorNode";
+import FlowEditorSidebar from "../../components/FlowEditorSidebar";
+import CustomEdge from "../../components/CustomEdge";
 import { SessionData, Transition } from "@/types/schemas";
 import { validateSessionData } from "@/types/validation";
 
@@ -33,7 +33,6 @@ const edgeTypes: EdgeTypes = {
 export default function EditorPage() {
   const [sessionData, setSessionData] = useState<SessionData | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  const [showVariablesPanel, setShowVariablesPanel] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Calculate chronological layout based on flow graph
@@ -346,8 +345,7 @@ export default function EditorPage() {
     lastSessionDataRef.current = sessionKey;
     setNodes(initialNodes);
     setEdges(initialEdges);
-    // Reset selection when loading new file
-    setSelectedNodeId(null);
+    // Removed automatic clearing of selected node so sidebar stays open during edits
   }, [initialNodes, initialEdges, setNodes, setEdges, sessionData]);
 
   // Save positions when nodes are moved
@@ -657,9 +655,7 @@ export default function EditorPage() {
       <FlowEditorSidebar
         sessionData={sessionData}
         selectedNodeId={selectedNodeId}
-        showVariablesPanel={showVariablesPanel}
         onUpdateSessionData={setSessionData}
-        onLoadFile={loadSessionFromFile}
         onCopyJSON={copyAsJSON}
         onSetStartNode={setStartNode}
         onDeleteNode={deleteNode}
