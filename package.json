@@ -6,12 +6,15 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "convex:dev": "convex dev",
+    "convex:codegen": "convex codegen"
   },
   "dependencies": {
     "@ai-sdk/openai": "^2.0.56",
     "@openrouter/ai-sdk-provider": "^1.2.0",
     "ai": "^5.0.81",
+    "convex": "^1.28.0",
     "draft-js": "^0.11.7",
     "draft-js-export-html": "^1.4.1",
     "gsap": "^3.13.0",

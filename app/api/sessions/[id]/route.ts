@@ -1,6 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
-import fs from 'fs';
-import path from 'path';
+import { ConvexHttpClient } from 'convex/browser';
+import { api } from '../../../convex/_generated/api';
+import type { Id } from '../../../convex/_generated/dataModel';
+
+// Initialize Convex client
+const getConvexClient = () => {
+  const url = process.env.NEXT_PUBLIC_CONVEX_URL;
+  if (!url) {
+    throw new Error('NEXT_PUBLIC_CONVEX_URL environment variable is not set');
+  }
+  return new ConvexHttpClient(url);
+};
 
 export async function GET(
   request: Request,
@@ -9,25 +19,24 @@ export async function GET(
   try {
     const resolvedParams = await Promise.resolve(params);
     const sessionId = resolvedParams.id;
-    const sessionPath = path.join(process.cwd(), 'sessions', `${sessionId}.json`);
+    
+    const convex = getConvexClient();
+    const sessionData = await convex.query(api.sessions.get, { 
+      id: sessionId as Id<"sessions">
+    });
 
-    // Check if file exists
-    if (!fs.existsSync(sessionPath)) {
+    if (!sessionData) {
       return NextResponse.json(
         { error: 'Session not found' },
         { status: 404 }
       );
     }
 
-    // Read and parse the JSON file
-    const fileContents = fs.readFileSync(sessionPath, 'utf8');
-    const sessionData = JSON.parse(fileContents);
-
     return NextResponse.json(sessionData);
   } catch (error) {
     console.error('Error loading session:', error);
     return NextResponse.json(
-      { error: 'Failed to load session' },
+      { error: 'Failed to load session', details: error instanceof Error ? error.message : 'Unknown error' },
       { status: 500 }
     );
   }
@@ -50,30 +59,27 @@ export async function POST(
       );
     }
 
-    // Ensure sessions directory exists
-    const sessionsDir = path.join(process.cwd(), 'sessions');
-    if (!fs.existsSync(sessionsDir)) {
-      fs.mkdirSync(sessionsDir, { recursive: true });
-    }
-
-    // Update metadata
-    sessionData.metadata = {
-      ...sessionData.metadata,
-      updated: Date.now(),
-    };
-
-    // Write to file
-    const sessionPath = path.join(sessionsDir, `${sessionId}.json`);
-    fs.writeFileSync(sessionPath, JSON.stringify(sessionData, null, 2), 'utf8');
+    const convex = getConvexClient();
+    
+    // Update session in Convex
+    const updated = await convex.mutation(api.sessions.update, {
+      id: sessionId as Id<"sessions">,
+      startNode: sessionData.startNode,
+      nodes: sessionData.nodes,
+      variables: sessionData.variables,
+      pages: sessionData.pages,
+      metadata: sessionData.metadata,
+    });
 
     return NextResponse.json({ 
       success: true,
-      message: 'Session saved successfully'
+      message: 'Session saved successfully',
+      data: updated
     });
   } catch (error) {
     console.error('Error saving session:', error);
     return NextResponse.json(
-      { error: 'Failed to save session' },
+      { error: 'Failed to save session', details: error instanceof Error ? error.message : 'Unknown error' },
       { status: 500 }
     );
   }

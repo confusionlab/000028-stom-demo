@@ -17,6 +17,20 @@ export default function SessionPage() {
       try {
         const response = await fetch(`/api/sessions/${sessionId}`);
         if (!response.ok) {
+          // If 404, try to load from local file as fallback
+          if (response.status === 404) {
+            try {
+              const fallbackResponse = await fetch(`/sessions/${sessionId}.json`);
+              if (fallbackResponse.ok) {
+                const data = await fallbackResponse.json();
+                setSessionData(data);
+                setLoading(false);
+                return;
+              }
+            } catch (fallbackErr) {
+              // Fallback failed, continue with error
+            }
+          }
           throw new Error(`Failed to load session: ${response.statusText}`);
         }
         const data = await response.json();
