@@ -6,6 +6,7 @@ import Card from '../Card';
 import BlockWrapper from './BlockWrapper';
 import { parseMarkdown } from '../../lib/markdown';
 import { interpolateVariables } from '../../lib/variableInterpolation';
+import { VariableStatus } from '../../lib/asyncAIService';
 
 interface CardData {
   textContent: string;
@@ -18,7 +19,7 @@ interface CardData {
 interface SelectCardStackBlockProps {
   prompt?: string;
   data?: string;
-  variables?: Record<string, string | string[] | Record<string, any>>;
+  variables?: Record<string, VariableStatus>;
   topText?: string;
   bottomText?: string;
   selectType?: 'single-select' | 'multi-select';
@@ -38,15 +39,27 @@ export default function SelectCardStackBlock({
 }: SelectCardStackBlockProps) {
   // Apply variable interpolation
   const interpolatedPrompt = useMemo(() => {
-    return interpolateVariables(prompt, variables);
+    // Convert VariableStatus to legacy format for interpolation
+    const legacyVariables = variables ? Object.fromEntries(
+      Object.entries(variables).map(([key, status]) => [key, status.value])
+    ) : undefined;
+    return interpolateVariables(prompt, legacyVariables);
   }, [prompt, variables]);
   
   const interpolatedTopText = useMemo(() => {
-    return interpolateVariables(topText, variables);
+    // Convert VariableStatus to legacy format for interpolation
+    const legacyVariables = variables ? Object.fromEntries(
+      Object.entries(variables).map(([key, status]) => [key, status.value])
+    ) : undefined;
+    return interpolateVariables(topText, legacyVariables);
   }, [topText, variables]);
   
   const interpolatedBottomText = useMemo(() => {
-    return interpolateVariables(bottomText, variables);
+    // Convert VariableStatus to legacy format for interpolation
+    const legacyVariables = variables ? Object.fromEntries(
+      Object.entries(variables).map(([key, status]) => [key, status.value])
+    ) : undefined;
+    return interpolateVariables(bottomText, legacyVariables);
   }, [bottomText, variables]);
   const [selectedIndices, setSelectedIndices] = useState<Set<number>>(new Set());
   const [scrollState, setScrollState] = useState({ canScrollLeft: false, canScrollRight: false });
@@ -59,7 +72,12 @@ export default function SelectCardStackBlock({
 
   const getCardData = (): CardData[] => {
     if (data && variables) {
-      const dataValue = variables[data];
+      const variableStatus = variables[data];
+      if (!variableStatus || variableStatus.status !== 'ready') {
+        return []; // Return empty array if variable is pending or doesn't exist
+      }
+      
+      const dataValue = variableStatus.value;
       if (Array.isArray(dataValue)) {
         return dataValue.map((item) => {
           if (typeof item === 'object' && item !== null) {

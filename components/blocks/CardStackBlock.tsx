@@ -5,6 +5,7 @@ import { gsap } from 'gsap';
 import Card from '../Card';
 import BlockWrapper from './BlockWrapper';
 import { interpolateVariables } from '../../lib/variableInterpolation';
+import { VariableStatus } from '../../lib/asyncAIService';
 
 interface CardData {
   textContent: string;
@@ -16,7 +17,7 @@ interface CardData {
 
 interface CardStackBlockProps {
   data?: string;
-  variables?: Record<string, string | string[] | Record<string, any>>;
+  variables?: Record<string, VariableStatus>;
   topText?: string;
   bottomText?: string;
 }
@@ -31,16 +32,29 @@ export default function CardStackBlock({ data, variables, topText, bottomText }:
   
   // Apply variable interpolation
   const interpolatedTopText = useMemo(() => {
-    return interpolateVariables(topText, variables);
+    // Convert VariableStatus to legacy format for interpolation
+    const legacyVariables = variables ? Object.fromEntries(
+      Object.entries(variables).map(([key, status]) => [key, status.value])
+    ) : undefined;
+    return interpolateVariables(topText, legacyVariables);
   }, [topText, variables]);
   
   const interpolatedBottomText = useMemo(() => {
-    return interpolateVariables(bottomText, variables);
+    // Convert VariableStatus to legacy format for interpolation
+    const legacyVariables = variables ? Object.fromEntries(
+      Object.entries(variables).map(([key, status]) => [key, status.value])
+    ) : undefined;
+    return interpolateVariables(bottomText, legacyVariables);
   }, [bottomText, variables]);
 
   const getCardData = (): CardData[] => {
     if (data && variables) {
-      const dataValue = variables[data];
+      const variableStatus = variables[data];
+      if (!variableStatus || variableStatus.status !== 'ready') {
+        return []; // Return empty array if variable is pending or doesn't exist
+      }
+      
+      const dataValue = variableStatus.value;
       if (Array.isArray(dataValue)) {
         return dataValue.map((item) => {
           if (typeof item === 'object' && item !== null) {
