@@ -708,14 +708,16 @@ export default function Player({ data }: PlayerProps) {
                   setCurrentInput("");
                   
                   console.log('[Player] About to advance block index');
+                  // Enable auto-advance to skip invisible blocks triggered by this submit (e.g., ai-process)
+                  autoAdvanceOnEnterRef.current = true;
                   // Immediately advance block index and load next block
                   // This should feel instant - no waiting for AI
                   flowEngineRef.current.advanceBlockIndex();
                   
-                  console.log('[Player] About to call loadNextBlocks');
-                  // Clear loading flag and load immediately
-                  isLoadingRef.current = false;
-                  loadNextBlocks();
+                  console.log('[Player] About to advance to next visible block');
+                  // Advance in one atomic run to the next visible block after input submit
+                  isLoadingRef.current = false; // ensure clean state for the next call
+                  advanceOneVisible();
                 }
             }
           }
