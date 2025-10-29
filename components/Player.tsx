@@ -10,6 +10,7 @@ import { useMutation, useAction } from 'convex/react';
 import { api } from '@/convex/_generated/api';
 import { TextBlock, HeadingBlock, TextInputBlock, CardStackBlock, SelectCardStackBlock, BackgroundBlock } from './blocks';
 import DebugModal from './DebugModal';
+import EngineStatusModal from './EngineStatusModal';
 import PagesSidebar from './PagesSidebar';
 import { getContrastColor } from '../lib/contrast';
 import { Block, SessionData } from '../types/blocks';
@@ -542,6 +543,7 @@ export default function Player({ data }: PlayerProps) {
   const [currentInput, setCurrentInput] = useState("");
   const [isAnimating, setIsAnimating] = useState(false);
   const [isDebugModalOpen, setIsDebugModalOpen] = useState(false);
+  const [isEngineStatusOpen, setIsEngineStatusOpen] = useState(false);
   const [currentBackground, setCurrentBackground] = useState<{ color?: string; image?: string }>({});
   const [isResumingLoading, setIsResumingLoading] = useState(false);
   const textBlocksRef = useRef<(HTMLDivElement | null)[]>([]);
@@ -685,6 +687,10 @@ export default function Player({ data }: PlayerProps) {
     const handleKeyPress = async (event: KeyboardEvent) => {
       if (event.key === "1") {
         setIsDebugModalOpen(true);
+        return;
+      }
+      if (event.key === "2") {
+        setIsEngineStatusOpen(true);
         return;
       }
       
@@ -1314,6 +1320,27 @@ export default function Player({ data }: PlayerProps) {
         isOpen={isDebugModalOpen}
         onClose={() => setIsDebugModalOpen(false)}
         data={variables}
+      />
+
+      {/* Engine Status Modal */}
+      <EngineStatusModal
+        isOpen={isEngineStatusOpen}
+        onClose={() => setIsEngineStatusOpen(false)}
+        status={(() => {
+          const engineState = flowEngineRef.current?.getState();
+          const waitingOn = Array.from(waitingForVarsRef.current || new Set());
+          return {
+            currentNode: engineState?.currentNode,
+            currentNodeBlockIndex: sessionData?.metadata?.currentNodeBlockIndex,
+            callStack: engineState?.callStack,
+            loopStates: engineState?.loopStates,
+            variables: engineState?.variables,
+            waitingOn,
+            renderedPositions: (engineState as any)?.renderedPositions || sessionData?.metadata?.renderedPositions || [],
+            nodes: sessionData?.nodes || {},
+            startNode: sessionData?.startNode,
+          };
+        })()}
       />
     </div>
   );
