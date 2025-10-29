@@ -64,8 +64,11 @@ class AsyncAIService {
 
   // Update a variable's status and notify subscribers
   private updateVariableStatus(variableName: string, status: VariableStatus) {
+    console.log('[AsyncAIService] updateVariableStatus called:', variableName, status);
     this.variableStates.set(variableName, status);
-    this.variableSubscribers.get(variableName)?.forEach(callback => callback(status));
+    const subscribers = this.variableSubscribers.get(variableName);
+    console.log('[AsyncAIService] Notifying', subscribers?.size || 0, 'subscribers for', variableName);
+    subscribers?.forEach(callback => callback(status));
   }
 
   public queueAITask(task: AITask, currentVariables: Record<string, any>): Promise<void> {
@@ -100,9 +103,16 @@ class AsyncAIService {
     try {
       // Read input data from the current variables snapshot
       const inputData = currentVariables[task.dataRead];
+      console.log('[AsyncAIService] Input data for', task.dataRead, ':', inputData);
       if (inputData === undefined) {
         throw new Error(`Variable ${task.dataRead} not found for AI processing`);
       }
+
+      console.log('[AsyncAIService] Calling Convex action with:', {
+        prompt: task.prompt,
+        inputData: typeof inputData === 'string' ? inputData : JSON.stringify(inputData),
+        outputType: task.outputType,
+      });
 
       const result = await this.processAIAction({
         prompt: task.prompt,
@@ -110,6 +120,8 @@ class AsyncAIService {
         variables: currentVariables, // Pass current variables for interpolation
         outputType: task.outputType,
       });
+
+      console.log('[AsyncAIService] Convex action result:', result);
 
       if (result.success && result.data !== undefined) {
         let finalValue = result.data;
@@ -121,8 +133,10 @@ class AsyncAIService {
             // Fallback to string if parsing fails
           }
         }
+        console.log('[AsyncAIService] Updating variable', task.dataWrite, 'to ready with value:', finalValue);
         this.updateVariableStatus(task.dataWrite, { value: finalValue, status: 'ready' });
       } else {
+        console.log('[AsyncAIService] AI processing failed, setting error status');
         this.updateVariableStatus(task.dataWrite, { value: result.error || 'AI processing failed', status: 'error' });
       }
     } catch (error: any) {

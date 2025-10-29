@@ -30,6 +30,7 @@ export class FlowEngine {
   private state: FlowState;
   private currentNodeBlockIndex: number = 0; // Track which block within current node
   private inputBlockProcessed: Set<string> = new Set(); // Track processed input blocks
+  private aiSubscriptions: Map<string, () => void> = new Map();
 
   constructor(session: SessionData) {
     this.session = session;
@@ -409,6 +410,20 @@ export class FlowEngine {
 
       // Set output variable as pending immediately
       this.setVariablePending(block.dataWrite);
+
+      // Mirror async AI updates back into engine state (subscribe once per variable)
+      if (!this.aiSubscriptions.has(block.dataWrite)) {
+        const unsubscribe = asyncAIService.subscribeToVariable(block.dataWrite, (status) => {
+          if (status.status === 'ready') {
+            this.setVariableReady(block.dataWrite, status.value);
+          } else if (status.status === 'error') {
+            this.setVariableError(block.dataWrite, String(status.value));
+          } else if (status.status === 'pending') {
+            this.setVariablePending(block.dataWrite, status.aiTask);
+          }
+        });
+        this.aiSubscriptions.set(block.dataWrite, unsubscribe);
+      }
 
       // Queue AI task (non-blocking)
       asyncAIService.queueAITask({

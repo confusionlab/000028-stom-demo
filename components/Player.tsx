@@ -558,7 +558,9 @@ export default function Player({ data }: PlayerProps) {
     // Subscribe to newly seen keys
     currentKeys.forEach((variableName) => {
       if (!variableSubscriptionsRef.current.has(variableName)) {
+        console.log('[Player] Setting up subscription for', variableName);
         const unsubscribe = asyncAIService.subscribeToVariable(variableName, (status) => {
+          console.log('[Player] Received variable update for', variableName, ':', status);
           setVariables((prev) => {
             const prevStatus = prev[variableName];
             // Avoid unnecessary state updates
@@ -567,8 +569,10 @@ export default function Player({ data }: PlayerProps) {
               prevStatus.status === status.status &&
               prevStatus.value === status.value
             ) {
+              console.log('[Player] Skipping update for', variableName, '- no change');
               return prev;
             }
+            console.log('[Player] Updating variable', variableName, 'from', prevStatus, 'to', status);
             return {
               ...prev,
               [variableName]: status,
