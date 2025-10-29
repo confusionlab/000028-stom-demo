@@ -6,7 +6,7 @@ import { SplitText } from "gsap/SplitText";
 import { ScrollToPlugin } from "gsap/ScrollToPlugin";
 import { convertFromRaw } from 'draft-js';
 import { useParams } from 'next/navigation';
-import { useMutation, useAction } from 'convex/react';
+import { useMutation } from 'convex/react';
 import { api } from '@/convex/_generated/api';
 import { TextBlock, HeadingBlock, TextInputBlock, CardStackBlock, SelectCardStackBlock, BackgroundBlock } from './blocks';
 import DebugModal from './DebugModal';
@@ -38,12 +38,12 @@ export default function Player({ data }: PlayerProps) {
   // Convex hooks
   const createSession = useMutation(api.sessions.create);
   const updateSession = useMutation(api.sessions.update);
-  const processWithAI = useAction(api.ai.processText);
   
   // Save state
   const [isSaving, setIsSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [convexSessionId, setConvexSessionId] = useState<string | null>(null);
+  const [isCreatingSession, setIsCreatingSession] = useState(false);
 
   // Save function using Convex mutations
   const saveSessionProgress = async (session: SessionData, showMessage = false) => {
@@ -68,30 +68,35 @@ export default function Player({ data }: PlayerProps) {
           setSaveMessage('Updated!');
           setTimeout(() => setSaveMessage(null), 2000);
         }
-      } else {
-        // Create new session
-        const created = await createSession({
-          userId: undefined,
-          startNode: session.startNode,
-          nodes: session.nodes,
-          variables: session.variables || {},
-          pages: session.pages || {},
-          metadata: {
-            created: session.metadata?.created || Date.now(),
-            updated: Date.now(),
-            currentNode: session.metadata?.currentNode,
-            callStack: session.metadata?.callStack || [],
-            loopStates: session.metadata?.loopStates || {},
-          },
-        });
-        
-        setConvexSessionId(created as any);
-        // Update URL to use the Convex ID
-        window.history.replaceState({}, '', `/sessions/${created as any}`);
-        
-        if (showMessage) {
-          setSaveMessage('Created!');
-          setTimeout(() => setSaveMessage(null), 2000);
+      } else if (!isCreatingSession) {
+        // Create new session only if we don't have a Convex ID yet and aren't already creating one
+        setIsCreatingSession(true);
+        try {
+          const created = await createSession({
+            userId: undefined,
+            startNode: session.startNode,
+            nodes: session.nodes,
+            variables: session.variables || {},
+            pages: session.pages || {},
+            metadata: {
+              created: session.metadata?.created || Date.now(),
+              updated: Date.now(),
+              currentNode: session.metadata?.currentNode,
+              callStack: session.metadata?.callStack || [],
+              loopStates: session.metadata?.loopStates || {},
+            },
+          });
+          
+          setConvexSessionId(created as any);
+          // Update URL to use the Convex ID
+          window.history.replaceState({}, '', `/sessions/${created as any}`);
+          
+          if (showMessage) {
+            setSaveMessage('Created!');
+            setTimeout(() => setSaveMessage(null), 2000);
+          }
+        } finally {
+          setIsCreatingSession(false);
         }
       }
     } catch (error) {
@@ -262,15 +267,27 @@ export default function Player({ data }: PlayerProps) {
     }
   }, [displayedItems]);
 
-  const processWithAICallback = React.useCallback(async (inputData: string, aiConfig: AIProcessingConfig) => {
+  const processWithAI = React.useCallback(async (inputData: string, aiConfig: AIProcessingConfig) => {
     if (!flowEngineRef.current) return;
     
     try {
-      const result = await processWithAI({
-        prompt: aiConfig.prompt,
-        inputData: inputData,
-        variables: flowEngineRef.current.getState().variables
+      const response = await fetch('/api/ai/process', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          prompt: aiConfig.prompt,
+          inputData: inputData,
+          variables: flowEngineRef.current.getState().variables
+        }),
       });
+
+      if (!response.ok) {
+        throw new Error(`API request failed: ${response.status} ${response.statusText}`);
+      }
+
+      const result = await response.json();
       
       if (result.success && result.data !== undefined) {
         // Store in flow engine
@@ -294,7 +311,7 @@ export default function Player({ data }: PlayerProps) {
         setVariables({ ...engineState.variables });
       }
     }
-  }, [processWithAI]);
+  }, []);
 
   const processBulletPointsData = (rawInput: string, dataFormat: "text" | "array" | "kv" = "text") => {
     try {
@@ -358,15 +375,15 @@ export default function Player({ data }: PlayerProps) {
                   // Process with AI if configured (non-blocking)
                   if (lastItem.ai) {
                     // Start AI processing but don't wait - let it run in background
-                    processWithAICallback(currentInput, lastItem.ai).catch(err => {
+                    processWithAI(currentInput, lastItem.ai).catch(err => {
                       console.error('AI processing error:', err);
                     });
                   }
                   
                   // Continue flow after input - make this instant
-                  setIsWaitingForInput(false);
-                  setCurrentInput("");
-                  
+            setIsWaitingForInput(false);
+            setCurrentInput("");
+            
                   // Immediately advance block index and load next block
                   // This should feel instant - no waiting for AI
                   flowEngineRef.current.advanceBlockIndex();
@@ -381,8 +398,8 @@ export default function Player({ data }: PlayerProps) {
           // Handle non-input Enter key - advance to next block
           if (flowEngineRef.current && !isWaitingForInput) {
             // Prevent default to avoid Enter affecting newly focused input
-            event.preventDefault();
-            event.stopPropagation();
+          event.preventDefault();
+          event.stopPropagation();
             loadNextBlocks();
           }
         }
@@ -391,7 +408,7 @@ export default function Player({ data }: PlayerProps) {
 
     window.addEventListener("keydown", handleKeyPress as any);
     return () => window.removeEventListener("keydown", handleKeyPress as any);
-  }, [isWaitingForInput, currentInput, displayedItems, loadNextBlocks, processWithAICallback]);
+  }, [isWaitingForInput, currentInput, displayedItems, loadNextBlocks, processWithAI]);
 
 
   // Auto-focus input when waiting for input

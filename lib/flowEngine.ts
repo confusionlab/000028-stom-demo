@@ -6,6 +6,7 @@
 import { Block, Transition, FlowNode, SessionData, SessionMetadata } from '../types/schemas';
 import { evaluateCondition } from './conditionEvaluator';
 import { interpolateVariables } from './variableInterpolation';
+import { openaiService } from './openai';
 
 export interface FlowState {
   currentNode: string;
@@ -105,8 +106,14 @@ export class FlowEngine {
       await this.processPageBlock(block);
     }
 
-    // AI blocks are now handled by the Player component through Convex actions
-    // No processing needed here - just return the block for display
+    // For AI blocks, process in background - don't wait
+    // The UI will show loading state if variable isn't ready
+    if (block.type === 'ai-process' || block.type === 'ai-branch') {
+      // Start AI processing but don't await - let it run in background
+      this.processAIBlock(block).catch(err => {
+        console.error('[FlowEngine] AI processing error:', err);
+      });
+    }
 
     // Check if block needs user input
     if (block.type === 'text-input' || block.type === 'select-card-stack') {
@@ -232,6 +239,72 @@ export class FlowEngine {
     return transition.target;
   }
 
+  /**
+   * Process AI block (ai-process or ai-branch)
+   */
+  private async processAIBlock(block: Block): Promise<void> {
+    if (block.type === 'ai-process') {
+      // Read input data
+      const inputData = this.state.variables[block.dataRead];
+      if (inputData === undefined) {
+        console.warn(`Variable ${block.dataRead} not found for AI processing`);
+        return;
+      }
+
+      // Interpolate prompt with variables
+      const prompt = interpolateVariables(block.prompt, this.state.variables);
+      
+      // Process with AI
+      const result = await openaiService.processText(
+        prompt,
+        typeof inputData === 'string' ? inputData : JSON.stringify(inputData),
+        this.state.variables
+      );
+
+      if (result.success && result.data !== undefined) {
+        // Store result
+        if (block.outputType === 'json' && typeof result.data === 'string') {
+          try {
+            this.state.variables[block.dataWrite] = JSON.parse(result.data);
+          } catch {
+            this.state.variables[block.dataWrite] = result.data;
+          }
+        } else {
+          this.state.variables[block.dataWrite] = result.data;
+        }
+      }
+    } else if (block.type === 'ai-branch') {
+      // Read input data
+      const inputData = this.state.variables[block.dataRead];
+      if (inputData === undefined) {
+        console.warn(`Variable ${block.dataRead} not found for AI branching`);
+        return;
+      }
+
+      // Create classification prompt
+      const optionsList = block.options.map((opt, i) => `${i + 1}. ${opt}`).join('\n');
+      const prompt = `${block.prompt}\n\nOptions:\n${optionsList}\n\nRespond with ONLY the option name (e.g., "${block.options[0]}"). Input: ${typeof inputData === 'string' ? inputData : JSON.stringify(inputData)}`;
+
+      const result = await openaiService.processText(
+        prompt,
+        typeof inputData === 'string' ? inputData : JSON.stringify(inputData),
+        this.state.variables
+      );
+
+      if (result.success && result.data) {
+        const classification = typeof result.data === 'string' 
+          ? result.data.trim() 
+          : JSON.stringify(result.data);
+        
+        // Match to one of the options (case-insensitive)
+        const matched = block.options.find(
+          opt => opt.toLowerCase() === classification.toLowerCase()
+        ) || block.options[0]; // Default to first option if no match
+
+        this.state.variables[block.dataWrite] = matched;
+      }
+    }
+  }
 
   /**
    * Process page block
