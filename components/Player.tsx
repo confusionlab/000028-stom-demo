@@ -243,6 +243,9 @@ export default function Player({ data }: PlayerProps) {
     }
   }, []);
 
+  // Track if we've scrolled for resume to prevent scroll-to-top
+  const hasScrolledForResumeRef = useRef(false);
+  
   // Initialize engine on mount and restore displayed blocks if resuming
   useEffect(() => {
     if (!flowEngineRef.current) {
@@ -253,9 +256,83 @@ export default function Player({ data }: PlayerProps) {
                         sessionData.metadata.currentNode !== sessionData.startNode;
       
       if (isResuming) {
-        // Replay blocks to restore the display
+        // Hide content while loading and scrolling
+        setIsResumingLoading(true);
+        
+        // Replay blocks to restore the display (but keep hidden)
         const replayedBlocks = flowEngineRef.current.replayBlocks();
         setDisplayedItems(replayedBlocks);
+        hasScrolledForResumeRef.current = true;
+        
+        // Wait for DOM to be ready, then scroll, then show content
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            setTimeout(() => {
+              // Find the latest non-background block in displayedItems
+              let latestNonBgIndex = replayedBlocks.length - 1;
+              while (latestNonBgIndex >= 0 && replayedBlocks[latestNonBgIndex]?.type === 'background') {
+                latestNonBgIndex--;
+              }
+              
+              if (latestNonBgIndex >= 0) {
+                // Count how many non-background blocks before this one
+                let textBlockRefIndex = 0;
+                for (let i = 0; i < latestNonBgIndex; i++) {
+                  if (replayedBlocks[i]?.type !== 'background') {
+                    textBlockRefIndex++;
+                  }
+                }
+                
+                // Scroll to the latest block immediately (no animation on resume)
+                const latestElement = textBlocksRef.current[textBlockRefIndex];
+                if (latestElement) {
+                  // Use exact same scroll calculation as normal flow
+                  const windowHeight = window.innerHeight;
+                  const elementTop = latestElement.offsetTop;
+                  const elementHeight = latestElement.offsetHeight;
+                  
+                  const currentItem = replayedBlocks[latestNonBgIndex];
+                  let scrollTo;
+                  
+                  if (currentItem?.type === "heading") {
+                    // For headings, scroll to show the heading at the top of viewport
+                    scrollTo = elementTop;
+                  } else {
+                    // For other blocks, center in viewport - exact same formula
+                    scrollTo = elementTop - (windowHeight / 2) + (elementHeight / 2);
+                  }
+                  
+                  // Use GSAP ScrollToPlugin with instant scroll (same as normal flow uses for auto-scroll)
+                  // Note: Normal flow uses duration 1, but we want instant for resume
+                  gsap.to(window, {
+                    scrollTo: scrollTo,
+                    duration: 0,
+                    ease: "none",
+                    onComplete: () => {
+                      // Verify scroll happened
+                      const scrolledTo = window.scrollY;
+                      const tolerance = 10;
+                      if (Math.abs(scrolledTo - scrollTo) > tolerance) {
+                        // Fallback: try direct scroll
+                        window.scrollTo(0, scrollTo);
+                      }
+                    }
+                  });
+                  
+                  // Small delay after scroll, then show content
+                  setTimeout(() => {
+                    setIsResumingLoading(false);
+                  }, 100);
+                } else {
+                  // If element not found, show content anyway
+                  setIsResumingLoading(false);
+                }
+              } else {
+                setIsResumingLoading(false);
+              }
+            }, 100);
+          });
+        });
       } else {
         // New session, start from beginning
         loadNextBlocks();
@@ -271,6 +348,7 @@ export default function Player({ data }: PlayerProps) {
   const [isAnimating, setIsAnimating] = useState(false);
   const [isDebugModalOpen, setIsDebugModalOpen] = useState(false);
   const [currentBackground, setCurrentBackground] = useState<{ color?: string; image?: string }>({});
+  const [isResumingLoading, setIsResumingLoading] = useState(false);
   const textBlocksRef = useRef<(HTMLDivElement | null)[]>([]);
   const backgroundRefs = useRef<(HTMLDivElement | null)[]>([]);
   const singleLineInputRef = useRef<HTMLInputElement | null>(null);
@@ -473,8 +551,13 @@ export default function Player({ data }: PlayerProps) {
 
   // Initial load handled by useEffect with flowEngineRef initialization
 
-  // Scroll to top on page load/reload
+  // Scroll to top on page load/reload (only for new sessions, not resumes)
   useEffect(() => {
+    // Check if we're resuming - if so, don't reset scroll
+    const isResuming = sessionData.metadata.currentNode && 
+                      sessionData.metadata.currentNode !== sessionData.startNode;
+    
+    if (!isResuming && !hasScrolledForResumeRef.current) {
     // Use GSAP for more reliable scrolling
     gsap.to(window, {
       scrollTo: 0,
@@ -484,13 +567,16 @@ export default function Player({ data }: PlayerProps) {
     
     // Also use setTimeout as backup
     setTimeout(() => {
+        if (!hasScrolledForResumeRef.current) {
       gsap.to(window, {
         scrollTo: 0,
         duration: 0,
         ease: "none"
       });
+        }
     }, 100);
-  }, []);
+    }
+  }, [sessionData]);
 
   useEffect(() => {
     if (displayedItems.length > 0) {
@@ -853,6 +939,10 @@ export default function Player({ data }: PlayerProps) {
       className="font-sans relative"
       style={backgroundStyle}
     >
+      {/* Loading overlay for resume */}
+      {isResumingLoading && (
+        <div className="fixed inset-0 z-50 bg-zinc-50 dark:bg-black" />
+      )}
       {/* Image layers for cross-fade (fixed to emulate background-attachment: fixed) */}
       <div
         ref={imageLayerARef}
