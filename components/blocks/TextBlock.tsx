@@ -5,38 +5,160 @@ import { parseMarkdown } from '../../lib/markdown';
 import BlockWrapper from './BlockWrapper';
 import { interpolateVariables } from '../../lib/variableInterpolation';
 
+// Type for values that can be stored in variables (supports nested structures)
+// Using json-serializable types with eslint-disable to allow for flexible nested structures
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type VariableValue = string | number | boolean | null | undefined | any[] | Record<string, any> | any;
+
 interface TextBlockProps {
   content?: string;
   data?: string;
-  variables?: Record<string, string | string[] | Record<string, any>>;
+  variables?: Record<string, VariableValue>;
   textColor?: 'white' | 'black';
 }
 
 export default function TextBlock({ content, data, variables, textColor = 'black' }: TextBlockProps) {
+  const toTitleCase = (key: string) => {
+    const withSpaces = key
+      .replace(/_/g, ' ')
+      .replace(/([a-z])([A-Z])/g, '$1 $2')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return withSpaces
+      .split(' ')
+      .filter(Boolean)
+      .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(' ');
+  };
+
+  const formatValue = (value: VariableValue, indent: string = ''): string => {
+    if (value === null || value === undefined) {
+      return '';
+    }
+
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      const looksLikeJson =
+        (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
+        (trimmed.startsWith('[') && trimmed.endsWith(']'));
+
+      if (looksLikeJson) {
+        try {
+          const parsed = JSON.parse(trimmed);
+          if (typeof parsed === 'object' && parsed !== null) {
+            return formatValue(parsed, indent);
+          }
+          return String(parsed);
+        } catch {
+          // Fall through to return the original string if parsing fails
+        }
+      }
+
+      return value;
+    }
+
+    if (Array.isArray(value)) {
+      // Preserve legacy rendering for key/value arrays
+      if (
+        value.length > 0 &&
+        typeof value[0] === 'object' &&
+        value[0] !== null &&
+        'key' in (value[0] as Record<string, unknown>)
+      ) {
+        return (value as Array<{ key: string; value?: string }>)
+          .map(item => (item.value ? `${item.key}: ${item.value}` : item.key))
+          .join('\n');
+      }
+
+      return formatArray(value, indent);
+    }
+
+    if (typeof value === 'object') {
+      return formatObject(value as Record<string, VariableValue>, indent);
+    }
+
+    return String(value);
+  };
+
+  function formatArray(items: VariableValue[], indent: string = ''): string {
+    const lines: string[] = [];
+
+    items.forEach(item => {
+      const formattedItem = formatValue(item, indent + '  ');
+      if (!formattedItem) return;
+
+      const itemLines = formattedItem.split('\n');
+      lines.push(`${indent}• ${itemLines[0]}`);
+      for (let i = 1; i < itemLines.length; i += 1) {
+        if (itemLines[i].trim()) {
+          lines.push(`${indent}  ${itemLines[i]}`);
+        }
+      }
+    });
+
+    return lines.join('\n');
+  }
+
+  function formatObject(obj: Record<string, VariableValue>, indent: string = ''): string {
+    const lines: string[] = [];
+
+    Object.entries(obj).forEach(([key, value]) => {
+      const formattedKey = toTitleCase(key);
+      const formattedValue = formatValue(value, indent + '  ');
+
+      if (!formattedValue) {
+        lines.push(`${indent}**${formattedKey}:**`);
+        return;
+      }
+
+      const valueLines = formattedValue.split('\n');
+
+      if (valueLines.length === 1) {
+        lines.push(`${indent}**${formattedKey}:** ${valueLines[0]}`);
+      } else {
+        lines.push(`${indent}**${formattedKey}:**`);
+        valueLines.forEach(line => {
+          lines.push(`${indent}  ${line}`);
+        });
+      }
+    });
+
+    return lines.join('\n');
+  }
+
   const getDisplayContent = () => {
     if (data && variables) {
       const dataValue = variables[data];
       if (dataValue === undefined || dataValue === null) {
         return null; // Return null to indicate loading
       }
-      
+
+      // If the value is already an object, format it directly
+      // If it's a string, check if it contains JSON (possibly wrapped in markdown code fences)
+      let valueToFormat = dataValue;
       if (typeof dataValue === 'string') {
-        return dataValue;
-      } else if (Array.isArray(dataValue)) {
-        // Array could be an array of strings or array of KV objects
-        if (dataValue.length > 0 && typeof dataValue[0] === 'object' && (dataValue[0] as any).key !== undefined) {
-          // KV object array
-          return (dataValue as Array<{ key: string; value?: string }>)
-            .map((item) => (item.value ? `${item.key}: ${item.value}` : item.key))
-            .join('\n');
+        let cleaned = dataValue.trim();
+        
+        // Strip markdown code fences (```json ... ``` or ``` ... ```)
+        cleaned = cleaned.replace(/^```[\w]*\n?/gm, '');
+        cleaned = cleaned.replace(/\n?```$/gm, '');
+        cleaned = cleaned.trim();
+        
+        // Try to parse as JSON if it starts with { or [
+        if (cleaned.startsWith('{') || cleaned.startsWith('[')) {
+          try {
+            valueToFormat = JSON.parse(cleaned);
+          } catch (e) {
+            // If parsing fails, use the cleaned string
+            valueToFormat = cleaned;
+          }
+        } else {
+          valueToFormat = cleaned;
         }
-        // Plain string array (bullet points)
-        return (dataValue as string[]).join('\n');
-      } else if (typeof dataValue === 'object') {
-        // Single object - stringify for now
-        return JSON.stringify(dataValue, null, 2);
       }
-      return String(dataValue);
+
+      const formatted = formatValue(valueToFormat);
+      return formatted;
     }
     return content || "";
   };
