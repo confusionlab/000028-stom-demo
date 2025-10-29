@@ -92,18 +92,49 @@ export default function Home() {
           </div>
         )}
 
-        {/* Template Sessions - For now, show a message about creating sessions */}
+        {/* Template Sessions */}
         <div>
           <h2 className="text-2xl font-serif text-gray-700 dark:text-gray-300 mb-4">
-            {saved.length > 0 ? 'New Sessions' : 'Sessions'}
+            {saved.length > 0 ? 'Template Sessions' : 'Sessions'}
           </h2>
-          <div className="text-center py-16">
-            <p className="text-gray-600 dark:text-gray-400 mb-4">
-              No template sessions available
-            </p>
-            <p className="text-sm text-gray-500 dark:text-gray-500">
-              Start a session by visiting <code className="bg-gray-200 dark:bg-gray-800 px-2 py-1 rounded">/sessions/frustration</code> or create your own
-            </p>
+          <div className="space-y-4">
+            <Link
+              href="/sessions/frustration"
+              className="block p-6 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg hover:border-gray-400 dark:hover:border-gray-600 transition-colors group"
+            >
+              <div className="flex items-start justify-between">
+                <div>
+                  <h3 className="text-2xl font-serif text-gray-800 dark:text-gray-200 group-hover:text-gray-900 dark:group-hover:text-gray-100 transition-colors">
+                    Frustration Session
+                  </h3>
+                  <p className="text-sm text-gray-500 dark:text-gray-500 mt-1">
+                    Explore and work through feelings of frustration
+                  </p>
+                </div>
+                <span className="px-3 py-1 text-xs font-medium bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-200 rounded-full">
+                  Template
+                </span>
+              </div>
+            </Link>
+            
+            <Link
+              href="/sessions/fear"
+              className="block p-6 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg hover:border-gray-400 dark:hover:border-gray-600 transition-colors group"
+            >
+              <div className="flex items-start justify-between">
+                <div>
+                  <h3 className="text-2xl font-serif text-gray-800 dark:text-gray-200 group-hover:text-gray-900 dark:group-hover:text-gray-100 transition-colors">
+                    Fear Session
+                  </h3>
+                  <p className="text-sm text-gray-500 dark:text-gray-500 mt-1">
+                    Address and work through fears and anxieties
+                  </p>
+                </div>
+                <span className="px-3 py-1 text-xs font-medium bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-200 rounded-full">
+                  Template
+                </span>
+              </div>
+            </Link>
           </div>
         </div>
       </main>
