@@ -246,11 +246,23 @@ export default function Player({ data }: PlayerProps) {
     }
   }, []);
 
-  // Initialize engine on mount
+  // Initialize engine on mount and restore displayed blocks if resuming
   useEffect(() => {
     if (!flowEngineRef.current) {
       flowEngineRef.current = new FlowEngine(sessionData);
-      loadNextBlocks();
+      
+      // If resuming (has currentNode), restore displayed blocks
+      const isResuming = sessionData.metadata.currentNode && 
+                        sessionData.metadata.currentNode !== sessionData.startNode;
+      
+      if (isResuming) {
+        // Replay blocks to restore the display
+        const replayedBlocks = flowEngineRef.current.replayBlocks();
+        setDisplayedItems(replayedBlocks);
+      } else {
+        // New session, start from beginning
+        loadNextBlocks();
+      }
     }
   }, [loadNextBlocks, sessionData]);
 

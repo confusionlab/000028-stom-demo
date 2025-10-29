@@ -216,6 +216,7 @@ export const sessionMetadataSchema = z.object({
   created: z.number().describe('Timestamp when session was created'),
   updated: z.number().describe('Timestamp when session was last updated'),
   currentNode: z.string().optional().describe('Current node ID in the flow'),
+  currentNodeBlockIndex: z.number().optional().describe('Current block index within the current node'),
   callStack: z.array(z.string()).default([]).describe('Call stack for return transitions'),
   loopStates: z.record(z.object({
     iterations: z.number().default(0),

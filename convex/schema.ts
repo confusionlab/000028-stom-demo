@@ -12,6 +12,7 @@ export default defineSchema({
       created: v.number(),
       updated: v.number(),
       currentNode: v.optional(v.string()),
+      currentNodeBlockIndex: v.optional(v.number()),
       callStack: v.optional(v.array(v.string())),
       loopStates: v.optional(v.any()),
     }),

@@ -38,9 +38,65 @@ export class FlowEngine {
       variables: { ...session.variables },
       pages: { ...session.pages },
     };
-    // Initialize block index
-    this.currentNodeBlockIndex = 0;
+    // Initialize block index - resume from saved position if available
+    this.currentNodeBlockIndex = session.metadata.currentNodeBlockIndex || 0;
     this.inputBlockProcessed.clear();
+  }
+
+  /**
+   * Replay blocks from start to current position (for resume)
+   * Returns array of all blocks that should be displayed
+   */
+  replayBlocks(): Block[] {
+    const displayedBlocks: Block[] = [];
+    const startNode = this.session.startNode;
+    const visitedNodes = new Set<string>();
+    let currentNode = startNode;
+    
+    // Track which blocks we've seen
+    const processedBlocks = new Set<string>();
+    
+    // Simple approach: Replay from start to saved currentNode
+    while (currentNode && !visitedNodes.has(currentNode)) {
+      visitedNodes.add(currentNode);
+      const node = this.session.nodes[currentNode];
+      
+      if (!node) break;
+      
+      // If we've reached the saved current node, stop at the saved block index
+      const isCurrentNode = currentNode === this.state.currentNode;
+      const blockCount = isCurrentNode ? this.currentNodeBlockIndex : node.blocks.length;
+      
+      for (let i = 0; i < blockCount; i++) {
+        const block = node.blocks[i];
+        if (block) {
+          displayedBlocks.push(block);
+        }
+      }
+      
+      // Stop if we've reached the current node
+      if (isCurrentNode) break;
+      
+      // Move to next node (evaluate transition)
+      const transition = node.next;
+      if (transition.type === 'end') break;
+      if (transition.type === 'jump') {
+        currentNode = transition.target;
+      } else if (transition.type === 'conditional') {
+        // For simplicity, take first path (in real scenario, we'd need to track which path was taken)
+        const firstCondition = transition.conditions?.[0];
+        const nextNode = firstCondition?.target || transition.default;
+        if (nextNode) {
+          currentNode = nextNode;
+        } else {
+          break;
+        }
+      } else {
+        break;
+      }
+    }
+    
+    return displayedBlocks;
   }
 
   /**
@@ -61,6 +117,7 @@ export class FlowEngine {
       metadata: {
         ...this.session.metadata,
         currentNode: this.state.currentNode,
+        currentNodeBlockIndex: this.currentNodeBlockIndex,
         callStack: this.state.callStack,
         loopStates: this.state.loopStates,
         updated: Date.now(),
