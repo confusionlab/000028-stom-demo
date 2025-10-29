@@ -197,6 +197,7 @@ export default function EditorPage() {
           nodeId,
           node,
           isStart: nodeId === sessionData.startNode,
+          onRename: (oldId: string, newId: string) => renameNodeRef.current?.(oldId, newId),
         },
       };
     });
@@ -283,6 +284,9 @@ export default function EditorPage() {
 
   const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
+
+  // Define renameNode early using ref pattern to avoid dependency issues
+  const renameNodeRef = React.useRef<(oldId: string, newId: string) => void | undefined>(undefined);
 
   const handleNodeUpdate = useCallback((nodeId: string, updates: Partial<SessionData["nodes"][string]>) => {
     if (!sessionData) return;
@@ -481,6 +485,7 @@ export default function EditorPage() {
           nodeId: newNodeId,
           node: newNodes[newNodeId],
           isStart: false,
+          onRename: (oldId: string, newId: string) => renameNodeRef.current?.(oldId, newId),
         },
       },
     ]);
@@ -536,6 +541,116 @@ export default function EditorPage() {
       }))
     );
   }, [sessionData, setNodes]);
+
+  const renameNode = useCallback((oldId: string, newId: string) => {
+    if (!sessionData || oldId === newId) return;
+    
+    // Check if new ID already exists
+    if (sessionData.nodes[newId]) {
+      alert(`Node "${newId}" already exists. Please choose a different name.`);
+      return;
+    }
+
+    // Check if new ID is valid (non-empty)
+    if (!newId || newId.trim() === "") {
+      alert("Node name cannot be empty.");
+      return;
+    }
+
+    // Create new nodes object with renamed node
+    const newNodes = { ...sessionData.nodes };
+    const nodeData = newNodes[oldId];
+    delete newNodes[oldId];
+    newNodes[newId] = nodeData;
+
+    // Update all references to the old node ID
+    Object.keys(newNodes).forEach((nodeKey) => {
+      const node = newNodes[nodeKey];
+      const transition = node.next;
+
+      if (transition.type === "jump" && transition.target === oldId) {
+        transition.target = newId;
+      } else if (transition.type === "conditional") {
+        transition.conditions.forEach((c) => {
+          if (c.target === oldId) c.target = newId;
+        });
+        if (transition.default === oldId) {
+          transition.default = newId;
+        }
+      } else if (transition.type === "loop") {
+        if (transition.target === oldId) transition.target = newId;
+        if (transition.onExit === oldId) transition.onExit = newId;
+      }
+    });
+
+    // Update startNode if it was renamed
+    const updatedStartNode = sessionData.startNode === oldId ? newId : sessionData.startNode;
+
+    // Update editor positions
+    const editorPositions = { ...sessionData.editor?.nodePositions };
+    if (editorPositions[oldId]) {
+      editorPositions[newId] = editorPositions[oldId];
+      delete editorPositions[oldId];
+    }
+
+    // Update session data
+    const updatedData = {
+      ...sessionData,
+      startNode: updatedStartNode,
+      nodes: newNodes,
+      editor: {
+        ...sessionData.editor,
+        nodePositions: editorPositions,
+      },
+    };
+
+    setSessionData(updatedData);
+
+    // Update ReactFlow nodes
+    setNodes((nds) =>
+      nds.map((n) => {
+        if (n.id === oldId) {
+          return {
+            ...n,
+            id: newId,
+            data: {
+              ...n.data,
+              nodeId: newId,
+              isStart: newId === updatedStartNode,
+            },
+          };
+        }
+        // Update any node that references the old ID in its data
+        return {
+          ...n,
+          data: {
+            ...n.data,
+            isStart: n.id === updatedStartNode,
+          },
+        };
+      })
+    );
+
+    // Update edges
+    setEdges((eds) =>
+      eds.map((e) => ({
+        ...e,
+        id: e.id.replace(oldId, newId),
+        source: e.source === oldId ? newId : e.source,
+        target: e.target === oldId ? newId : e.target,
+      }))
+    );
+
+    // Update selection if the renamed node was selected
+    if (selectedNodeId === oldId) {
+      setSelectedNodeId(newId);
+    }
+  }, [sessionData, setNodes, setEdges, selectedNodeId, setSelectedNodeId]);
+
+  // Store renameNode in ref so it can be used in initialNodes
+  React.useEffect(() => {
+    renameNodeRef.current = renameNode;
+  }, [renameNode]);
 
   return (
     <div className="w-full h-screen flex">

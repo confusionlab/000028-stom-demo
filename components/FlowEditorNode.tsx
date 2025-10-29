@@ -9,10 +9,44 @@ interface FlowEditorNodeData {
   node: FlowNode;
   isStart: boolean;
   onUpdate: (nodeId: string, updates: Partial<FlowNode>) => void;
+  onRename: (oldId: string, newId: string) => void;
 }
 
 export default function FlowEditorNode({ data }: NodeProps<FlowEditorNodeData>) {
-  const { nodeId, node, isStart, onUpdate } = data;
+  const { nodeId, node, isStart, onUpdate, onRename } = data;
+  const [isEditing, setIsEditing] = React.useState(false);
+  const [editValue, setEditValue] = React.useState(nodeId);
+  const inputRef = React.useRef<HTMLInputElement>(null);
+
+  // Update edit value when nodeId changes externally
+  React.useEffect(() => {
+    setEditValue(nodeId);
+  }, [nodeId]);
+
+  React.useEffect(() => {
+    if (isEditing && inputRef.current) {
+      inputRef.current.focus();
+      inputRef.current.select();
+    }
+  }, [isEditing]);
+
+  const handleBlur = () => {
+    if (editValue !== nodeId && editValue.trim() !== "") {
+      onRename(nodeId, editValue.trim());
+    } else {
+      setEditValue(nodeId);
+    }
+    setIsEditing(false);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") {
+      handleBlur();
+    } else if (e.key === "Escape") {
+      setEditValue(nodeId);
+      setIsEditing(false);
+    }
+  };
 
   // Color scheme for different block types
   const getBlockTypeColor = (blockType: Block["type"]) => {
@@ -76,7 +110,29 @@ export default function FlowEditorNode({ data }: NodeProps<FlowEditorNodeData>) 
         }`}
       >
         <div className="flex items-center justify-between">
-          <span className="font-bold text-sm">{nodeId}</span>
+          {isEditing ? (
+            <input
+              ref={inputRef}
+              type="text"
+              value={editValue}
+              onChange={(e) => setEditValue(e.target.value)}
+              onBlur={handleBlur}
+              onKeyDown={handleKeyDown}
+              className="font-bold text-sm bg-white border border-blue-300 rounded px-1 py-0.5 flex-1 mr-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              onClick={(e) => e.stopPropagation()}
+            />
+          ) : (
+            <span
+              className="font-bold text-sm cursor-text hover:bg-gray-200 px-1 py-0.5 rounded"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsEditing(true);
+              }}
+              title="Click to edit node name"
+            >
+              {nodeId}
+            </span>
+          )}
           {isStart && <span className="text-xs">START</span>}
         </div>
       </div>
