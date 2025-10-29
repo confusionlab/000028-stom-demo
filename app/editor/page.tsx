@@ -181,10 +181,13 @@ export default function EditorPage() {
   const initialNodes = useMemo(() => {
     if (!sessionData) return [];
     
-    const positions = calculateLayout(sessionData);
+    // Use saved editor positions if available, otherwise use calculated layout
+    const savedPositions = sessionData.editor?.nodePositions;
+    const calculatedPositions = calculateLayout(sessionData);
     
     const nodes: Node[] = Object.entries(sessionData.nodes).map(([nodeId, node]) => {
-      const pos = positions[nodeId] || { x: 100, y: 100 };
+      // Prioritize saved positions, fallback to calculated layout
+      const pos = savedPositions?.[nodeId] || calculatedPositions[nodeId] || { x: 100, y: 100 };
       
       return {
         id: nodeId,
@@ -314,6 +317,19 @@ export default function EditorPage() {
     );
   }, [sessionData, setNodes]);
 
+  // Save node positions to editor state when nodes change
+  const saveEditorPositions = useCallback((nodePositions: Record<string, { x: number; y: number }>) => {
+    if (!sessionData) return;
+    
+    setSessionData({
+      ...sessionData,
+      editor: {
+        ...sessionData.editor,
+        nodePositions,
+      },
+    });
+  }, [sessionData]);
+
   // Update nodes when sessionData changes - use a ref to prevent loops
   const lastSessionDataRef = React.useRef<string | null>(null);
   useEffect(() => {
@@ -329,6 +345,22 @@ export default function EditorPage() {
     // Reset selection when loading new file
     setSelectedNodeId(null);
   }, [initialNodes, initialEdges, setNodes, setEdges, sessionData]);
+
+  // Save positions when nodes are moved
+  useEffect(() => {
+    if (!sessionData || nodes.length === 0) return;
+    
+    // Debounce position saving to avoid too many updates
+    const timeoutId = setTimeout(() => {
+      const nodePositions: Record<string, { x: number; y: number }> = {};
+      nodes.forEach((node) => {
+        nodePositions[node.id] = { x: node.position.x, y: node.position.y };
+      });
+      saveEditorPositions(nodePositions);
+    }, 500); // Save after 500ms of no movement
+    
+    return () => clearTimeout(timeoutId);
+  }, [nodes, sessionData, saveEditorPositions]);
 
   const onConnect = useCallback(
     (params: Connection) => {
@@ -370,6 +402,8 @@ export default function EditorPage() {
       const response = await fetch(`/sessions/${filename}`);
       if (!response.ok) throw new Error(`Failed to load ${filename}`);
       const json = await response.json();
+      
+      // Validate session data (editor state is optional and separate)
       const validated = validateSessionData(json);
       
       // Small delay to ensure state is cleared
@@ -385,6 +419,12 @@ export default function EditorPage() {
   const copyAsJSON = useCallback(() => {
     if (!sessionData) return;
     
+    // Collect current node positions from ReactFlow
+    const nodePositions: Record<string, { x: number; y: number }> = {};
+    nodes.forEach((node) => {
+      nodePositions[node.id] = { x: node.position.x, y: node.position.y };
+    });
+    
     // Convert current ReactFlow state back to sessionData format
     const updatedSessionData: SessionData = {
       ...sessionData,
@@ -396,12 +436,17 @@ export default function EditorPage() {
         ...sessionData.metadata,
         updated: Date.now(),
       },
+      // Include current editor state (positions)
+      editor: {
+        nodePositions,
+        ...sessionData.editor,
+      },
     };
     
     const jsonString = JSON.stringify(updatedSessionData, null, 2);
     navigator.clipboard.writeText(jsonString);
-    alert("JSON copied to clipboard!");
-  }, [sessionData]);
+    alert("JSON copied to clipboard with editor positions!");
+  }, [sessionData, nodes]);
 
   const addNewNode = useCallback(() => {
     if (!sessionData) return;
@@ -547,6 +592,12 @@ export default function EditorPage() {
                   className="block w-full px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
                 >
                   Load demo-features.json
+                </button>
+                <button
+                  onClick={() => loadSessionFromFile("demo-features-editor.json")}
+                  className="block w-full px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
+                >
+                  Load demo-features-editor.json
                 </button>
                 <button
                   onClick={() => loadSessionFromFile("fear.json")}

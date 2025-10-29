@@ -226,6 +226,21 @@ export const sessionMetadataSchema = z.object({
 });
 
 /**
+ * Editor State Schema (separate from flow data, for editor UI state)
+ */
+export const editorStateSchema = z.object({
+  nodePositions: z.record(z.object({
+    x: z.number(),
+    y: z.number(),
+  })).optional().describe('Map of node IDs to their editor positions'),
+  viewport: z.object({
+    x: z.number().optional(),
+    y: z.number().optional(),
+    zoom: z.number().optional(),
+  }).optional().describe('Editor viewport state (zoom, pan)'),
+}).optional().describe('Editor UI state (separate from flow execution data)');
+
+/**
  * Session Data Schema (New Graph-Based Structure)
  */
 export const sessionDataSchema = z.object({
@@ -234,6 +249,7 @@ export const sessionDataSchema = z.object({
   variables: z.record(z.union([z.string(), z.number(), z.boolean(), z.array(z.any()), z.record(z.any())])).default({}).describe('Variables used throughout the session'),
   pages: z.record(pageSchema).default({}).describe('Pages that can be created and edited'),
   metadata: sessionMetadataSchema.describe('Session metadata and state'),
+  editor: editorStateSchema.optional().describe('Editor UI state (positions, viewport) - separate from flow data'),
 }).refine(
   (data) => {
     // Validate that startNode exists in nodes
@@ -284,5 +300,6 @@ export type Transition = z.infer<typeof transitionSchema>;
 export type FlowNode = z.infer<typeof flowNodeSchema>;
 export type Page = z.infer<typeof pageSchema>;
 export type SessionMetadata = z.infer<typeof sessionMetadataSchema>;
+export type EditorState = z.infer<typeof editorStateSchema>;
 export type SessionData = z.infer<typeof sessionDataSchema>;
 
