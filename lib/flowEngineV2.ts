@@ -211,6 +211,9 @@ export class FlowEngineV2 {
     try {
       await this.executeBlockLogic(block, historyEntry);
       
+      // Validate snapshot completeness before marking as completed
+      this.validateSnapshotComplete(block, historyEntry.displaySnapshot as Record<string, unknown>, true);
+      
       // Update history entry to completed
       historyEntry.status = 'completed';
       historyEntry.endedAt = new Date().toISOString();
@@ -255,15 +258,20 @@ export class FlowEngineV2 {
       throw new Error(`No in_progress entry found for block: ${blockKey}`);
     }
 
-    // Update entry to completed
-    lastEntry.status = 'completed';
-    lastEntry.endedAt = new Date().toISOString();
-    
     // Update displaySnapshot with response
     lastEntry.displaySnapshot.response = userResponse;
     
     // Add data item for user response
     const block = this.findBlockByKey(blockKey);
+    
+    // Validate snapshot completeness before marking as completed
+    if (block) {
+      this.validateSnapshotComplete(block, lastEntry.displaySnapshot as Record<string, unknown>, true);
+    }
+    
+    // Update entry to completed
+    lastEntry.status = 'completed';
+    lastEntry.endedAt = new Date().toISOString();
     console.log('[FlowEngineV2] completeInputBlock - block lookup:', {
       blockKey,
       blockFound: !!block,
@@ -660,6 +668,51 @@ export class FlowEngineV2 {
   }
 
   /**
+   * Validate that displaySnapshot is complete for a block type when status is completed
+   * Ensures snapshot contains all required fields per block type before marking as completed
+   */
+  private validateSnapshotComplete(block: BlockDef, snapshot: Record<string, unknown>, isCompleted: boolean): void {
+    if (!isCompleted) return; // Only validate when completed
+    
+    switch (block.type) {
+      case 'text':
+        if (!snapshot.renderedContent && !block.content && block.dataRead) {
+          // If text block reads data, ensure renderedContent is present
+          if (!snapshot.renderedContent) {
+            console.warn(`[FlowEngineV2] Incomplete snapshot for text block ${block.key}: missing renderedContent`);
+          }
+        }
+        break;
+      case 'heading':
+        if (!snapshot.renderedContent) {
+          console.warn(`[FlowEngineV2] Incomplete snapshot for heading block ${block.key}: missing renderedContent`);
+        }
+        break;
+      case 'text-input':
+        if (!snapshot.prompt) {
+          console.warn(`[FlowEngineV2] Incomplete snapshot for text-input block ${block.key}: missing prompt`);
+        }
+        if (!snapshot.response) {
+          console.warn(`[FlowEngineV2] Incomplete snapshot for text-input block ${block.key}: missing response (completed)`);
+        }
+        break;
+      case 'ai-process':
+      case 'ai-branch':
+        if (!snapshot.prompt) {
+          console.warn(`[FlowEngineV2] Incomplete snapshot for ai block ${block.key}: missing prompt`);
+        }
+        if (!snapshot.response && !snapshot.renderedContent) {
+          console.warn(`[FlowEngineV2] Incomplete snapshot for ai block ${block.key}: missing response/renderedContent (completed)`);
+        }
+        break;
+      case 'card-stack':
+      case 'select-card-stack':
+        // Cards may not have data if nothing selected yet - this is OK for in_progress
+        break;
+    }
+  }
+
+  /**
    * Process AI block
    */
   private async processAIBlock(block: BlockDef, historyEntry: FlowHistoryEntry): Promise<void> {
@@ -718,9 +771,13 @@ export class FlowEngineV2 {
           // Update history entry
           const entry = this.findHistoryEntryByInstanceId(historyEntry.instanceId);
           if (entry) {
+            entry.displaySnapshot.response = status.value;
+            
+            // Validate snapshot completeness before marking as completed
+            this.validateSnapshotComplete(block, entry.displaySnapshot as Record<string, unknown>, true);
+            
             entry.status = 'completed';
             entry.endedAt = new Date().toISOString();
-            entry.displaySnapshot.response = status.value;
             
             // Add data item
             entry.data.push({
@@ -823,9 +880,13 @@ export class FlowEngineV2 {
           // Update history entry
           const entry = this.findHistoryEntryByInstanceId(historyEntry.instanceId);
           if (entry) {
+            entry.displaySnapshot.response = status.value;
+            
+            // Validate snapshot completeness before marking as completed
+            this.validateSnapshotComplete(block, entry.displaySnapshot as Record<string, unknown>, true);
+            
             entry.status = 'completed';
             entry.endedAt = new Date().toISOString();
-            entry.displaySnapshot.response = status.value;
             
             // Add data item
             entry.data.push({
