@@ -72,7 +72,13 @@ export default function Player({ data }: PlayerProps) {
   
   // Initialize flow engine (V2 only)
   const flowEngineRef = useRef<FlowEngineV2 | null>(null);
-  const [sessionData, setSessionData] = useState<SessionDocument>(data);
+  const [sessionData, setSessionData] = useState<SessionDocument>(() => {
+    // Ensure flowHistory is always a fresh array to prevent leaks
+    return {
+      ...data,
+      flowHistory: [...(data.flowHistory || [])],
+    };
+  });
   
   // Track if we're currently loading to prevent loops
   const isLoadingRef = useRef(false);
@@ -87,47 +93,65 @@ export default function Player({ data }: PlayerProps) {
     asyncAIService.init(processWithAIAction);
   }, [processWithAIAction]);
 
-  // Initialize V2 engine
+  // Initialize V2 engine - reinitialize when session changes (sessionId or data.id)
   useEffect(() => {
-    if (!flowEngineRef.current) {
-      const engine = new FlowEngineV2(
-        sessionData,
-        (entry) => {
-          // History entry added callback
-          const updatedSession = engine.getSessionDocument();
-          setSessionData(updatedSession);
-          saveSessionProgress(updatedSession).catch(err => {
-            console.error('Auto-save failed:', err);
-          });
-        },
-        (entry) => {
-          // History entry updated callback
-          const updatedSession = engine.getSessionDocument();
-          setSessionData(updatedSession);
-          saveSessionProgress(updatedSession).catch(err => {
-            console.error('Auto-save failed:', err);
-          });
-        },
-        processWithAIAction
-      );
-      
-      flowEngineRef.current = engine;
-    }
-  }, [processWithAIAction]);
+    // Reinitialize engine when session changes to prevent history leaks
+    // Use data prop directly to ensure we get fresh session data
+    const freshSessionData = {
+      ...data,
+      flowHistory: [...(data.flowHistory || [])],
+    };
+    
+    // Create a fresh engine instance for each session
+    const engine = new FlowEngineV2(
+      freshSessionData,
+      (entry) => {
+        // History entry added callback
+        const updatedSession = engine.getSessionDocument();
+        setSessionData(updatedSession);
+        saveSessionProgress(updatedSession).catch(err => {
+          console.error('Auto-save failed:', err);
+        });
+      },
+      (entry) => {
+        // History entry updated callback
+        const updatedSession = engine.getSessionDocument();
+        setSessionData(updatedSession);
+        saveSessionProgress(updatedSession).catch(err => {
+          console.error('Auto-save failed:', err);
+        });
+      },
+      processWithAIAction
+    );
+    
+    flowEngineRef.current = engine;
+    setSessionData(freshSessionData);
+    
+    // Cleanup: reset engine when session changes
+    return () => {
+      // Engine will be replaced on next session change
+    };
+  }, [sessionId, data.id, processWithAIAction]); // Reinitialize when session identity changes
   
   // Convex session ID tracking (no manual save button needed - auto-save handles it)
-  // Check if sessionId is a Convex ID (starts with specific pattern) or initialize from localStorage
-  const [convexSessionId, setConvexSessionId] = useState<string | null>(() => {
-    // If sessionId looks like a Convex ID (not a template name like "frustration"), use it
-    const isConvexId = sessionId && sessionId.length > 20 && !sessionId.includes('.');
-    if (isConvexId) return sessionId;
-    // For template sessions, don't use localStorage - we want to create new sessions
-    // Only check localStorage if we're resuming a saved Convex session
-    return null;
-  });
+  const [convexSessionId, setConvexSessionId] = useState<string | null>(null);
   const [isCreatingSession, setIsCreatingSession] = useState(false);
-  const convexSessionIdRef = useRef<string | null>(convexSessionId);
+  const convexSessionIdRef = useRef<string | null>(null);
   const isCreatingSessionRef = useRef(false); // Use ref for atomic check
+  
+  // Reset Convex session ID when switching sessions to prevent saving to wrong session
+  useEffect(() => {
+    const isConvexId = sessionId && sessionId.length > 20 && !sessionId.includes('.');
+    if (isConvexId) {
+      // If it's a Convex ID, use it directly
+      setConvexSessionId(sessionId);
+      convexSessionIdRef.current = sessionId;
+    } else {
+      // For template sessions, reset to null to create a new session
+      setConvexSessionId(null);
+      convexSessionIdRef.current = null;
+    }
+  }, [sessionId]);
   
   // Sync ref with state
   useEffect(() => {

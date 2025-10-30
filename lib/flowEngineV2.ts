@@ -54,8 +54,15 @@ export class FlowEngineV2 {
     onHistoryEntryUpdated?: (entry: FlowHistoryEntry) => void,
     aiAction?: AIActionType
   ) {
-    this.sessionDocument = sessionDocument;
-    this.flowMap = sessionDocument.flowMap;
+    // Deep copy sessionDocument to prevent mutations leaking across sessions
+    // Critical: flowHistory must be a new array to prevent cross-session leaks
+    this.sessionDocument = {
+      ...sessionDocument,
+      flowHistory: [...(sessionDocument.flowHistory || [])], // Deep copy array
+      flowMap: sessionDocument.flowMap, // flowMap is immutable, but copy reference
+      metadata: { ...sessionDocument.metadata },
+    };
+    this.flowMap = this.sessionDocument.flowMap;
     this.onHistoryEntryAdded = onHistoryEntryAdded;
     this.onHistoryEntryUpdated = onHistoryEntryUpdated;
     this.aiAction = aiAction;
