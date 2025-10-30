@@ -286,6 +286,11 @@ export class FlowEngineV2 {
         dataType = 'json';
       }
       
+      // Ensure data array exists
+      if (!lastEntry.data) {
+        lastEntry.data = [];
+      }
+      
       lastEntry.data.push({
         name: dataWrite,
         value: formattedValue,
@@ -294,11 +299,24 @@ export class FlowEngineV2 {
         createdAt: new Date().toISOString(),
       });
       
+      console.log('[FlowEngineV2] Added data item to entry:', {
+        blockKey,
+        dataWrite,
+        formattedValue,
+        entryDataLength: lastEntry.data.length,
+        entryData: lastEntry.data,
+      });
+      
       // Update runtime variables
       this.state.variables[dataWrite] = {
         value: formattedValue,
         status: 'ready',
       };
+    }
+
+    // Notify that entry was updated
+    if (this.onHistoryEntryUpdated) {
+      this.onHistoryEntryUpdated(lastEntry);
     }
 
     // Find the node containing this block and move to next

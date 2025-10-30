@@ -36,15 +36,11 @@ function extractVariablesFromHistory(sessionDoc: SessionDocument): Record<string
   const variables: Record<string, VariableStatus> = {};
   
   // Iterate through flowHistory entries in chronological order
+  // Later entries overwrite earlier ones to keep latest value
   for (const entry of sessionDoc.flowHistory) {
     // Process each data item in the entry
     for (const dataItem of entry.data) {
       const varName = dataItem.name;
-      
-      // If variable is already set, skip (keep latest value)
-      if (variables[varName]) {
-        continue;
-      }
       
       // Determine status based on entry status
       let status: 'pending' | 'ready' | 'error' = 'ready';
@@ -54,6 +50,7 @@ function extractVariablesFromHistory(sessionDoc: SessionDocument): Record<string
         status = 'error';
       }
       
+      // Overwrite to keep latest value (later entries overwrite earlier ones)
       variables[varName] = {
         status,
         value: dataItem.value,
@@ -117,6 +114,10 @@ export default function Player({ data }: PlayerProps) {
         // History entry updated callback
         const updatedSession = engine.getSessionDocument();
         setSessionData(updatedSession);
+        // Update variables state when entry is updated (e.g., when input is completed)
+        const extractedVars = extractVariablesFromHistory(updatedSession);
+        console.log('[Player] onHistoryEntryUpdated callback - extracted variables:', extractedVars);
+        setVariables(extractedVars);
         saveSessionProgress(updatedSession).catch(err => {
           console.error('Auto-save failed:', err);
         });
@@ -897,7 +898,14 @@ export default function Player({ data }: PlayerProps) {
                   
                   // Update variables state immediately after setting
                   const sessionDoc = flowEngineRef.current.getSessionDocument();
-                  setVariables(extractVariablesFromHistory(sessionDoc));
+                  const extractedVars = extractVariablesFromHistory(sessionDoc);
+                  console.log('[Player] After completeInputBlock - extracted variables:', extractedVars);
+                  console.log('[Player] FlowHistory entries:', sessionDoc.flowHistory.map(e => ({
+                    blockKey: e.blockKey,
+                    status: e.status,
+                    dataItems: e.data?.map(d => ({ name: d.name, value: d.value }))
+                  })));
+                  setVariables(extractedVars);
                   setSessionData(sessionDoc);
                   
                   // Continue flow after input - make this instant
