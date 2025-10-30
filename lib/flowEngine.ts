@@ -382,8 +382,8 @@ export class FlowEngine {
 
     switch (block.type) {
       case 'text':
-        // text.data references a variable directly
-        addIfPending((block as any).data);
+        // text.dataRead references a variable directly
+        addIfPending((block as any).dataRead);
         // Also scan content for ${var}
         if ((block as any).content) {
           const matches = ((block as any).content as string).match(/\$\{([^}]+)\}/g) || [];
@@ -406,10 +406,10 @@ export class FlowEngine {
         });
         break;
       case 'card-stack':
-        addIfPending((block as any).data);
+        addIfPending((block as any).dataRead);
         break;
       case 'select-card-stack':
-        addIfPending((block as any).data);
+        addIfPending((block as any).dataRead);
         break;
       case 'page':
         ['title','content'].forEach((k) => {

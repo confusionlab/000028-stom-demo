@@ -245,37 +245,53 @@ export class FlowEngineV2 {
     
     // Add data item for user response
     const block = this.findBlockByKey(blockKey);
-    if (block) {
-      // For select-card-stack blocks, prefer dataWrite over data
-      // For other blocks (like text-input), use data
-      let writeKey: string | null = null;
+    if (block && 'dataWrite' in block && (block as any).dataWrite) {
+      const dataWrite = (block as any).dataWrite as string;
+      const dataFormat = (block as any).dataFormat as string | undefined;
       
-      if (block.type === 'select-card-stack' && 'dataWrite' in block) {
-        const dataWrite = (block as any).dataWrite;
-        if (dataWrite && typeof dataWrite === 'string' && dataWrite.trim() !== '') {
-          writeKey = dataWrite;
-        } else if ('data' in block && (block as any).data && typeof (block as any).data === 'string' && (block as any).data.trim() !== '') {
-          writeKey = (block as any).data;
+      // Format the response based on dataFormat
+      let formattedValue: unknown = userResponse;
+      
+      if (block.type === 'text-input' && dataFormat) {
+        // Import formatting function dynamically to avoid circular deps
+        const { formatTextInput } = await import('./dataFormatting');
+        formattedValue = formatTextInput(userResponse, dataFormat as any);
+      } else if (block.type === 'select-card-stack') {
+        // For select-card-stack, userResponse is already formatted JSON string of selected cards
+        // We need to parse it and format according to dataFormat
+        try {
+          const selectedCards = JSON.parse(userResponse);
+          if (Array.isArray(selectedCards)) {
+            const { formatCardSelection } = await import('./dataFormatting');
+            formattedValue = formatCardSelection(selectedCards, dataFormat as any);
+          }
+        } catch {
+          // If parsing fails, use as-is
+          formattedValue = userResponse;
         }
-      } else if ('data' in block && (block as any).data && typeof (block as any).data === 'string' && (block as any).data.trim() !== '') {
-        writeKey = (block as any).data;
       }
       
-      if (writeKey) {
-        lastEntry.data.push({
-          name: writeKey,
-          value: userResponse,
-          type: 'string',
-          source: 'user',
-          createdAt: new Date().toISOString(),
-        });
-        
-        // Update runtime variables
-        this.state.variables[writeKey] = {
-          value: userResponse,
-          status: 'ready',
-        };
+      // Determine data type for storage
+      let dataType: string = 'string';
+      if (Array.isArray(formattedValue)) {
+        dataType = 'json';
+      } else if (typeof formattedValue === 'object' && formattedValue !== null) {
+        dataType = 'json';
       }
+      
+      lastEntry.data.push({
+        name: dataWrite,
+        value: formattedValue,
+        type: dataType as any,
+        source: 'user',
+        createdAt: new Date().toISOString(),
+      });
+      
+      // Update runtime variables
+      this.state.variables[dataWrite] = {
+        value: formattedValue,
+        status: 'ready',
+      };
     }
 
     // Find the node containing this block and move to next
@@ -383,8 +399,8 @@ export class FlowEngineV2 {
             context,
             currentBlockKey: block.key,
           });
-        } else if (block.data) {
-          snapshot.renderedContent = variables[block.data]?.value || '';
+        } else if (block.dataRead) {
+          snapshot.renderedContent = variables[block.dataRead]?.value || '';
         }
         break;
         
@@ -408,8 +424,8 @@ export class FlowEngineV2 {
         
       case 'card-stack':
       case 'select-card-stack':
-        if (block.data) {
-          snapshot.data = variables[block.data]?.value || [];
+        if ('dataRead' in block && block.dataRead) {
+          snapshot.data = variables[block.dataRead]?.value || [];
         }
         if ('prompt' in block && block.prompt) {
           snapshot.prompt = interpolateVariablesV2(block.prompt, {
@@ -437,13 +453,14 @@ export class FlowEngineV2 {
     const items: DataItem[] = [];
     const variables = this.state.variables;
     
-    if ('data' in block && typeof block.data === 'string') {
-      const value = variables[block.data];
+    // Handle dataRead (for reading variables)
+    if ('dataRead' in block && typeof block.dataRead === 'string') {
+      const value = variables[block.dataRead];
       if (value !== undefined) {
         items.push({
-          name: block.data,
-          value,
-          type: this.inferDataType(value),
+          name: block.dataRead,
+          value: value.value,
+          type: this.inferDataType(value.value),
           source: this.inferDataSource(block.type),
           createdAt: new Date().toISOString(),
         });

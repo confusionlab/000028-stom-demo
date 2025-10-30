@@ -1,5 +1,9 @@
 # Clean Data API Design
 
+## ✅ Implementation Complete
+
+This document describes the implemented clean data API using `dataRead` and `dataWrite` consistently across all blocks.
+
 ## Core Principles
 
 1. **Explicit Separation**: All blocks use `dataRead` for reading, `dataWrite` for writing
@@ -9,14 +13,23 @@
 
 ## Data Format Types
 
+Defined in `types/schemas.ts`:
+
 ```typescript
-type DataFormat = 
+export type DataFormat = 
   | 'text'           // Plain string
   | 'array'          // Array of strings
   | 'kv'             // Key-value pairs: [{ key: string, value?: string }]
   | 'object'         // Complex object (e.g., card objects)
   | 'json'           // JSON data (arbitrary structure)
   | 'cards'          // Array of card objects (specific type)
+
+export type DataType = 
+  | 'text'           // Plain string
+  | 'array'          // Array of strings
+  | 'object'         // Complex object
+  | 'json'           // JSON data
+  | 'cards'          // Array of card objects
 ```
 
 ## Block Schema Updates
@@ -52,8 +65,8 @@ type DataFormat =
   type: 'text-input',
   prompt: string,
   inputType: 'bullet-points' | 'paragraph',
-  dataWrite: string,             // Variable to write user input to
-  dataFormat: 'text' | 'array' | 'kv'  // How to format/store the input
+  dataWrite: string,             // Variable to write user input to (REQUIRED)
+  dataFormat?: 'text' | 'array' | 'kv' | 'object' | 'json'  // How to format/store the input (defaults to 'text')
 }
 ```
 
@@ -63,9 +76,9 @@ type DataFormat =
   type: 'select-card-stack',
   prompt?: string,
   dataRead?: string,             // Variable containing array of cards (alternative to inline cards)
-  cards?: CardData[],             // Inline cards (alternative to dataRead)
-  dataWrite: string,              // Variable to write selection to
-  dataFormat?: 'text' | 'array' | 'cards',  // Format: 'text' = just textContent, 'array' = array of textContent, 'cards' = full card objects
+  cards?: CardData[],            // Inline cards (alternative to dataRead)
+  dataWrite: string,              // Variable to write selection to (REQUIRED)
+  dataFormat?: 'text' | 'array' | 'cards',  // Format: 'text' = just textContent, 'array' = array of textContent, 'cards' = full card objects (defaults to 'text')
   topText?: string,
   bottomText?: string,
   selectType?: 'single-select' | 'multi-select',
@@ -130,19 +143,107 @@ type DataFormat =
 - **CardData**: `{ textContent: string, textTop?: string, textBottom?: string, bgColor?: string, imageUrl?: string }`
 - **Example**: `[{ textContent: "Card 1", textTop: "Top", textBottom: "Bottom" }]`
 
-## Implementation Plan
+## Implementation Details
 
-1. **Schema Updates**: Update all block schemas to use `dataRead`/`dataWrite`
-2. **Type Definitions**: Create shared data format types
-3. **Flow Engine**: Update to handle new schema
-4. **Components**: Update components to use new props
-5. **Data Processing**: Add utilities to format data according to `dataFormat`
+### ✅ Schema Updates (`types/schemas.ts`)
+- All block schemas updated to use `dataRead`/`dataWrite`
+- Added `dataFormatSchema` and `dataTypeSchema` enums
+- Updated both V1 and V2 schemas
 
-## Migration Notes
+### ✅ Data Formatting Utilities (`lib/dataFormatting.ts`)
+- `formatCardSelection()`: Formats card selections according to `dataFormat`
+- `formatTextInput()`: Formats text input according to `dataFormat`  
+- `formatAIOutput()`: Formats AI output according to `outputType`
 
-- All existing `data` properties become `dataRead` or `dataWrite` as appropriate
-- `select-card-stack`: `data` → `dataRead`, keep `dataWrite` (make required)
-- `text-input`: `data` → `dataWrite`
-- `card-stack`: `data` → `dataRead` with `dataType: 'cards'`
-- `text`: `data` → `dataRead`
+### ✅ Flow Engine Updates
+- `flowEngineV2.ts`: Uses `dataWrite` and applies formatting based on `dataFormat`
+- `flowEngine.ts`: Updated to use `dataRead` for dependency tracking
+- `extractDataItems()`: Now reads from `dataRead` property
+
+### ✅ Component Updates
+- `Player.tsx`: Updated to pass `dataRead`/`dataWrite` values to components
+- Block components updated to receive correct prop names
+
+## Usage Examples
+
+### Text Input with Array Format
+```json
+{
+  "type": "text-input",
+  "prompt": "List your top priorities:",
+  "inputType": "bullet-points",
+  "dataWrite": "priorities",
+  "dataFormat": "array"
+}
+```
+Stores as: `["priority1", "priority2", "priority3"]`
+
+### Select Card Stack with Cards Format
+```json
+{
+  "type": "select-card-stack",
+  "prompt": "Choose your approach:",
+  "cards": [
+    { "textContent": "Iterative", "textTop": "Approach" },
+    { "textContent": "Big Bang", "textTop": "Approach" }
+  ],
+  "dataWrite": "selected_approach",
+  "dataFormat": "cards"
+}
+```
+Stores as: `[{ textContent: "Iterative", textTop: "Approach" }]`
+
+### Text Input with KV Format
+```json
+{
+  "type": "text-input",
+  "prompt": "Enter key-value pairs (format: key: value):",
+  "inputType": "bullet-points",
+  "dataWrite": "config",
+  "dataFormat": "kv"
+}
+```
+Input: `"name: John\nage: 30\ncity"`
+Stores as: `[{ key: "name", value: "John" }, { key: "age", value: "30" }, { key: "city" }]`
+
+## Migration Guide
+
+Update existing JSON session files:
+
+1. **`text` blocks**: Change `"data"` → `"dataRead"`
+2. **`text-input` blocks**: Change `"data"` → `"dataWrite"` (add `dataFormat` if needed)
+3. **`card-stack` blocks**: Change `"data"` → `"dataRead"`
+4. **`select-card-stack` blocks**: Change `"data"` → `"dataRead"`, ensure `dataWrite` is present and required
+
+### Example Migration
+
+**Before:**
+```json
+{
+  "type": "select-card-stack",
+  "data": "",
+  "dataWrite": "card_selected",
+  "cards": [...]
+}
+```
+
+**After:**
+```json
+{
+  "type": "select-card-stack",
+  "dataRead": "",  // Optional - can use inline cards instead
+  "dataWrite": "card_selected",  // Required
+  "dataFormat": "text",  // Optional, defaults to 'text'
+  "cards": [...]
+}
+```
+
+## Future Extensibility
+
+To add new data formats:
+1. Add to `dataFormatSchema` enum in `types/schemas.ts`
+2. Add formatting logic in `lib/dataFormatting.ts`
+3. Update flow engine to handle new format
+
+No backward compatibility needed - clean API going forward!
 

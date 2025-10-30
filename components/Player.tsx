@@ -338,7 +338,7 @@ export default function Player({ data }: PlayerProps) {
         
         console.log('[loadNextBlocks] Adding block to displayedItems', {
           type: block.type,
-          content: block.type === 'text' ? (block.content || block.data)?.substring(0, 50) : 'N/A'
+          content: block.type === 'text' ? (block.content || (block as any).dataRead)?.substring(0, 50) : 'N/A'
         });
         
         // Add blocks that affect the rendered experience (visible content or background markers)
@@ -1236,7 +1236,7 @@ export default function Player({ data }: PlayerProps) {
     
     switch (item.type) {
       case "text":
-        return <TextBlock content={item.content} data={item.data} variables={variables} textColor={textColor} />;
+        return <TextBlock content={item.content} data={item.dataRead} variables={variables} textColor={textColor} />;
       case "heading":
         return <HeadingBlock topText={item.topText!} mainText={item.mainText!} variables={variables} textColor={textColor} />;
       case "text-input":
@@ -1244,8 +1244,8 @@ export default function Player({ data }: PlayerProps) {
           <TextInputBlock
             prompt={item.prompt!}
             inputType={item.inputType!}
-            data={item.data!}
-            value={isActive ? currentInput : (variables[item.data!]?.value || "")}
+            data={item.dataWrite!}
+            value={isActive ? currentInput : (variables[item.dataWrite!]?.value || "")}
             onChange={setCurrentInput}
             isActive={isActive}
             suppressUntilTs={suppressEnterUntilRef.current}
@@ -1254,12 +1254,12 @@ export default function Player({ data }: PlayerProps) {
           />
         );
       case "card-stack":
-        return <CardStackBlock data={item.data} variables={variables} topText={item.topText} bottomText={item.bottomText} />;
+        return <CardStackBlock data={item.dataRead} variables={variables} topText={item.topText} bottomText={item.bottomText} />;
       case "select-card-stack":
         return (
           <SelectCardStackBlock 
             prompt={item.prompt}
-            data={item.data} 
+            data={item.dataRead} 
             cards={(item as any).cards}
             variables={variables} 
             topText={item.topText} 
@@ -1268,8 +1268,8 @@ export default function Player({ data }: PlayerProps) {
             limit={item.limit}
             onSubmit={async (selected) => {
               // Store selected cards in variables
-              const writeKey = item.dataWrite || item.data;
-              if (writeKey && flowEngineRef.current) {
+              const dataWrite = (item as any).dataWrite;
+              if (dataWrite && flowEngineRef.current) {
                 // Complete the select-card-stack input block
                 const sessionDoc = flowEngineRef.current.getSessionDocument();
                 const lastEntry = sessionDoc.flowHistory
@@ -1277,10 +1277,9 @@ export default function Player({ data }: PlayerProps) {
                   .sort((a, b) => b.historySeq - a.historySeq)[0];
                 
                 if (lastEntry) {
-                  const selectedText = Array.isArray(selected.map(c => c.textContent)) 
-                    ? selected.map(c => c.textContent).join('\n') 
-                    : selected.map(c => c.textContent).join('\n');
-                  await flowEngineRef.current.completeInputBlock(lastEntry.blockKey, selectedText);
+                  // Pass selected cards as JSON string - flowEngineV2 will format according to dataFormat
+                  const selectedJson = JSON.stringify(selected);
+                  await flowEngineRef.current.completeInputBlock(lastEntry.blockKey, selectedJson);
                 }
                 
                 const updatedSessionDoc = flowEngineRef.current.getSessionDocument();
