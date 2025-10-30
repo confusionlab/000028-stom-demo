@@ -44,12 +44,22 @@ export default function TextInputBlock({
     const status: VariableStatus | undefined = variables ? (variables as Record<string, VariableStatus>)[data] : undefined;
     const saved = status?.status === 'ready' ? status.value : undefined;
 
+    console.log('[TextInputBlock] renderValue:', {
+      data,
+      hasVariables: !!variables,
+      status,
+      saved,
+      value,
+      variableKeys: variables ? Object.keys(variables) : [],
+    });
+
     if (status && status.status === 'pending') {
       return (
         <div className="opacity-70">Processing...</div>
       );
     }
 
+    // If we have a saved value, render it (even if empty string)
     if (saved !== undefined && saved !== null) {
       if (Array.isArray(saved)) {
         // Array can be strings or KV objects
@@ -75,42 +85,55 @@ export default function TextInputBlock({
           <pre className="whitespace-pre-wrap">{JSON.stringify(saved, null, 2)}</pre>
         );
       } else if (typeof saved === 'string') {
+        // Render string value (even if empty - show empty string)
         return (
           <div className="whitespace-pre-wrap">{saved}</div>
         );
       }
+      // For other types (number, boolean), convert to string
+      return (
+        <div className="whitespace-pre-wrap">{String(saved)}</div>
+      );
     }
 
-    if (!value) return null;
-
-    try {
-      const rawContent = JSON.parse(value);
-      const contentState = convertFromRaw(rawContent);
-      const plainText = contentState.getPlainText();
-      
-      if (inputType === "bullet-points") {
-        const lines = plainText.split('\n').filter((line: string) => line.trim() !== '');
-        return (
-          <ul className="bullet-list-item">
-            {lines.map((line: string, index: number) => (
-              <li key={index}>{line}</li>
-            ))}
-          </ul>
-        );
-      } else {
+    // Fallback to value prop if no variable yet (for backward compatibility during transition)
+    if (value && value.trim() !== '') {
+      try {
+        const rawContent = JSON.parse(value);
+        const contentState = convertFromRaw(rawContent);
+        const plainText = contentState.getPlainText();
+        
+        if (inputType === "bullet-points") {
+          const lines = plainText.split('\n').filter((line: string) => line.trim() !== '');
+          return (
+            <ul className="bullet-list-item">
+              {lines.map((line: string, index: number) => (
+                <li key={index}>{line}</li>
+              ))}
+            </ul>
+          );
+        } else {
+          return (
+            <div className="whitespace-pre-wrap">
+              {plainText}
+            </div>
+          );
+        }
+      } catch {
         return (
           <div className="whitespace-pre-wrap">
-            {plainText}
+            {value}
           </div>
         );
       }
-    } catch {
-      return (
-        <div className="whitespace-pre-wrap">
-          {value}
-        </div>
-      );
     }
+
+    // If we have a variable status but value is empty/null, show empty state
+    if (status !== undefined) {
+      return null; // Variable exists but has no value yet
+    }
+
+    return null;
   };
 
   const textColorValue = textColor === 'white' ? '#ffffff' : '#1f2937';
@@ -154,7 +177,9 @@ export default function TextInputBlock({
             )}
           </div>
         ) : (
-          (value || (variables && variables[data])) && (
+          // Show value if we have either the local value or a saved variable
+          // Always render if variable exists (even if value is empty/null)
+          (variables && variables[data] !== undefined) && (
             <div className="font-serif text-3xl leading-relaxed" style={{ color: textColorValue, transition: 'color 0.3s ease' }}>
               {renderValue()}
             </div>

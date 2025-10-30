@@ -121,8 +121,8 @@ function getVariablesWritten(block: Block): string[] {
   
   switch (block.type) {
     case 'text-input':
-      if (block.data) {
-        written.push(block.data);
+      if (block.dataWrite) {
+        written.push(block.dataWrite);
       }
       break;
     case 'ai-process':
@@ -163,18 +163,18 @@ function getVariablesRead(block: Block): string[] {
       }
       break;
     case 'text':
-      if (block.data) {
-        read.push(block.data);
+      if (block.dataRead) {
+        read.push(block.dataRead);
       }
       break;
     case 'card-stack':
-      if (block.data) {
-        read.push(block.data);
+      if (block.dataRead) {
+        read.push(block.dataRead);
       }
       break;
     case 'select-card-stack':
-      if (block.data) {
-        read.push(block.data);
+      if (block.dataRead) {
+        read.push(block.dataRead);
       }
       break;
   }

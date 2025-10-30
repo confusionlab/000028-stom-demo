@@ -275,9 +275,9 @@ export class FlowEngineV2 {
     });
     
     let dataWrite: string | null = null;
-    // Check for both dataWrite (V2) and data (legacy V1) for compatibility
-    if (block && (('dataWrite' in block && (block as any).dataWrite) || ('data' in block && (block as any).data))) {
-      dataWrite = ((block as any).dataWrite || (block as any).data) as string;
+    // Use dataWrite field (V2 only, no backward compatibility)
+    if (block && 'dataWrite' in block && (block as any).dataWrite) {
+      dataWrite = (block as any).dataWrite as string;
       const dataFormat = (block as any).dataFormat as string | undefined;
       
       // Format the response based on dataFormat
@@ -438,8 +438,8 @@ export class FlowEngineV2 {
         });
         if (!inProgress) {
           // Completed - include response if available
-          if ('data' in block && block.data) {
-            snapshot.response = variables[block.data as string]?.value || '';
+          if (block.dataWrite) {
+            snapshot.response = variables[block.dataWrite]?.value || '';
           }
         }
         break;

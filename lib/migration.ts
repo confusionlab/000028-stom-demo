@@ -3,7 +3,7 @@
  * Converts legacy SessionData format to new SessionDocument format with FlowMap and FlowHistory
  */
 
-import { SessionData, SessionMetadata } from '../types/schemas';
+import { SessionData, SessionMetadata, DataItem } from '../types/schemas';
 import { SessionDocument, FlowMap, FlowHistoryEntry, BlockDef, NodeDef, BlockType } from '../types/schemas';
 import { generateBlockKey, generateNodeKey, generateInstanceId, generateHistorySeq } from './idGenerator';
 import { interpolateVariables } from './variableInterpolation';
@@ -149,8 +149,8 @@ function createDisplaySnapshot(
     case 'text-input':
       snapshot.prompt = interpolateVariables(block.prompt || '', variables);
       // Try to get response from variables
-      if (block.data) {
-        snapshot.response = variables[block.data] || '';
+      if (block.dataWrite) {
+        snapshot.response = variables[block.dataWrite] || '';
       }
       break;
       
@@ -162,8 +162,8 @@ function createDisplaySnapshot(
     case 'text':
       if (block.content) {
         snapshot.renderedContent = interpolateVariables(block.content, variables);
-      } else if (block.data) {
-        snapshot.renderedContent = variables[block.data] || '';
+      } else if (block.dataRead) {
+        snapshot.renderedContent = variables[block.dataRead] || '';
       }
       break;
       
@@ -182,12 +182,17 @@ function createDisplaySnapshot(
       break;
       
     case 'card-stack':
-    case 'select-card-stack':
-      if (block.data) {
-        snapshot.data = variables[block.data] || [];
+      if (block.dataRead) {
+        snapshot.data = variables[block.dataRead] || [];
       }
-      if (block.prompt) {
-        snapshot.prompt = interpolateVariables(block.prompt, variables);
+      break;
+      
+    case 'select-card-stack':
+      if (block.dataRead) {
+        snapshot.data = variables[block.dataRead] || [];
+      }
+      if ('prompt' in block && (block as any).prompt) {
+        snapshot.prompt = interpolateVariables((block as any).prompt, variables);
       }
       break;
       
@@ -203,16 +208,13 @@ function createDisplaySnapshot(
 /**
  * Extract data items from block and variables
  */
-function extractDataItems(block: BlockDef, variables: Record<string, any>): Array<{ name: string; value: unknown; type: string; source: string; createdAt: string }> {
-  const dataItems: Array<{ name: string; value: unknown; type: string; source: string; createdAt: string }> = [];
+function extractDataItems(block: BlockDef, variables: Record<string, any>): DataItem[] {
+  const dataItems: DataItem[] = [];
   const now = new Date().toISOString();
   
   // Extract data references from block
   const dataRefs = new Set<string>();
   
-  if ('data' in block && typeof block.data === 'string') {
-    dataRefs.add(block.data);
-  }
   if ('dataRead' in block && typeof block.dataRead === 'string') {
     dataRefs.add(block.dataRead);
   }

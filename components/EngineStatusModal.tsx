@@ -190,11 +190,11 @@ export default function EngineStatusModal({ isOpen, onClose, status }: EngineSta
                                 const isCurrentBlock = isCurrent && (status.currentNodeBlockIndex === idx);
                                 const type: string = b?.type || 'unknown';
                                 const label = (() => {
-                                  if (type === 'text') return (b?.content || b?.data) ? 'text' : 'text';
+                                  if (type === 'text') return (b?.content || b?.dataRead) ? 'text' : 'text';
                                   if (type === 'heading') return 'heading';
-                                  if (type === 'text-input') return `input → ${b?.data || ''}`;
-                                  if (type === 'card-stack') return `card-stack → ${b?.data || ''}`;
-                                  if (type === 'select-card-stack') return `select-card → ${b?.data || ''}`;
+                                  if (type === 'text-input') return `input → ${b?.dataWrite || ''}`;
+                                  if (type === 'card-stack') return `card-stack → ${b?.dataRead || ''}`;
+                                  if (type === 'select-card-stack') return `select-card → ${b?.dataWrite || ''}`;
                                   if (type === 'background') return `background`;
                                   if (type === 'page') return `page → ${b?.pageId || ''}`;
                                   return type;

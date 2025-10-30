@@ -953,17 +953,23 @@ export default function Player({ data }: PlayerProps) {
                     status: e.status,
                     dataItems: e.data?.map(d => ({ name: d.name, value: d.value }))
                   })));
+                  
+                  // IMPORTANT: Update variables BEFORE clearing input state
+                  // This ensures the component has the variable data when it re-renders
                   setVariables(extractedVars);
                   setSessionData(sessionDoc);
                   
-                  // Continue flow after input - make this instant
-                  setIsWaitingForInput(false);
-                  setCurrentInput("");
-                  
-                  console.log('[Player] About to advance to next visible block');
-                  // Advance in one atomic run to the next visible block after input submit
-                  isLoadingRef.current = false; // ensure clean state for the next call
-                  advanceOneVisible();
+                  // Use setTimeout to ensure variables state update is processed before clearing input
+                  setTimeout(() => {
+                    // Continue flow after input - make this instant
+                    setIsWaitingForInput(false);
+                    setCurrentInput("");
+                    
+                    console.log('[Player] About to advance to next visible block');
+                    // Advance in one atomic run to the next visible block after input submit
+                    isLoadingRef.current = false; // ensure clean state for the next call
+                    advanceOneVisible();
+                  }, 0);
                 }
             }
           }
@@ -1325,7 +1331,15 @@ export default function Player({ data }: PlayerProps) {
             prompt={item.prompt!}
             inputType={item.inputType!}
             data={item.dataWrite!}
-            value={isActive ? currentInput : (variables[item.dataWrite!]?.value || "")}
+            value={
+              isActive
+                ? currentInput
+                : (
+                    (variables[item.dataWrite!]?.value as any)
+                    ?? ((item as any).response as any)
+                    ?? ""
+                  )
+            }
             onChange={setCurrentInput}
             isActive={isActive}
             suppressUntilTs={suppressEnterUntilRef.current}

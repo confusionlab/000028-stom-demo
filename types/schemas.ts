@@ -316,11 +316,11 @@ export const sessionDataSchema = z.object({
     if (!data.nodes[data.startNode]) {
       return false;
     }
-    // Validate text blocks have either content or data
+    // Validate text blocks have either content or dataRead
     for (const node of Object.values(data.nodes)) {
       for (const block of node.blocks) {
         if (block.type === 'text') {
-          if (block.content === undefined && block.data === undefined) {
+          if (block.content === undefined && block.dataRead === undefined) {
             return false;
           }
         }

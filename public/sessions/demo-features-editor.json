@@ -62,7 +62,6 @@
             "key": "blk-0155c101",
             "displayName": "select-card-stack",
             "prompt": "Select the main problem or challenge you're facing right now:",
-            "data": "",
             "cards": [
               {
                 "textContent": "Time Management",
@@ -102,7 +101,7 @@
             "displayName": "text-input",
             "prompt": "Describe your problem in detail. What makes it challenging?",
             "inputType": "paragraph",
-            "data": "problem_description",
+            "dataWrite": "problem_description",
             "dataFormat": "text"
           },
           {
@@ -135,7 +134,7 @@
             "type": "text",
             "key": "blk-269b9c02",
             "displayName": "text",
-            "data": "problem_analysis"
+            "dataRead": "problem_analysis"
           },
           {
             "type": "text-input",
@@ -143,7 +142,7 @@
             "displayName": "text-input",
             "prompt": "List the specific obstacles or blockers you're facing (one per line):",
             "inputType": "bullet-points",
-            "data": "obstacles",
+            "dataWrite": "obstacles",
             "dataFormat": "array"
           },
           {
@@ -185,13 +184,13 @@
             "type": "text",
             "key": "blk-3ea67748",
             "displayName": "text",
-            "data": "formatted_analysis"
+            "dataRead": "formatted_analysis"
           },
           {
             "type": "text",
             "key": "blk-3ea67747",
             "displayName": "text",
-            "data": "formatted_analysis"
+            "dataRead": "formatted_analysis"
           },
           {
             "type": "ai-branch",
@@ -256,7 +255,7 @@
             "displayName": "text-input",
             "prompt": "What's the most immediate thing you can do in the next 24 hours to address this?",
             "inputType": "paragraph",
-            "data": "immediate_action",
+            "dataWrite": "immediate_action",
             "dataFormat": "text"
           }
         ],
@@ -358,7 +357,7 @@
             "displayName": "text-input",
             "prompt": "What's your vision for resolving this problem in 3-6 months?",
             "inputType": "paragraph",
-            "data": "strategic_vision",
+            "dataWrite": "strategic_vision",
             "dataFormat": "text"
           }
         ],
@@ -399,7 +398,7 @@
             "displayName": "text-input",
             "prompt": "What would success look like? What outcome are you seeking?",
             "inputType": "paragraph",
-            "data": "success_vision",
+            "dataWrite": "success_vision",
             "dataFormat": "text"
           }
         ],
@@ -435,7 +434,7 @@
             "type": "text",
             "key": "blk-5d2dfbdd",
             "displayName": "text",
-            "data": "vision_feedback"
+            "dataRead": "vision_feedback"
           },
           {
             "type": "text-input",
@@ -443,7 +442,7 @@
             "displayName": "text-input",
             "prompt": "Are you satisfied with this clarity? Type 'yes' to continue or 'no' to refine further.",
             "inputType": "paragraph",
-            "data": "satisfied_with_vision",
+            "dataWrite": "satisfied_with_vision",
             "dataFormat": "text"
           }
         ],
@@ -481,7 +480,7 @@
             "displayName": "text-input",
             "prompt": "List your top 3 action steps (one per line):",
             "inputType": "bullet-points",
-            "data": "action_steps",
+            "dataWrite": "action_steps",
             "dataFormat": "array"
           }
         ],
@@ -514,7 +513,7 @@
             "type": "card-stack",
             "key": "blk-0107f3d4",
             "displayName": "card-stack",
-            "data": "action_steps",
+            "dataRead": "action_steps",
             "topText": "Action",
             "bottomText": "Step"
           }
