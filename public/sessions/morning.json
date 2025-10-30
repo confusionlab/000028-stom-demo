@@ -12,12 +12,6 @@
             "textColor": "white",
             "topText": "Morning",
             "mainText": "Good morning!"
-          },
-          {
-            "type": "text-input",
-            "prompt": "h",
-            "inputType": "paragraph",
-            "data": "var"
           }
         ],
         "next": {
@@ -28,22 +22,33 @@
       "residue": {
         "blocks": [
           {
+            "type": "background",
+            "color": "#ffffff"
+          },
+          {
             "type": "text-input",
-            "prompt": "Do you feel any residue of yesterday?",
+            "prompt": "How are you? Do you feel any residue of yesterday?",
             "inputType": "paragraph",
-            "data": "residue_yesterday",
+            "data": "yesterday_feeling",
             "dataFormat": "text"
+          },
+          {
+            "type": "ai-process",
+            "prompt": "did the user",
+            "dataRead": "yesterday_feeling",
+            "dataWrite": "",
+            "outputType": "json"
           }
         ],
         "next": {
           "type": "conditional",
           "conditions": [
             {
-              "check": "${feeling} === 'good'",
+              "check": "${yesterday_feeling_type} === 'good'",
               "target": "good_carry"
             },
             {
-              "check": "${feeling} === 'bad'",
+              "check": "${yesterday_feeling_type} === 'bad'",
               "target": "bad_reset"
             }
           ],
@@ -62,7 +67,7 @@
         ],
         "next": {
           "type": "jump",
-          "target": "pattern"
+          "target": "end_screen"
         }
       },
       "bad_reset": {
@@ -79,141 +84,6 @@
             "prompt": "What’s stopping you? Nothing.",
             "inputType": "paragraph",
             "data": "stopping_nothing",
-            "dataFormat": "text"
-          }
-        ],
-        "next": {
-          "type": "jump",
-          "target": "pattern"
-        }
-      },
-      "pattern": {
-        "blocks": [
-          {
-            "type": "text-input",
-            "prompt": "What’s a pattern of mind or behavior that you’re noticing these days?",
-            "inputType": "paragraph",
-            "data": "pattern_observed",
-            "dataFormat": "text"
-          }
-        ],
-        "next": {
-          "type": "conditional",
-          "conditions": [
-            {
-              "check": "${feeling} === 'good'",
-              "target": "pattern_build"
-            },
-            {
-              "check": "${feeling} === 'bad'",
-              "target": "pattern_break"
-            }
-          ],
-          "default": "pattern_build"
-        }
-      },
-      "pattern_build": {
-        "blocks": [
-          {
-            "type": "text-input",
-            "prompt": "How do you want to build on top of it?",
-            "inputType": "paragraph",
-            "data": "pattern_build_plan",
-            "dataFormat": "text"
-          }
-        ],
-        "next": {
-          "type": "jump",
-          "target": "procrastination"
-        }
-      },
-      "pattern_break": {
-        "blocks": [
-          {
-            "type": "text-input",
-            "prompt": "How might you break the pattern?",
-            "inputType": "paragraph",
-            "data": "pattern_break_plan",
-            "dataFormat": "text"
-          }
-        ],
-        "next": {
-          "type": "jump",
-          "target": "procrastination"
-        }
-      },
-      "procrastination": {
-        "blocks": [
-          {
-            "type": "text-input",
-            "prompt": "What’s one thing you’ve been procrastinating or neglecting?",
-            "inputType": "paragraph",
-            "data": "procrastinated_task",
-            "dataFormat": "text"
-          },
-          {
-            "type": "text-input",
-            "prompt": "What’s stopping you from doing it?",
-            "inputType": "paragraph",
-            "data": "procrastination_blocker",
-            "dataFormat": "text"
-          },
-          {
-            "type": "text-input",
-            "prompt": "How might you just do it today?",
-            "inputType": "paragraph",
-            "data": "just_do_it_today",
-            "dataFormat": "text"
-          }
-        ],
-        "next": {
-          "type": "jump",
-          "target": "challenge"
-        }
-      },
-      "challenge": {
-        "blocks": [
-          {
-            "type": "text-input",
-            "prompt": "What’s the biggest challenge you anticipate as you go about your day?",
-            "inputType": "paragraph",
-            "data": "anticipated_challenge",
-            "dataFormat": "text"
-          },
-          {
-            "type": "text-input",
-            "prompt": "How can you prepare for it?",
-            "inputType": "paragraph",
-            "data": "preparation_plan",
-            "dataFormat": "text"
-          }
-        ],
-        "next": {
-          "type": "jump",
-          "target": "good_gratitude_title"
-        }
-      },
-      "good_gratitude_title": {
-        "blocks": [
-          {
-            "type": "text-input",
-            "prompt": "What’s one thing you can do that would make today a day well spent?",
-            "inputType": "paragraph",
-            "data": "one_good_thing",
-            "dataFormat": "text"
-          },
-          {
-            "type": "text-input",
-            "prompt": "What’s one thing you’re grateful for?",
-            "inputType": "paragraph",
-            "data": "gratitude",
-            "dataFormat": "text"
-          },
-          {
-            "type": "text-input",
-            "prompt": "Title your day.",
-            "inputType": "paragraph",
-            "data": "day_title",
             "dataFormat": "text"
           }
         ],
@@ -245,31 +115,14 @@
       }
     },
     "variables": {
-      "feeling": "",
-      "residue_yesterday": "",
-      "good_carry_plan": "",
-      "fresh_day": "",
-      "stopping_nothing": "",
-      "pattern_observed": "",
-      "pattern_build_plan": "",
-      "pattern_break_plan": "",
-      "procrastinated_task": "",
-      "procrastination_blocker": "",
-      "just_do_it_today": "",
-      "anticipated_challenge": "",
-      "preparation_plan": "",
-      "one_good_thing": "",
-      "gratitude": "",
-      "day_title": "",
-      "feeling_options": [
-        "good",
-        "bad"
-      ]
+      "yesterday_feeling": "",
+      "yesterday_feeling_trigger": "",
+      "yesterday_feeling_type": ""
     },
     "pages": {},
     "metadata": {
       "created": 1761787200000,
-      "updated": 1761788860261,
+      "updated": 1761791355060,
       "callStack": [],
       "loopStates": {},
       "renderedPositions": []
@@ -277,48 +130,24 @@
     "editor": {
       "nodePositions": {
         "intro": {
-          "x": 283.3360400589132,
-          "y": 81.86020602783579
+          "x": 279.0100522346771,
+          "y": 94.38158087759275
         },
         "residue": {
-          "x": 291.6157321906061,
-          "y": 368.90312102997757
+          "x": 280.46949352449485,
+          "y": 278.9652361273438
         },
         "good_carry": {
-          "x": 100,
+          "x": 98.94785516970205,
           "y": 626
         },
         "bad_reset": {
-          "x": 420,
-          "y": 626
-        },
-        "pattern": {
-          "x": 255.8350592012407,
-          "y": 879.5417058909374
-        },
-        "pattern_build": {
-          "x": 100,
-          "y": 1126
-        },
-        "pattern_break": {
-          "x": 420,
-          "y": 1126
-        },
-        "procrastination": {
-          "x": 258.49696366383466,
-          "y": 1372.4515605149888
-        },
-        "challenge": {
-          "x": 237.20632675376737,
-          "y": 1665.2906369100672
-        },
-        "good_gratitude_title": {
-          "x": 245.48601888546023,
-          "y": 1903.4625052933632
+          "x": 429.9282742450782,
+          "y": 615.9826182496943
         },
         "end_screen": {
-          "x": 240.75476623877864,
-          "y": 2191.5703290417605
+          "x": 282.75476623877864,
+          "y": 967.0367352917606
         }
       }
     }

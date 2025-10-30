@@ -344,6 +344,75 @@ export default function FlowEditorSidebar(props: Props) {
     updateVariable(name, "");
   };
 
+  const renameVariable = (oldKey: string, newKey: string) => {
+    if (!sessionData) return;
+    const trimmed = newKey.trim();
+    if (!trimmed || trimmed === oldKey) return;
+    if (sessionData.variables.hasOwnProperty(trimmed)) {
+      setLocalError(`Variable "${trimmed}" already exists.`);
+      return;
+    }
+
+    // Update variables map
+    const newVariables = { ...sessionData.variables } as Record<string, any>;
+    newVariables[trimmed] = newVariables[oldKey];
+    delete newVariables[oldKey];
+
+    // Update references across all nodes/blocks
+    const updatedNodes: SessionData["nodes"] = {} as any;
+    Object.entries(sessionData.nodes).forEach(([nodeId, node]) => {
+      const updatedBlocks = node.blocks.map((b) => {
+        const copy: any = { ...b };
+        const replaceField = (field: string) => {
+          if (copy[field] === oldKey) copy[field] = trimmed;
+        };
+        replaceField('data');
+        replaceField('dataWrite');
+        replaceField('dataRead');
+        // Best-effort: update variable placeholders in prompt/content strings
+        const replaceInString = (s?: string) => (typeof s === 'string' ? s.replaceAll(`\${${oldKey}}`, `\${${trimmed}}`) : s);
+        if (typeof copy.prompt === 'string') copy.prompt = replaceInString(copy.prompt);
+        if (typeof copy.content === 'string') copy.content = replaceInString(copy.content);
+        if (typeof copy.topText === 'string') copy.topText = replaceInString(copy.topText);
+        if (typeof copy.bottomText === 'string') copy.bottomText = replaceInString(copy.bottomText);
+        return copy as typeof b;
+      });
+
+      // Update transitions that may reference vars inside check strings
+      const updatedNext: Transition = (() => {
+        const t = node.next;
+        if (t.type === 'conditional') {
+          return {
+            type: 'conditional',
+            conditions: t.conditions.map(c => ({
+              check: typeof c.check === 'string' ? c.check.replaceAll(`\${${oldKey}}`, `\${${trimmed}}`) : c.check,
+              target: c.target,
+            })),
+            default: t.default,
+          } as Transition;
+        }
+        return t;
+      })();
+
+      updatedNodes[nodeId] = { ...node, blocks: updatedBlocks, next: updatedNext } as any;
+    });
+
+    const updated: SessionData = {
+      ...sessionData,
+      variables: newVariables as any,
+      nodes: updatedNodes,
+      metadata: { ...sessionData.metadata, updated: Date.now() },
+    };
+
+    const result = safeValidateSessionData(updated);
+    if (result.success) {
+      onUpdateSessionData(result.data);
+      setLocalError(null);
+    } else {
+      setLocalError(formatValidationError(result.error));
+    }
+  };
+
   return (
     <div className="w-full h-full border-r bg-white overflow-y-auto p-4 space-y-4" onClick={closeContextMenu}>
       <div className="flex items-center justify-between">
@@ -392,8 +461,14 @@ export default function FlowEditorSidebar(props: Props) {
                   <div key={k} className="flex items-center gap-2">
                     <input
                       className="flex-1 border rounded px-2 py-1"
-                      value={k}
-                      readOnly
+                      defaultValue={k}
+                      onBlur={(e) => renameVariable(k, e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          (e.target as HTMLInputElement).blur();
+                        }
+                      }}
+                      placeholder="variable name"
                     />
                     <input
                       className="flex-1 border rounded px-2 py-1"
