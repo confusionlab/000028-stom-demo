@@ -73,6 +73,7 @@ export const create = mutation({
 export const update = mutation({
   args: {
     id: v.id("sessions"),
+    version: v.optional(v.number()), // Version tracking
     
     // V1 format (legacy)
     flow: v.optional(v.any()), // Only update if flow structure changes
@@ -105,7 +106,12 @@ export const update = mutation({
       throw new Error(`Session ${id} not found`);
     }
     
-    const version = existing.version || 1;
+    const version = args.version || existing.version || 1;
+    
+    // Include version in update if provided
+    if (args.version !== undefined) {
+      updates.version = version;
+    }
     
     // For V2, flowHistory should be appended to, not replaced
     if (version === 2 && updates.flowHistory && existing.flowHistory) {
