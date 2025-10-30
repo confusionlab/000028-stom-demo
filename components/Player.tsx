@@ -625,11 +625,49 @@ export default function Player({ data }: PlayerProps) {
     if (!flowEngineRef.current && !hasInitializedRef.current) {
       console.log('[Init useEffect] Initializing engine');
       hasInitializedRef.current = true;
-      flowEngineRef.current = new FlowEngine(sessionData);
       
-      // If resuming (has currentNode), restore displayed blocks
-      const isResuming = sessionData.metadata.currentNode && 
-                        sessionData.metadata.currentNode !== sessionData.startNode;
+      // Use createUnifiedEngine which handles both V1 and V2 formats
+      const engine = createUnifiedEngine(
+        sessionData,
+        processWithAIAction,
+        (entry) => {
+          // History entry added callback (V2)
+          if (flowEngineRef.current?.isV2Format()) {
+            const updatedSession = flowEngineRef.current.getSessionData() as SessionDocument;
+            setSessionData(updatedSession);
+            saveSessionProgress(updatedSession).catch(err => {
+              console.error('Auto-save failed:', err);
+            });
+          }
+        },
+        (entry) => {
+          // History entry updated callback (V2)
+          if (flowEngineRef.current?.isV2Format()) {
+            const updatedSession = flowEngineRef.current.getSessionData() as SessionDocument;
+            setSessionData(updatedSession);
+            saveSessionProgress(updatedSession).catch(err => {
+              console.error('Auto-save failed:', err);
+            });
+          }
+        },
+        true // autoMigrate
+      );
+      
+      flowEngineRef.current = engine;
+      
+      // If migration happened, update sessionData state
+      const migratedSession = engine.getSessionData();
+      if (engine.isV2Format() && migratedSession !== sessionData) {
+        console.log('[Player] Session was migrated to V2, updating state');
+        setSessionData(migratedSession);
+      }
+      
+      // If resuming (has currentNode or in_progress history), restore displayed blocks
+      const isV2 = engine.isV2Format();
+      const isResuming = isV2 
+        ? (migratedSession as SessionDocument).flowHistory.some(e => e.status === 'in_progress')
+        : ((sessionData as SessionData).metadata?.currentNode && 
+           (sessionData as SessionData).metadata?.currentNode !== (sessionData as SessionData).startNode);
       
       if (isResuming) {
         // Hide content while loading and scrolling
