@@ -223,8 +223,9 @@ export default function Player({ data }: PlayerProps) {
           content: block.type === 'text' ? (block.content || block.data)?.substring(0, 50) : 'N/A'
         });
         
-        // Only add visible blocks to displayedItems
-        if (isBlockVisible(block)) {
+        // Add blocks that affect the rendered experience (visible content or background markers)
+        const shouldDisplayBlock = isBlockVisible(block) || block.type === 'background';
+        if (shouldDisplayBlock) {
           // Update displayed items with single block
           setDisplayedItems(prev => {
             console.log('[loadNextBlocks] setDisplayedItems - current length:', prev.length, 'adding:', block.type);
@@ -233,7 +234,7 @@ export default function Player({ data }: PlayerProps) {
             return newItems;
           });
         } else {
-          console.log('[loadNextBlocks] Skipping invisible block:', block.type);
+          console.log('[loadNextBlocks] Skipping invisible non-display block:', block.type);
         }
         
         // Update variables from engine
@@ -269,7 +270,7 @@ export default function Player({ data }: PlayerProps) {
         const isFirstVisibleBlock = !hasDisplayedFirstBlockRef.current && isVisible;
         
         if (!isVisible) {
-          // Invisible blocks processed, but not displayed
+          // Invisible blocks (like background markers) still update state but should auto-advance
           // For first block auto-advance, queue the next advance
           if (!hasDisplayedFirstBlockRef.current) {
             pendingAdvanceRef.current = true;
@@ -307,7 +308,12 @@ export default function Player({ data }: PlayerProps) {
           const nextResult = await flowEngineRef.current.executeCurrentNode();
           if (nextResult.blocks.length > 0) {
             const block = nextResult.blocks[0];
-            setDisplayedItems(prev => [...prev, block]);
+            const shouldDisplayBlock = isBlockVisible(block) || block.type === 'background';
+            if (shouldDisplayBlock) {
+              setDisplayedItems(prev => [...prev, block]);
+            } else {
+              console.log('[loadNextBlocks] Skipping invisible non-display block during node transition:', block.type);
+            }
             
             const engineState = flowEngineRef.current.getState();
             setVariables(convertEngineVariables(engineState.variables));
@@ -378,9 +384,10 @@ export default function Player({ data }: PlayerProps) {
         if (result.blocks.length > 0) {
           const block = result.blocks[0];
           const visible = isBlockVisible(block);
-          
-          // Only add visible blocks to display (invisible blocks are processed but not shown)
-          if (visible) {
+          const shouldDisplayBlock = visible || block.type === 'background';
+
+          // Only add blocks that influence the presentation (visible content or background markers)
+          if (shouldDisplayBlock) {
             setDisplayedItems(prev => [...prev, block]);
           }
           
