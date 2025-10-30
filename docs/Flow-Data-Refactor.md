@@ -24,6 +24,13 @@ This document proposes a new JSON data model that separates the executable bluep
 - **Template vs Session**: In templates, `flowMap` can be edited/updated. In sessions, `flowMap` is a snapshot from the template at creation time and is immutable.
 - **Key immutability**: `block.key` must be immutable once created. Use `displayName` for UI renames.
 - **Node key immutability**: `node.key` must be immutable once created. Use `displayName` for UI renames.
+- **Block keys are auto-generated**: Block keys are automatically generated unique IDs (UUID, ULID, or sequential IDs). Authors don't need to manually name each block.
+- **Display names for authoring**: Use `displayName` for human-readable names shown in the editor/UI. This is optional and can be changed freely.
+- **Uniqueness**: Both node keys and block keys must be unique across the entire flow-map. This enables:
+  - History entries to reference specific blocks via `blockKey`
+  - Data access scoping: `{{block.<key>.data.userName.latest}}` (using auto-generated key)
+  - Efficient queries: "all instances of block X" requires unique keys
+  - Loops: Same block can execute multiple times (same `blockKey`, different `instanceId`s)
 
 ### Flow History (record)
 
@@ -68,14 +75,14 @@ This document proposes a new JSON data model that separates the executable bluep
         "displayName": "Introduction",
         "blocks": [
           {
-            "key": "greet",
+            "key": "blk-01a2b3c4",
             "displayName": "Greeting",
             "type": "text",
             "content": { "text": "Good morning!" },
             "schemaVersion": "1.0.0"
           },
           {
-            "key": "askName",
+            "key": "blk-05d6e7f8",
             "displayName": "Ask Name",
             "type": "input",
             "content": { "label": "What's your name?" },
@@ -95,7 +102,7 @@ This document proposes a new JSON data model that separates the executable bluep
         "displayName": "AI Reply",
         "blocks": [
           {
-            "key": "aiReplyBlock",
+            "key": "blk-09g0h1i2",
             "displayName": "AI Reply Block",
             "type": "ai",
             "content": {
@@ -124,11 +131,18 @@ This document proposes a new JSON data model that separates the executable bluep
 ### Key Design Decisions
 
 - **`nodes` dictionary**: O(1) lookup of nodes by key, prevents duplicate keys. Nodes exist only in `flowMap` (the blueprint).
+- **Node keys must be unique**: Each node key must be unique across the entire flow-map.
 - **Blocks within nodes**: Ordered array executes linearly (sequentially) within each node.
 - **Node transitions**: `next` field handles branching, loops, and flow control (replaces `edges` array at top level).
 - **`flowMap.version` and `flowMap.hash`**: Snapshot versioning for deterministic replay.
 - **Session header**: `sessionId`, `userId` for user identification and authorization.
-- **Block keys**: Each block has a unique `key` within the entire flow-map for history tracking.
+- **Block keys must be unique**: Each block key must be unique across the entire flow-map (not just within a node). Block keys are **auto-generated** unique IDs (UUID, ULID, or sequential IDs) - authors don't manually name them.
+- **Display names for authoring**: Use `displayName` for human-readable names shown in the editor/UI. This is optional and can be changed freely.
+- Block keys are needed because:
+  - **Loops**: The same block can execute multiple times (same `blockKey`, different `instanceId`s)
+  - **Data scoping**: `{{block.<key>.data.userName.latest}}` references a specific block definition (using auto-generated key)
+  - **History references**: History entries reference `blockKey` to identify which block definition was executed
+  - **Querying**: Efficient lookups require unique keys (e.g., "all instances of block X")
 - **History tracks blocks only**: `flowHistory` contains only block execution instances, not nodes. Nodes are containers in the flow-map.
 
 ## Flow History Entry (proposed)
@@ -137,7 +151,7 @@ This document proposes a new JSON data model that separates the executable bluep
 {
   "instanceId": "i-03a1b2c",
   "historySeq": 42,
-  "blockKey": "aiReply",
+  "blockKey": "blk-09g0h1i2",
   "type": "ai",
   "startedAt": "2025-10-30T08:15:10.123Z",
   "endedAt": "2025-10-30T08:15:10.987Z",
@@ -239,8 +253,8 @@ type DataDef = {
 };
 
 type BlockDef = {
-  key: string;                  // immutable stable key in flow-map (unique across all blocks)
-  displayName?: string;         // UI display name (can change)
+  key: string;                  // auto-generated unique ID (UUID, ULID, or sequential) - immutable once created
+  displayName?: string;         // UI display name (can change) - optional, for authoring convenience
   type: BlockType;
   content: Record<string, unknown>; // block config, prompts, UI text, etc.
   dataDefs?: DataDef[];         // expected data declarations
@@ -334,7 +348,7 @@ type SessionDocument = {
 - **Global latest (explicit)**: `{{data.userName.globalLatest}}` — forces global scope, ignoring loop context.
 - **All instances**: `{{data.userName.all}}` — returns an array ordered chronologically; indexable like `{{data.userName.all[0]}}`.
 - **Nth instance**: `{{data.userName.nth[2]}}` — returns the 3rd instance (0-indexed).
-- **Scoped latest by block**: `{{block.askName.data.userName.latest}}` — only reads from instances of `askName`.
+- **Scoped latest by block**: `{{block.<key>.data.userName.latest}}` — only reads from instances of a specific block (using auto-generated block key). Typically accessed via data names rather than direct block key references.
 - **Loop-scoped**: Within a loop body, `latest` resolves within the active `loopContextId` unless explicitly overridden.
 - **Exported names**: `{{data.greeting.latest}}` where `greeting` is an exported name from a block.
 
@@ -481,9 +495,9 @@ For efficient queries, maintain these indexes:
 ### From Current Format
 
 1. **Keep `nodes` structure**: The nodes → blocks hierarchy remains the same.
-   - Add `key` to each node (use node ID as key).
-   - Add `key` to each block (generate unique keys, e.g., `nodeId_blockIndex` or user-defined).
-   - Add `displayName` to nodes and blocks for UI display.
+   - Add `key` to each node (use node ID as key, or auto-generate if needed).
+   - **Auto-generate `key` for each block**: Generate unique IDs (UUID, ULID, or sequential IDs like `blk-01a2b3c4`). Don't require manual naming.
+   - Add `displayName` to nodes and blocks for UI display (optional, can use existing node/block names).
 
 2. **Add `flowMap.start`**: Ensure `startNode` exists (already present in current format).
 
@@ -497,7 +511,7 @@ For efficient queries, maintain these indexes:
 
 7. **Add versioning**: Set `version: 2`, `schemaVersion: "2.0.0"`, `flowMap.version: "1.0.0"`.
 
-8. **Add block keys**: Ensure each block has a unique `key` property for history tracking.
+8. **Add block keys**: Auto-generate unique `key` property for each block (UUID, ULID, or sequential IDs). Keys are immutable once created.
 
 ### During Playback
 
@@ -521,7 +535,7 @@ For efficient queries, maintain these indexes:
       "displayName": "Introduction",
       "blocks": [
         {
-          "key": "askName",
+          "key": "blk-05d6e7f8",
           "displayName": "Ask Name",
           "type": "input",
           "content": { "label": "Name?" },
@@ -540,7 +554,7 @@ For efficient queries, maintain these indexes:
       "displayName": "AI Reply",
       "blocks": [
         {
-          "key": "aiReplyBlock",
+          "key": "blk-09g0h1i2",
           "displayName": "AI Reply Block",
           "type": "ai",
           "content": {
@@ -569,7 +583,7 @@ For efficient queries, maintain these indexes:
   {
     "instanceId": "i-01",
     "historySeq": 1,
-    "blockKey": "askName",
+    "blockKey": "blk-05d6e7f8",
     "type": "input",
     "startedAt": "2025-10-30T08:15:10.000Z",
     "endedAt": "2025-10-30T08:15:12.000Z",
@@ -587,7 +601,7 @@ For efficient queries, maintain these indexes:
   {
     "instanceId": "i-02",
     "historySeq": 2,
-    "blockKey": "aiReplyBlock",
+    "blockKey": "blk-09g0h1i2",
     "type": "ai",
     "startedAt": "2025-10-30T08:15:12.000Z",
     "endedAt": "2025-10-30T08:15:13.500Z",
