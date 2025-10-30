@@ -136,7 +136,36 @@ export default function EngineStatusModal({ isOpen, onClose, status }: EngineSta
                 <ol className="space-y-2">
                   {Object.entries(nodes).map(([nodeId, node]) => {
                     const isCurrent = nodeId === currentNode;
-                    const transitions: Array<{ to: string; condition?: string }> = (node?.transitions || []) as any;
+                    
+                    // Convert V2 next format to transitions array format
+                    let transitions: Array<{ to: string; condition?: string }> = [];
+                    if (node?.next) {
+                      const next = (node as any).next;
+                      if (next.type === 'jump') {
+                        transitions = [{ to: next.target }];
+                      } else if (next.type === 'conditional') {
+                        transitions = (next.conditions || []).map((c: any) => ({
+                          to: c.target,
+                          condition: c.check
+                        }));
+                        if (next.default) {
+                          transitions.push({ to: next.default, condition: 'default' });
+                        }
+                      } else if (next.type === 'loop') {
+                        transitions = [{ to: next.target, condition: 'loop' }];
+                        if (next.onExit) {
+                          transitions.push({ to: next.onExit, condition: 'exit' });
+                        }
+                      } else if (next.type === 'return') {
+                        transitions = [{ to: 'return', condition: 'return' }];
+                      } else if (next.type === 'end') {
+                        transitions = [{ to: 'end', condition: 'end' }];
+                      }
+                    } else if ((node as any).transitions) {
+                      // V1 format fallback
+                      transitions = (node as any).transitions || [];
+                    }
+                    
                     const blockCount = (node?.blocks || []).length;
                     return (
                       <li key={nodeId} className={`rounded border ${isCurrent ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20' : 'border-gray-200 dark:border-gray-700'} p-3`}>

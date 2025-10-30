@@ -1558,18 +1558,35 @@ export default function Player({ data }: PlayerProps) {
           const engineState = flowEngineRef.current?.getSessionData();
           const engineInternalState = flowEngineRef.current?.getState();
           const waitingOn = Array.from(waitingForVarsRef.current || new Set());
+          
+          // Get nodes and startNode for V2 format
+          let nodes: Record<string, any> = {};
+          let startNode: string | undefined;
+          
+          if (flowEngineRef.current?.isV2Format()) {
+            const sessionDoc = engineState as SessionDocument;
+            nodes = sessionDoc.flowMap.nodes || {};
+            startNode = sessionDoc.flowMap.start;
+          } else {
+            const sessionDataV1 = engineState as SessionData;
+            nodes = sessionDataV1?.nodes || {};
+            startNode = sessionDataV1?.startNode;
+          }
+          
           return {
             currentNode: flowEngineRef.current?.isV2Format()
-              ? (engineState as SessionDocument).flowMap.start
+              ? engineInternalState?.currentNodeKey || (engineState as SessionDocument).flowMap.start
               : (engineState as SessionData)?.metadata?.currentNode || (engineState as SessionData)?.startNode,
-            currentNodeBlockIndex: sessionData?.metadata?.currentNodeBlockIndex,
+            currentNodeBlockIndex: flowEngineRef.current?.isV2Format()
+              ? engineInternalState?.currentBlockIndex
+              : sessionData?.metadata?.currentNodeBlockIndex,
             callStack: engineInternalState?.callStack || [],
             loopStates: engineInternalState?.loopStates || {},
             variables: engineInternalState?.variables || {},
             waitingOn,
             renderedPositions: (engineState as any)?.renderedPositions || sessionData?.metadata?.renderedPositions || [],
-            nodes: sessionData?.nodes || {},
-            startNode: sessionData?.startNode,
+            nodes,
+            startNode,
           };
         })()}
       />
