@@ -14,15 +14,16 @@ import EngineStatusModal from './EngineStatusModal';
 import PagesSidebar from './PagesSidebar';
 import { getContrastColor } from '../lib/contrast';
 import { Block, SessionData } from '../types/blocks';
-import { FlowEngine } from '../lib/flowEngine';
+import { UnifiedFlowEngine, createUnifiedEngine } from '../lib/unifiedFlowEngine';
 import { isBlockVisible } from '../lib/blockMetadata';
 import { asyncAIService, VariableStatus } from '../lib/asyncAIService';
+import { SessionDocument } from '../types/schemas';
 
 // Register GSAP plugins
 gsap.registerPlugin(SplitText, ScrollToPlugin);
 
 interface PlayerProps {
-  data: SessionData;
+  data: SessionData | SessionDocument;
 }
 
 export default function Player({ data }: PlayerProps) {
@@ -31,9 +32,9 @@ export default function Player({ data }: PlayerProps) {
   const router = useRouter();
   const sessionId = params?.id as string;
   
-  // Initialize flow engine
-  const flowEngineRef = useRef<FlowEngine | null>(null);
-  const [sessionData, setSessionData] = useState<SessionData>(data);
+  // Initialize flow engine (unified - supports both V1 and V2)
+  const flowEngineRef = useRef<UnifiedFlowEngine | null>(null);
+  const [sessionData, setSessionData] = useState<SessionData | SessionDocument>(data);
   
   // Track if we're currently loading to prevent loops
   const isLoadingRef = useRef(false);
@@ -46,6 +47,37 @@ export default function Player({ data }: PlayerProps) {
   // Initialize asyncAIService
   useEffect(() => {
     asyncAIService.init(processWithAIAction);
+  }, [processWithAIAction]);
+
+  // Initialize unified engine
+  useEffect(() => {
+    if (!flowEngineRef.current) {
+      flowEngineRef.current = createUnifiedEngine(
+        sessionData,
+        processWithAIAction,
+        (entry) => {
+          // History entry added callback (V2)
+          if (flowEngineRef.current?.isV2Format()) {
+            const updatedSession = flowEngineRef.current.getSessionData() as SessionDocument;
+            setSessionData(updatedSession);
+            saveSessionProgress(updatedSession).catch(err => {
+              console.error('Auto-save failed:', err);
+            });
+          }
+        },
+        (entry) => {
+          // History entry updated callback (V2)
+          if (flowEngineRef.current?.isV2Format()) {
+            const updatedSession = flowEngineRef.current.getSessionData() as SessionDocument;
+            setSessionData(updatedSession);
+            saveSessionProgress(updatedSession).catch(err => {
+              console.error('Auto-save failed:', err);
+            });
+          }
+        },
+        true // Auto-migrate V1 to V2
+      );
+    }
   }, [processWithAIAction]);
   
   // Convex session ID tracking (no manual save button needed - auto-save handles it)
@@ -75,10 +107,17 @@ export default function Player({ data }: PlayerProps) {
   }, [convexSessionId, sessionId]);
 
   // Auto-save function using Convex mutations (always silent)
-  const saveSessionProgress = async (session: SessionData) => {
+  const saveSessionProgress = async (session: SessionData | SessionDocument) => {
     try {
       // Use ref to get current value (handles async updates)
       const currentConvexId = convexSessionIdRef.current || convexSessionId;
+      
+      // Convert to V1 format for Convex (until schema is updated)
+      const sessionToSave = (session as any).version === 2
+        ? (flowEngineRef.current?.convertToV1() || session)
+        : session;
+      
+      const sessionData = sessionToSave as SessionData;
       
       if (currentConvexId) {
         // Try to update existing session
@@ -86,16 +125,16 @@ export default function Player({ data }: PlayerProps) {
           // Prepare update payload
           const updatePayload: any = {
             id: currentConvexId as any,
-            variables: session.variables,
-            pages: session.pages,
-            metadata: session.metadata,
+            variables: sessionData.variables,
+            pages: sessionData.pages,
+            metadata: sessionData.metadata,
           };
           
           // Include flow in update (Convex will handle partial updates)
           // This ensures we migrate old sessions to new format
           updatePayload.flow = {
-            startNode: session.startNode,
-            nodes: session.nodes,
+            startNode: sessionData.startNode,
+            nodes: sessionData.nodes,
           };
           
           await updateSession(updatePayload);
@@ -125,19 +164,19 @@ export default function Player({ data }: PlayerProps) {
           const created = await createSession({
             userId: undefined,
             flow: {
-              startNode: session.startNode,
-              nodes: session.nodes,
+              startNode: sessionData.startNode,
+              nodes: sessionData.nodes,
             },
-            variables: session.variables || {},
-            pages: session.pages || {},
+            variables: sessionData.variables || {},
+            pages: sessionData.pages || {},
             metadata: {
-              created: session.metadata?.created || Date.now(),
+              created: sessionData.metadata?.created || Date.now(),
               updated: Date.now(),
-              currentNode: session.metadata?.currentNode,
-              currentNodeBlockIndex: session.metadata?.currentNodeBlockIndex,
-              callStack: session.metadata?.callStack || [],
-              loopStates: session.metadata?.loopStates || {},
-              renderedPositions: session.metadata?.renderedPositions || [],
+              currentNode: sessionData.metadata?.currentNode,
+              currentNodeBlockIndex: sessionData.metadata?.currentNodeBlockIndex,
+              callStack: sessionData.metadata?.callStack || [],
+              loopStates: sessionData.metadata?.loopStates || {},
+              renderedPositions: sessionData.metadata?.renderedPositions || [],
             },
           });
           
@@ -237,7 +276,7 @@ export default function Player({ data }: PlayerProps) {
         }
       };
 
-      const result = await flowEngineRef.current.executeCurrentNode();
+      const result = await flowEngineRef.current.executeCurrent();
       
       console.log('[loadNextBlocks] Got result', {
         blocksCount: result.blocks.length,
@@ -279,17 +318,40 @@ export default function Player({ data }: PlayerProps) {
         }
         
         // Update variables from engine
-        const engineState = flowEngineRef.current.getState();
-        setVariables(convertEngineVariables(engineState.variables));
-        setPages({ ...engineState.pages });
+        const engineState = flowEngineRef.current.getSessionData();
+        if (flowEngineRef.current.isV2Format()) {
+          // For V2, extract variables from flowHistory
+          const sessionDoc = engineState as SessionDocument;
+          const vars: Record<string, VariableStatus> = {};
+          for (const entry of sessionDoc.flowHistory) {
+            for (const dataItem of entry.data) {
+              if (dataItem.source === 'user' || dataItem.source === 'ai') {
+                vars[dataItem.name] = {
+                  value: dataItem.value,
+                  status: 'ready',
+                };
+              }
+            }
+          }
+          setVariables(vars);
+        } else {
+          // For V1, use engine state
+          const sessionData = engineState as SessionData;
+          setVariables(convertEngineVariables((flowEngineRef.current as any).state.variables));
+        }
+        
+        setPages({ ...(engineState as any).pages || {} });
         
         // Update session data and auto-save
         const updatedSession = flowEngineRef.current.getSessionData();
         setSessionData(updatedSession);
         
-        // Auto-save session progress
+        // Auto-save session progress (convert to V1 for now)
         if (flowEngineRef.current) {
-          saveSessionProgress(updatedSession).catch(err => {
+          const sessionToSave = flowEngineRef.current.isV2Format()
+            ? flowEngineRef.current.convertToV1()
+            : updatedSession;
+          saveSessionProgress(sessionToSave).catch(err => {
             console.error('Auto-save failed:', err);
           });
         }
@@ -346,7 +408,7 @@ export default function Player({ data }: PlayerProps) {
         if (result.nextNode && result.nextNode !== null) {
           // Transition to next node - the engine already moved to the next node
           // Now load the first block of the new node immediately
-          const nextResult = await flowEngineRef.current.executeCurrentNode();
+          const nextResult = await flowEngineRef.current.executeCurrent();
           if (nextResult.blocks.length > 0) {
             const block = nextResult.blocks[0];
             const shouldDisplayBlock = isBlockVisible(block) || block.type === 'background';
@@ -359,15 +421,34 @@ export default function Player({ data }: PlayerProps) {
               console.log('[loadNextBlocks] Skipping invisible non-display block during node transition:', block.type);
             }
             
-            const engineState = flowEngineRef.current.getState();
-            setVariables(convertEngineVariables(engineState.variables));
-            setPages({ ...engineState.pages });
+            const engineState = flowEngineRef.current.getSessionData();
+            if (flowEngineRef.current.isV2Format()) {
+              const sessionDoc = engineState as SessionDocument;
+              const vars: Record<string, VariableStatus> = {};
+              for (const entry of sessionDoc.flowHistory) {
+                for (const dataItem of entry.data) {
+                  if (dataItem.source === 'user' || dataItem.source === 'ai') {
+                    vars[dataItem.name] = {
+                      value: dataItem.value,
+                      status: 'ready',
+                    };
+                  }
+                }
+              }
+              setVariables(vars);
+            } else {
+              setVariables(convertEngineVariables((flowEngineRef.current as any).state?.variables || {}));
+            }
+            setPages({ ...(engineState as any).pages || {} });
             
             const updatedSession = flowEngineRef.current.getSessionData();
             setSessionData(updatedSession);
             
-            // Auto-save on transition
-            saveSessionProgress(updatedSession).catch(err => {
+            // Auto-save on transition (convert to V1 for now)
+            const sessionToSave = flowEngineRef.current.isV2Format()
+              ? flowEngineRef.current.convertToV1()
+              : updatedSession;
+            saveSessionProgress(sessionToSave).catch(err => {
               console.error('Auto-save failed:', err);
             });
             
@@ -417,7 +498,7 @@ export default function Player({ data }: PlayerProps) {
       let advanced = false;
       // Safety cap to avoid infinite loops
       for (let i = 0; i < 20 && !advanced; i++) {
-        const result = await flowEngineRef.current.executeCurrentNode();
+        const result = await flowEngineRef.current.executeCurrent();
 
         // Handle engine waiting state to avoid tight loops on pending deps
         if ((result as any).waiting) {
@@ -439,13 +520,32 @@ export default function Player({ data }: PlayerProps) {
           }
           
           // Sync engine state
-          const engineState = flowEngineRef.current.getState();
-          setVariables(convertEngineVariables(engineState.variables));
-          setPages({ ...engineState.pages });
+          const engineState = flowEngineRef.current.getSessionData();
+          if (flowEngineRef.current.isV2Format()) {
+            const sessionDoc = engineState as SessionDocument;
+            const vars: Record<string, VariableStatus> = {};
+            for (const entry of sessionDoc.flowHistory) {
+              for (const dataItem of entry.data) {
+                if (dataItem.source === 'user' || dataItem.source === 'ai') {
+                  vars[dataItem.name] = {
+                    value: dataItem.value,
+                    status: 'ready',
+                  };
+                }
+              }
+            }
+            setVariables(vars);
+          } else {
+            setVariables(convertEngineVariables((flowEngineRef.current as any).state?.variables || {}));
+          }
+          setPages({ ...(engineState as any).pages || {} });
           const updatedSession = flowEngineRef.current.getSessionData();
           setSessionData(updatedSession);
-          // Silent save
-          saveSessionProgress(updatedSession).catch(() => {});
+          // Silent save (convert to V1 for now)
+          const sessionToSave = flowEngineRef.current.isV2Format()
+            ? flowEngineRef.current.convertToV1()
+            : updatedSession;
+          saveSessionProgress(sessionToSave).catch(() => {});
           
           if (result.needsInput) {
             setIsWaitingForInput(true);
@@ -506,7 +606,7 @@ export default function Player({ data }: PlayerProps) {
         setIsResumingLoading(true);
         
         // Replay blocks to restore the display (but keep hidden)
-        const replayedBlocks = flowEngineRef.current.replayBlocks();
+        const replayedBlocks = flowEngineRef.current.getDisplayedBlocks();
         setDisplayedItems(replayedBlocks);
         hasScrolledForResumeRef.current = true;
         
@@ -678,9 +778,9 @@ export default function Player({ data }: PlayerProps) {
   useEffect(() => {
     if (!flowEngineRef.current) return;
     const updatePages = () => {
-      const engineState = flowEngineRef.current?.getState();
+      const engineState = flowEngineRef.current?.getSessionData();
       if (engineState) {
-        setPages({ ...engineState.pages });
+        setPages({ ...(engineState as any).pages || {} });
       }
     };
     updatePages();
@@ -749,10 +849,24 @@ export default function Player({ data }: PlayerProps) {
                   console.log('[Player] Setting variable:', lastItem.data, 'to:', processedData);
                   console.log('[Player] FlowEngine instance:', flowEngineRef.current);
                   console.log('[Player] FlowEngine setVariable method:', typeof flowEngineRef.current.setVariable);
-                  console.log('[Player] FlowEngine state before setVariable:', Object.keys(flowEngineRef.current.getState().variables));
                   
                   try {
-                    flowEngineRef.current.setVariable(lastItem.data, processedData);
+                    // For V2, try to complete input block first
+                    if (flowEngineRef.current.isV2Format()) {
+                      const sessionDoc = flowEngineRef.current.getSessionData() as SessionDocument;
+                      const lastEntry = sessionDoc.flowHistory
+                        .filter(e => e.status === 'in_progress')
+                        .sort((a, b) => b.historySeq - a.historySeq)[0];
+                      
+                      if (lastEntry) {
+                        await flowEngineRef.current.completeInput(lastEntry.blockKey, processedData);
+                      } else {
+                        // Fallback: just set variable
+                        flowEngineRef.current.setVariable(lastItem.data, processedData);
+                      }
+                    } else {
+                      flowEngineRef.current.setVariable(lastItem.data, processedData);
+                    }
                     console.log('[Player] setVariable call completed successfully');
                   } catch (error) {
                     console.error('[Player] Error calling setVariable:', error);
@@ -761,11 +875,13 @@ export default function Player({ data }: PlayerProps) {
                   // Debug: Check if variable was set correctly
                   const variableStatus = flowEngineRef.current.getVariableStatus(lastItem.data);
                   console.log('[Player] Variable status after setting:', variableStatus);
-                  console.log('[Player] FlowEngine state after setVariable:', Object.keys(flowEngineRef.current.getState().variables));
                   
                   // Auto-save after input
                   const sessionToSave = flowEngineRef.current.getSessionData();
-                  saveSessionProgress(sessionToSave).catch(err => {
+                  const sessionToSaveV1 = flowEngineRef.current.isV2Format()
+                    ? flowEngineRef.current.convertToV1()
+                    : sessionToSave;
+                  saveSessionProgress(sessionToSaveV1).catch(err => {
                     console.error('Auto-save failed:', err);
                   });
                   
@@ -1171,8 +1287,24 @@ export default function Player({ data }: PlayerProps) {
               const writeKey = item.dataWrite || item.data;
               if (writeKey && flowEngineRef.current) {
                 flowEngineRef.current.setVariable(writeKey, selected.map(c => c.textContent));
-                const engineState = flowEngineRef.current.getState();
-                setVariables(convertEngineVariables(engineState.variables));
+                const engineState = flowEngineRef.current.getSessionData();
+                if (flowEngineRef.current.isV2Format()) {
+                  const sessionDoc = engineState as SessionDocument;
+                  const vars: Record<string, VariableStatus> = {};
+                  for (const entry of sessionDoc.flowHistory) {
+                    for (const dataItem of entry.data) {
+                      if (dataItem.source === 'user' || dataItem.source === 'ai') {
+                        vars[dataItem.name] = {
+                          value: dataItem.value,
+                          status: 'ready',
+                        };
+                      }
+                    }
+                  }
+                  setVariables(vars);
+                } else {
+                  setVariables(convertEngineVariables((flowEngineRef.current as any).state?.variables || {}));
+                }
                 
                 // Continue flow
                 loadNextBlocks();
@@ -1372,10 +1504,12 @@ export default function Player({ data }: PlayerProps) {
         isOpen={isEngineStatusOpen}
         onClose={() => setIsEngineStatusOpen(false)}
         status={(() => {
-          const engineState = flowEngineRef.current?.getState();
+          const engineState = flowEngineRef.current?.getSessionData();
           const waitingOn = Array.from(waitingForVarsRef.current || new Set());
           return {
-            currentNode: engineState?.currentNode,
+            currentNode: flowEngineRef.current?.isV2Format()
+              ? (engineState as SessionDocument).flowMap.start
+              : (engineState as SessionData)?.metadata?.currentNode || (engineState as SessionData)?.startNode,
             currentNodeBlockIndex: sessionData?.metadata?.currentNodeBlockIndex,
             callStack: engineState?.callStack,
             loopStates: engineState?.loopStates,
