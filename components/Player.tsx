@@ -112,12 +112,10 @@ export default function Player({ data }: PlayerProps) {
       // Use ref to get current value (handles async updates)
       const currentConvexId = convexSessionIdRef.current || convexSessionId;
       
-      // Convert to V1 format for Convex (until schema is updated)
-      const sessionToSave = (session as any).version === 2
-        ? (flowEngineRef.current?.convertToV1() || session)
-        : session;
-      
-      const sessionData = sessionToSave as SessionData;
+      // Check if session is V2 format
+      const isV2 = 'version' in session && session.version === 2;
+      const sessionDoc = isV2 ? session as SessionDocument : null;
+      const sessionData = !isV2 ? session as SessionData : null;
       
       if (currentConvexId) {
         // Try to update existing session
@@ -125,17 +123,32 @@ export default function Player({ data }: PlayerProps) {
           // Prepare update payload
           const updatePayload: any = {
             id: currentConvexId as any,
-            variables: sessionData.variables,
-            pages: sessionData.pages,
-            metadata: sessionData.metadata,
+            metadata: isV2
+              ? {
+                  ...sessionDoc!.metadata,
+                  updated: Date.now(),
+                }
+              : {
+                  ...sessionData!.metadata,
+                  updated: Date.now(),
+                },
           };
           
-          // Include flow in update (Convex will handle partial updates)
-          // This ensures we migrate old sessions to new format
-          updatePayload.flow = {
-            startNode: sessionData.startNode,
-            nodes: sessionData.nodes,
-          };
+          if (isV2) {
+            // V2 format
+            updatePayload.flowMap = sessionDoc!.flowMap;
+            updatePayload.flowHistory = sessionDoc!.flowHistory;
+            updatePayload.version = 2;
+          } else {
+            // V1 format (legacy)
+            updatePayload.variables = sessionData!.variables;
+            updatePayload.pages = sessionData!.pages;
+            updatePayload.flow = {
+              startNode: sessionData!.startNode,
+              nodes: sessionData!.nodes,
+            };
+            updatePayload.version = 1;
+          }
           
           await updateSession(updatePayload);
           return; // Successfully updated, exit early
@@ -163,21 +176,33 @@ export default function Player({ data }: PlayerProps) {
         try {
           const created = await createSession({
             userId: undefined,
-            flow: {
-              startNode: sessionData.startNode,
-              nodes: sessionData.nodes,
-            },
-            variables: sessionData.variables || {},
-            pages: sessionData.pages || {},
-            metadata: {
-              created: sessionData.metadata?.created || Date.now(),
-              updated: Date.now(),
-              currentNode: sessionData.metadata?.currentNode,
-              currentNodeBlockIndex: sessionData.metadata?.currentNodeBlockIndex,
-              callStack: sessionData.metadata?.callStack || [],
-              loopStates: sessionData.metadata?.loopStates || {},
-              renderedPositions: sessionData.metadata?.renderedPositions || [],
-            },
+            version: isV2 ? 2 : 1,
+            ...(isV2
+              ? {
+                  flowMap: sessionDoc!.flowMap,
+                  flowHistory: sessionDoc!.flowHistory,
+                }
+              : {
+                  flow: {
+                    startNode: sessionData!.startNode,
+                    nodes: sessionData!.nodes,
+                  },
+                  variables: sessionData!.variables || {},
+                  pages: sessionData!.pages || {},
+                }),
+            metadata: isV2
+              ? {
+                  ...sessionDoc!.metadata,
+                  created: sessionDoc!.metadata.createdAt
+                    ? new Date(sessionDoc!.metadata.createdAt).getTime()
+                    : Date.now(),
+                  updated: Date.now(),
+                }
+              : {
+                  ...sessionData!.metadata,
+                  created: sessionData!.metadata.created || Date.now(),
+                  updated: Date.now(),
+                },
           });
           
           const newId = created as any;
@@ -346,11 +371,9 @@ export default function Player({ data }: PlayerProps) {
         const updatedSession = flowEngineRef.current.getSessionData();
         setSessionData(updatedSession);
         
-        // Auto-save session progress (convert to V1 for now)
+        // Auto-save session progress (now supports V2)
         if (flowEngineRef.current) {
-          const sessionToSave = flowEngineRef.current.isV2Format()
-            ? flowEngineRef.current.convertToV1()
-            : updatedSession;
+          const sessionToSave = flowEngineRef.current.getSessionData();
           saveSessionProgress(sessionToSave).catch(err => {
             console.error('Auto-save failed:', err);
           });
@@ -444,10 +467,8 @@ export default function Player({ data }: PlayerProps) {
             const updatedSession = flowEngineRef.current.getSessionData();
             setSessionData(updatedSession);
             
-            // Auto-save on transition (convert to V1 for now)
-            const sessionToSave = flowEngineRef.current.isV2Format()
-              ? flowEngineRef.current.convertToV1()
-              : updatedSession;
+            // Auto-save on transition (now supports V2)
+            const sessionToSave = flowEngineRef.current.getSessionData();
             saveSessionProgress(sessionToSave).catch(err => {
               console.error('Auto-save failed:', err);
             });
@@ -541,10 +562,8 @@ export default function Player({ data }: PlayerProps) {
           setPages({ ...(engineState as any).pages || {} });
           const updatedSession = flowEngineRef.current.getSessionData();
           setSessionData(updatedSession);
-          // Silent save (convert to V1 for now)
-          const sessionToSave = flowEngineRef.current.isV2Format()
-            ? flowEngineRef.current.convertToV1()
-            : updatedSession;
+          // Silent save (now supports V2)
+          const sessionToSave = flowEngineRef.current.getSessionData();
           saveSessionProgress(sessionToSave).catch(() => {});
           
           if (result.needsInput) {
@@ -876,12 +895,9 @@ export default function Player({ data }: PlayerProps) {
                   const variableStatus = flowEngineRef.current.getVariableStatus(lastItem.data);
                   console.log('[Player] Variable status after setting:', variableStatus);
                   
-                  // Auto-save after input
+                  // Auto-save after input (now supports V2)
                   const sessionToSave = flowEngineRef.current.getSessionData();
-                  const sessionToSaveV1 = flowEngineRef.current.isV2Format()
-                    ? flowEngineRef.current.convertToV1()
-                    : sessionToSave;
-                  saveSessionProgress(sessionToSaveV1).catch(err => {
+                  saveSessionProgress(sessionToSave).catch(err => {
                     console.error('Auto-save failed:', err);
                   });
                   

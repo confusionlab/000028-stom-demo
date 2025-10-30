@@ -6,11 +6,12 @@ import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import Player from "../../../components/Player";
 import { SessionData } from "../../../types/blocks";
+import { SessionDocument } from "../../../types/schemas";
 
 export default function SessionPage() {
   const params = useParams();
   const sessionId = params.id as string;
-  const [sessionData, setSessionData] = useState<SessionData | null>(null);
+  const [sessionData, setSessionData] = useState<SessionData | SessionDocument | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,22 +36,38 @@ export default function SessionPage() {
           if (convexSession === null) {
             throw new Error("Session not found in Convex");
           }
-          // Transform Convex data to SessionData format
-          // Handle both old format (startNode/nodes) and new format (flow)
-          const startNode = convexSession.flow?.startNode || (convexSession as any).startNode;
-          const nodes = convexSession.flow?.nodes || (convexSession as any).nodes;
+          // Check if it's V2 format
+          const isV2 = convexSession.version === 2;
           
-          setSessionData({
-            startNode,
-            nodes,
-            variables: convexSession.variables || {},
-            pages: convexSession.pages || {},
-            metadata: {
-              ...convexSession.metadata,
-              callStack: convexSession.metadata.callStack || [],
-              loopStates: convexSession.metadata.loopStates || {},
-            },
-          });
+          if (isV2) {
+            // V2 format - use directly
+            setSessionData({
+              id: sessionId,
+              version: 2,
+              schemaVersion: (convexSession.flowMap as any)?.version || '2.0.0',
+              createdAt: new Date(convexSession.metadata.created).toISOString(),
+              updatedAt: new Date(convexSession.metadata.updated).toISOString(),
+              flowMap: convexSession.flowMap,
+              flowHistory: convexSession.flowHistory || [],
+              metadata: convexSession.metadata,
+            } as SessionDocument);
+          } else {
+            // V1 format - transform to SessionData
+            const startNode = convexSession.flow?.startNode || (convexSession as any).startNode;
+            const nodes = convexSession.flow?.nodes || (convexSession as any).nodes;
+            
+            setSessionData({
+              startNode,
+              nodes,
+              variables: convexSession.variables || {},
+              pages: convexSession.pages || {},
+              metadata: {
+                ...convexSession.metadata,
+                callStack: convexSession.metadata.callStack || [],
+                loopStates: convexSession.metadata.loopStates || {},
+              },
+            });
+          }
           setLoading(false);
         } else {
           // Load template session from public folder
