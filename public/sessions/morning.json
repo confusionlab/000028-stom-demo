@@ -1,164 +1,127 @@
 {
-  "id": "morning",
-  "version": 2,
-  "schemaVersion": "2.0.0",
-  "createdAt": "2025-10-30T01:20:00.000Z",
-  "updatedAt": "2025-10-30T02:29:15.060Z",
-  "flowMap": {
-    "version": "2.0.0",
-    "hash": "hash-6c2fb286",
-    "start": "node-05fb666c",
-    "nodes": {
-      "node-05fb666c": {
-        "key": "node-05fb666c",
-        "displayName": "intro",
-        "blocks": [
+  "startNode": "intro",
+  "nodes": {
+    "intro": {
+      "blocks": [
+        {
+          "type": "background",
+          "image": "backgrounds/morning.webp"
+        },
+        {
+          "type": "heading",
+          "textColor": "white",
+          "topText": "Morning",
+          "mainText": "Good morning!"
+        }
+      ],
+      "next": {
+        "type": "jump",
+        "target": "residue"
+      }
+    },
+    "residue": {
+      "blocks": [
+        {
+          "type": "background",
+          "color": "#ffffff"
+        },
+        {
+          "type": "text-input",
+          "prompt": "How are you? Do you feel any residue of yesterday?",
+          "inputType": "paragraph",
+          "data": "yesterday_feeling",
+          "dataFormat": "text"
+        },
+        {
+          "type": "ai-branch",
+          "prompt": "is the user feeling good or bad?",
+          "dataRead": "yesterday_feeling",
+          "dataWrite": "yesterday_feeling_type",
+          "options": [
+            "good",
+            "bad"
+          ]
+        }
+      ],
+      "next": {
+        "type": "conditional",
+        "conditions": [
           {
-            "key": "blk-74bb810f",
-            "displayName": "background",
-            "type": "background",
-            "image": "backgrounds/morning.webp"
+            "check": "${yesterday_feeling_type} === 'good'",
+            "target": "good_carry"
           },
           {
-            "key": "blk-74bb8110",
-            "displayName": "heading",
-            "type": "heading",
-            "textColor": "white",
-            "topText": "Morning",
-            "mainText": "Good morning!"
+            "check": "${yesterday_feeling_type} === 'bad'",
+            "target": "bad_reset"
           }
         ],
-        "next": {
-          "type": "jump",
-          "target": "node-4165a98b"
+        "default": "good_carry"
+      }
+    },
+    "good_carry": {
+      "blocks": [
+        {
+          "type": "text-input",
+          "prompt": "How can you carry on that good thing and grow it further?",
+          "inputType": "paragraph",
+          "data": "good_carry_plan",
+          "dataFormat": "text"
         }
-      },
-      "node-4165a98b": {
-        "key": "node-4165a98b",
-        "displayName": "residue",
-        "blocks": [
-          {
-            "key": "blk-7ea1786e",
-            "displayName": "background",
-            "type": "background",
-            "color": "#ffffff"
-          },
-          {
-            "key": "blk-7ea1786f",
-            "displayName": "text-input",
-            "type": "text-input",
-            "prompt": "How are you? Do you feel any residue of yesterday?",
-            "inputType": "paragraph",
-            "data": "yesterday_feeling",
-            "dataFormat": "text"
-          },
-          {
-            "key": "blk-7ea17870",
-            "displayName": "ai-process",
-            "type": "ai-process",
-            "prompt": "did the user",
-            "dataRead": "yesterday_feeling",
-            "dataWrite": "",
-            "outputType": "json"
-          }
-        ],
-        "next": {
-          "type": "conditional",
-          "conditions": [
-            {
-              "check": "${yesterday_feeling_type} === 'good'",
-              "target": "node-107874e7"
-            },
-            {
-              "check": "${yesterday_feeling_type} === 'bad'",
-              "target": "node-71062495"
-            }
-          ],
-          "default": "node-107874e7"
+      ],
+      "next": {
+        "type": "jump",
+        "target": "end_screen"
+      }
+    },
+    "bad_reset": {
+      "blocks": [
+        {
+          "type": "text-input",
+          "prompt": "If you woke up completely untethered by your past—completely fresh—what kind of day would you want to live?",
+          "inputType": "paragraph",
+          "data": "fresh_day",
+          "dataFormat": "text"
+        },
+        {
+          "type": "text-input",
+          "prompt": "What’s stopping you? Nothing.",
+          "inputType": "paragraph",
+          "data": "stopping_nothing",
+          "dataFormat": "text"
         }
-      },
-      "node-107874e7": {
-        "key": "node-107874e7",
-        "displayName": "good_carry",
-        "blocks": [
-          {
-            "key": "blk-2bd12e7c",
-            "displayName": "text-input",
-            "type": "text-input",
-            "prompt": "How can you carry on that good thing and grow it further?",
-            "inputType": "paragraph",
-            "data": "good_carry_plan",
-            "dataFormat": "text"
-          }
-        ],
-        "next": {
-          "type": "jump",
-          "target": "node-15ac9850"
+      ],
+      "next": {
+        "type": "jump",
+        "target": "end_screen"
+      }
+    },
+    "end_screen": {
+      "blocks": [
+        {
+          "type": "background",
+          "image": "backgrounds/morning.webp"
+        },
+        {
+          "type": "heading",
+          "textColor": "white",
+          "topText": "Morning",
+          "mainText": "Have a day well spent."
+        },
+        {
+          "type": "text",
+          "content": "You’ve set your intention, prepared for challenges, and named your day.\n\nGo live it."
         }
-      },
-      "node-71062495": {
-        "key": "node-71062495",
-        "displayName": "bad_reset",
-        "blocks": [
-          {
-            "key": "blk-480f58f8",
-            "displayName": "text-input",
-            "type": "text-input",
-            "prompt": "If you woke up completely untethered by your past—completely fresh—what kind of day would you want to live?",
-            "inputType": "paragraph",
-            "data": "fresh_day",
-            "dataFormat": "text"
-          },
-          {
-            "key": "blk-480f58f9",
-            "displayName": "text-input",
-            "type": "text-input",
-            "prompt": "What’s stopping you? Nothing.",
-            "inputType": "paragraph",
-            "data": "stopping_nothing",
-            "dataFormat": "text"
-          }
-        ],
-        "next": {
-          "type": "jump",
-          "target": "node-15ac9850"
-        }
-      },
-      "node-15ac9850": {
-        "key": "node-15ac9850",
-        "displayName": "end_screen",
-        "blocks": [
-          {
-            "key": "blk-5ce7c9f3",
-            "displayName": "background",
-            "type": "background",
-            "image": "backgrounds/morning.webp"
-          },
-          {
-            "key": "blk-5ce7c9f4",
-            "displayName": "heading",
-            "type": "heading",
-            "textColor": "white",
-            "topText": "Morning",
-            "mainText": "Have a day well spent."
-          },
-          {
-            "key": "blk-5ce7c9f5",
-            "displayName": "text",
-            "type": "text",
-            "content": "You’ve set your intention, prepared for challenges, and named your day.\n\nGo live it."
-          }
-        ],
-        "next": {
-          "type": "end"
-        }
+      ],
+      "next": {
+        "type": "end"
       }
     }
   },
-  "flowHistory": [],
+  "variables": {},
+  "pages": {},
   "metadata": {
     "created": 1761787200000,
-    "updated": 1761791355060,
+    "updated": 1761802259755,
     "callStack": [],
     "loopStates": {},
     "renderedPositions": []
@@ -166,24 +129,24 @@
   "editor": {
     "nodePositions": {
       "intro": {
-        "x": 279.0100522346771,
-        "y": 94.38158087759275
+        "x": 100,
+        "y": 80
       },
       "residue": {
-        "x": 280.46949352449485,
-        "y": 278.9652361273438
+        "x": 100.87054882591644,
+        "y": 331.91852444995567
       },
       "good_carry": {
-        "x": 98.94785516970205,
-        "y": 626
+        "x": -126.38588509477279,
+        "y": 609.5111466997342
       },
       "bad_reset": {
-        "x": 429.9282742450782,
-        "y": 615.9826182496943
+        "x": 293.3773863029237,
+        "y": 596.0814755500443
       },
       "end_screen": {
-        "x": 282.75476623877864,
-        "y": 967.0367352917606
+        "x": 100,
+        "y": 848
       }
     }
   }

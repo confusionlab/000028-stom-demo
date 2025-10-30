@@ -1521,15 +1521,16 @@ export default function Player({ data }: PlayerProps) {
         onClose={() => setIsEngineStatusOpen(false)}
         status={(() => {
           const engineState = flowEngineRef.current?.getSessionData();
+          const engineInternalState = flowEngineRef.current?.getState();
           const waitingOn = Array.from(waitingForVarsRef.current || new Set());
           return {
             currentNode: flowEngineRef.current?.isV2Format()
               ? (engineState as SessionDocument).flowMap.start
               : (engineState as SessionData)?.metadata?.currentNode || (engineState as SessionData)?.startNode,
             currentNodeBlockIndex: sessionData?.metadata?.currentNodeBlockIndex,
-            callStack: engineState?.callStack,
-            loopStates: engineState?.loopStates,
-            variables: engineState?.variables,
+            callStack: engineInternalState?.callStack || [],
+            loopStates: engineInternalState?.loopStates || {},
+            variables: engineInternalState?.variables || {},
             waitingOn,
             renderedPositions: (engineState as any)?.renderedPositions || sessionData?.metadata?.renderedPositions || [],
             nodes: sessionData?.nodes || {},
