@@ -6,9 +6,9 @@ import { validateBlock, validateSessionData, formatValidationError, safeValidate
 import VariablesModal from "./VariablesModal";
 
 interface Props {
-  sessionData: SessionData | null;
+  sessionData: SessionDocument | null;
   selectedNodeId: string | null;
-  onUpdateSessionData: (data: SessionData | null) => void;
+  onUpdateSessionData: (data: SessionDocument | null) => void;
   onCopyJSON: () => void;
   onSetStartNode: (nodeId: string) => void;
   onDeleteNode: (nodeId: string) => void;
@@ -46,16 +46,12 @@ export default function FlowEditorSidebar(props: Props) {
       readBlocks: Array<{ nodeId: string; blockIndex: number; blockType: string; blockDisplayName?: string }>;
     }>();
     
-    // Get nodes from V2 format
+    // V2 format: extract from flowMap.nodes
     let nodesToScan: Record<string, any> = {};
-    if ('flowMap' in sessionData && (sessionData as any).flowMap?.nodes) {
-      // V2 format
-      nodesToScan = (sessionData as any).flowMap.nodes;
-    } else if ('nodes' in sessionData && sessionData.nodes) {
-      // V1 format (legacy - should not happen with V2-only)
-      nodesToScan = sessionData.nodes;
+    if ('flowMap' in sessionData && sessionData.flowMap?.nodes) {
+      nodesToScan = sessionData.flowMap.nodes;
     } else {
-      return [];
+      return []; // Invalid format
     }
     
     // Cache regex for performance
@@ -187,10 +183,8 @@ export default function FlowEditorSidebar(props: Props) {
     if (!sessionData) return 0;
     
     let nodesToScan: Record<string, any> = {};
-    if ('flowMap' in sessionData && (sessionData as any).flowMap?.nodes) {
-      nodesToScan = (sessionData as any).flowMap.nodes;
-    } else if ('nodes' in sessionData && sessionData.nodes) {
-      nodesToScan = sessionData.nodes;
+    if ('flowMap' in sessionData && sessionData.flowMap?.nodes) {
+      nodesToScan = sessionData.flowMap.nodes;
     } else {
       return 0;
     }
@@ -228,17 +222,11 @@ export default function FlowEditorSidebar(props: Props) {
   const availableNodes = useMemo(() => {
     if (!sessionData) return [];
     
-    if ('flowMap' in sessionData && (sessionData as any).flowMap?.nodes) {
+    if ('flowMap' in sessionData && sessionData.flowMap?.nodes) {
       // V2 format: return node keys with displayNames
-      return Object.entries((sessionData as any).flowMap.nodes).map(([nodeKey, nodeDef]: [string, any]) => ({
+      return Object.entries(sessionData.flowMap.nodes).map(([nodeKey, nodeDef]: [string, any]) => ({
         key: nodeKey,
         displayName: nodeDef.displayName || nodeKey,
-      }));
-    } else if ('nodes' in sessionData && sessionData.nodes) {
-      // V1 format: return node IDs
-      return Object.keys(sessionData.nodes).map(nodeId => ({
-        key: nodeId,
-        displayName: nodeId,
       }));
     }
     return [];
@@ -247,9 +235,9 @@ export default function FlowEditorSidebar(props: Props) {
   const selectedNode: FlowNode | null = useMemo(() => {
     if (!sessionData || !selectedNodeId) return null;
     
-    // Handle V2 format
-    if ('flowMap' in sessionData && (sessionData as any).flowMap?.nodes) {
-      const flowMap = (sessionData as any).flowMap;
+    // Handle V2 format only
+    if ('flowMap' in sessionData && sessionData.flowMap?.nodes) {
+      const flowMap = sessionData.flowMap;
       // Find node by key or displayName (selectedNodeId might be displayName from editor)
       let nodeDef = flowMap.nodes[selectedNodeId];
       if (!nodeDef) {
@@ -271,8 +259,7 @@ export default function FlowEditorSidebar(props: Props) {
       } as FlowNode;
     }
     
-    // V1 format
-    return sessionData.nodes[selectedNodeId] || null;
+    return null; // Invalid format
   }, [sessionData, selectedNodeId]);
 
   // Clear block selection when node changes
@@ -283,9 +270,9 @@ export default function FlowEditorSidebar(props: Props) {
   const updateNode = (updates: Partial<FlowNode>) => {
     if (!sessionData || !selectedNodeId) return;
     
-    // Handle V2 format
-    if ('flowMap' in sessionData && (sessionData as any).flowMap?.nodes) {
-      const flowMap = (sessionData as any).flowMap;
+    // Handle V2 format only
+    if ('flowMap' in sessionData && sessionData.flowMap?.nodes) {
+      const flowMap = sessionData.flowMap;
       const nodeDef = flowMap.nodes[selectedNodeId] || 
         Object.values(flowMap.nodes).find((n: any) => n.displayName === selectedNodeId || n.key === selectedNodeId);
       if (!nodeDef) return;
@@ -303,7 +290,7 @@ export default function FlowEditorSidebar(props: Props) {
       };
       
       const updated: SessionDocument = {
-        ...(sessionData as SessionDocument),
+        ...sessionData,
         flowMap: updatedFlowMap,
         updatedAt: new Date().toISOString(),
       };
@@ -319,30 +306,8 @@ export default function FlowEditorSidebar(props: Props) {
       return;
     }
     
-    // V1 format
-    const updated: SessionData = {
-      ...sessionData,
-      nodes: {
-        ...sessionData.nodes,
-        [selectedNodeId]: {
-          ...sessionData.nodes[selectedNodeId],
-          ...updates,
-        },
-      },
-      metadata: {
-        ...sessionData.metadata,
-        updated: Date.now(),
-      },
-    };
-
-    // validate before applying
-    const result = safeValidateSessionData(updated);
-    if (result.success) {
-      onUpdateSessionData(result.data);
-      setLocalError(null);
-    } else {
-      setLocalError(formatValidationError(result.error));
-    }
+    // Should not reach here - V2 format required
+    setLocalError('Invalid session format - V2 required');
   };
 
   const addBlock = (type: Block["type"]) => {
@@ -592,22 +557,19 @@ export default function FlowEditorSidebar(props: Props) {
           <div className="space-y-2">
             <div className="text-sm font-medium">Start Node</div>
             <select
-              value={('flowMap' in sessionData && (sessionData as any).flowMap?.start) ? (sessionData as any).flowMap.start : sessionData.startNode}
+              value={sessionData.flowMap?.start || ''}
               onChange={(e) => {
-                if ('flowMap' in sessionData && (sessionData as any).flowMap?.nodes) {
+                if ('flowMap' in sessionData && sessionData.flowMap?.nodes) {
                   // V2 format: update flowMap.start
                   const updated: SessionDocument = {
-                    ...(sessionData as SessionDocument),
+                    ...sessionData,
                     flowMap: {
-                      ...(sessionData as any).flowMap,
+                      ...sessionData.flowMap,
                       start: e.target.value,
                     },
                     updatedAt: new Date().toISOString(),
                   };
                   onUpdateSessionData(updated);
-                } else {
-                  // V1 format
-                  onSetStartNode(e.target.value);
                 }
               }}
               className="w-full border rounded px-2 py-1"

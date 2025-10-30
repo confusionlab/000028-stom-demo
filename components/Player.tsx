@@ -14,17 +14,18 @@ import EngineStatusModal from './EngineStatusModal';
 import FlowHistoryModal from './FlowHistoryModal';
 import PagesSidebar from './PagesSidebar';
 import { getContrastColor } from '../lib/contrast';
-import { Block, SessionData } from '../types/blocks';
-import { UnifiedFlowEngine, createUnifiedEngine } from '../lib/unifiedFlowEngine';
+import { Block } from '../types/blocks';
+import { FlowEngineV2 } from '../lib/flowEngineV2';
 import { isBlockVisible } from '../lib/blockMetadata';
 import { asyncAIService, VariableStatus } from '../lib/asyncAIService';
 import { SessionDocument } from '../types/schemas';
+import { getVisibleBlocksFromHistory, historyEntryToDisplayBlock } from '../lib/playerRestoration';
 
 // Register GSAP plugins
 gsap.registerPlugin(SplitText, ScrollToPlugin);
 
 interface PlayerProps {
-  data: SessionData | SessionDocument;
+  data: SessionDocument;
 }
 
 export default function Player({ data }: PlayerProps) {
@@ -33,9 +34,9 @@ export default function Player({ data }: PlayerProps) {
   const router = useRouter();
   const sessionId = params?.id as string;
   
-  // Initialize flow engine (unified - supports both V1 and V2)
-  const flowEngineRef = useRef<UnifiedFlowEngine | null>(null);
-  const [sessionData, setSessionData] = useState<SessionData | SessionDocument>(data);
+  // Initialize flow engine (V2 only)
+  const flowEngineRef = useRef<FlowEngineV2 | null>(null);
+  const [sessionData, setSessionData] = useState<SessionDocument>(data);
   
   // Track if we're currently loading to prevent loops
   const isLoadingRef = useRef(false);
@@ -50,43 +51,31 @@ export default function Player({ data }: PlayerProps) {
     asyncAIService.init(processWithAIAction);
   }, [processWithAIAction]);
 
-  // Initialize unified engine
+  // Initialize V2 engine
   useEffect(() => {
     if (!flowEngineRef.current) {
-      const engine = createUnifiedEngine(
+      const engine = new FlowEngineV2(
         sessionData,
-        processWithAIAction,
         (entry) => {
-          // History entry added callback (V2)
-          if (flowEngineRef.current?.isV2Format()) {
-            const updatedSession = flowEngineRef.current.getSessionData() as SessionDocument;
-            setSessionData(updatedSession);
-            saveSessionProgress(updatedSession).catch(err => {
-              console.error('Auto-save failed:', err);
-            });
-          }
+          // History entry added callback
+          const updatedSession = engine.getSessionDocument();
+          setSessionData(updatedSession);
+          saveSessionProgress(updatedSession).catch(err => {
+            console.error('Auto-save failed:', err);
+          });
         },
         (entry) => {
-          // History entry updated callback (V2)
-          if (flowEngineRef.current?.isV2Format()) {
-            const updatedSession = flowEngineRef.current.getSessionData() as SessionDocument;
-            setSessionData(updatedSession);
-            saveSessionProgress(updatedSession).catch(err => {
-              console.error('Auto-save failed:', err);
-            });
-          }
+          // History entry updated callback
+          const updatedSession = engine.getSessionDocument();
+          setSessionData(updatedSession);
+          saveSessionProgress(updatedSession).catch(err => {
+            console.error('Auto-save failed:', err);
+          });
         },
-        true // Auto-migrate V1 to V2
+        processWithAIAction
       );
       
       flowEngineRef.current = engine;
-      
-      // If migration happened, update sessionData state
-      const migratedSession = engine.getSessionData();
-      if (engine.isV2Format() && migratedSession !== sessionData) {
-        console.log('[Player] Session was migrated to V2, updating state');
-        setSessionData(migratedSession);
-      }
     }
   }, [processWithAIAction]);
   
@@ -117,50 +106,27 @@ export default function Player({ data }: PlayerProps) {
   }, [convexSessionId, sessionId]);
 
   // Auto-save function using Convex mutations (always silent)
-  const saveSessionProgress = async (session: SessionData | SessionDocument) => {
+  const saveSessionProgress = async (session: SessionDocument) => {
     try {
       // Use ref to get current value (handles async updates)
       const currentConvexId = convexSessionIdRef.current || convexSessionId;
       
-      // Check if session is V2 format
-      const isV2 = 'version' in session && session.version === 2;
-      const sessionDoc = isV2 ? session as SessionDocument : null;
-      const sessionData = !isV2 ? session as SessionData : null;
-      
       if (currentConvexId) {
         // Try to update existing session
         try {
-          // Prepare update payload
-          const updatePayload: any = {
+          await updateSession({
             id: currentConvexId as any,
-            metadata: isV2
-              ? {
-                  ...sessionDoc!.metadata,
-                  updated: Date.now(),
-                }
-              : {
-                  ...sessionData!.metadata,
-                  updated: Date.now(),
-                },
-          };
-          
-          if (isV2) {
-            // V2 format
-            updatePayload.flowMap = sessionDoc!.flowMap;
-            updatePayload.flowHistory = sessionDoc!.flowHistory;
-            updatePayload.version = 2;
-          } else {
-            // V1 format (legacy)
-            updatePayload.variables = sessionData!.variables;
-            updatePayload.pages = sessionData!.pages;
-            updatePayload.flow = {
-              startNode: sessionData!.startNode,
-              nodes: sessionData!.nodes,
-            };
-            updatePayload.version = 1;
-          }
-          
-          await updateSession(updatePayload);
+            flowMap: session.flowMap,
+            flowHistory: session.flowHistory,
+            version: 2,
+            metadata: {
+              ...session.metadata,
+              created: session.metadata?.createdAt && typeof session.metadata.createdAt === 'string'
+                ? new Date(session.metadata.createdAt).getTime()
+                : Date.now(),
+              updated: Date.now(),
+            },
+          });
           return; // Successfully updated, exit early
         } catch (updateError: any) {
           // If update fails because session doesn't exist, create a new one
@@ -186,33 +152,16 @@ export default function Player({ data }: PlayerProps) {
         try {
           const created = await createSession({
             userId: undefined,
-            version: isV2 ? 2 : 1,
-            ...(isV2
-              ? {
-                  flowMap: sessionDoc!.flowMap,
-                  flowHistory: sessionDoc!.flowHistory,
-                }
-              : {
-                  flow: {
-                    startNode: sessionData!.startNode,
-                    nodes: sessionData!.nodes,
-                  },
-                  variables: sessionData!.variables || {},
-                  pages: sessionData!.pages || {},
-                }),
-            metadata: isV2
-              ? {
-                  ...sessionDoc!.metadata,
-                  created: sessionDoc!.metadata.createdAt
-                    ? new Date(sessionDoc!.metadata.createdAt).getTime()
-                    : Date.now(),
-                  updated: Date.now(),
-                }
-              : {
-                  ...sessionData!.metadata,
-                  created: sessionData!.metadata.created || Date.now(),
-                  updated: Date.now(),
-                },
+            version: 2,
+            flowMap: session.flowMap,
+            flowHistory: session.flowHistory,
+            metadata: {
+              ...session.metadata,
+              created: session.metadata?.createdAt && typeof session.metadata.createdAt === 'string'
+                ? new Date(session.metadata.createdAt).getTime()
+                : Date.now(),
+              updated: Date.now(),
+            },
           });
           
           const newId = created as any;
@@ -238,7 +187,7 @@ export default function Player({ data }: PlayerProps) {
   const handleGoHome = async () => {
     // Ensure everything is saved before navigating
     if (flowEngineRef.current) {
-      const session = flowEngineRef.current.getSessionData();
+      const session = flowEngineRef.current.getSessionDocument();
       await saveSessionProgress(session);
     }
     router.push('/');
@@ -246,14 +195,10 @@ export default function Player({ data }: PlayerProps) {
 
   const [displayedItems, setDisplayedItems] = useState<Block[]>([]);
   const [variables, setVariables] = useState<Record<string, VariableStatus>>(() => {
-    // Convert legacy variables to VariableStatus format
-    const converted: Record<string, VariableStatus> = {};
-    for (const [key, value] of Object.entries(sessionData.variables || {})) {
-      converted[key] = { value, status: 'ready' };
-    }
-    return converted;
+    // Extract variables from flowHistory (V2)
+    return extractVariablesFromHistory(sessionData);
   });
-  const [pages, setPages] = useState<Record<string, any>>(sessionData.pages || {});
+  const [pages, setPages] = useState<Record<string, any>>({});
   const [isWaitingForInput, setIsWaitingForInput] = useState(false);
   const [currentInput, setCurrentInput] = useState("");
   const [isAnimating, setIsAnimating] = useState(false);
@@ -278,6 +223,49 @@ export default function Player({ data }: PlayerProps) {
   const autoAdvanceOnEnterRef = useRef(false);
   const waitingForVarsRef = useRef<Set<string>>(new Set());
   const contentWaitingVarsRef = useRef<Set<string>>(new Set());
+
+  // Helper to convert FlowEngineV2Result to Player format
+  const convertV2Result = (result: any, flowMap: any): { blocks: Block[]; nextNode: string | null; needsInput: boolean; waiting?: boolean; waitingOn?: string[] } => {
+    const blocks: Block[] = [];
+    if (result.historyEntry) {
+      // Find block definition
+      let blockDef = null;
+      for (const node of Object.values(flowMap.nodes)) {
+        const block = (node as any).blocks.find((b: any) => b.key === result.historyEntry.blockKey);
+        if (block) {
+          blockDef = block;
+          break;
+        }
+      }
+      if (blockDef) {
+        const displayBlock = historyEntryToDisplayBlock(result.historyEntry, blockDef);
+        blocks.push(displayBlock);
+      }
+    }
+    return {
+      blocks,
+      nextNode: result.nextNodeKey,
+      needsInput: result.needsInput,
+      waiting: result.waiting,
+      waitingOn: result.waitingOn,
+    };
+  };
+
+  // Helper to extract variables from flowHistory
+  const extractVariablesFromHistory = (sessionDoc: SessionDocument): Record<string, VariableStatus> => {
+    const vars: Record<string, VariableStatus> = {};
+    for (const entry of sessionDoc.flowHistory) {
+      for (const dataItem of entry.data) {
+        if (dataItem.source === 'user' || dataItem.source === 'ai') {
+          vars[dataItem.name] = {
+            value: dataItem.value,
+            status: 'ready',
+          };
+        }
+      }
+    }
+    return vars;
+  };
 
   const lockDimming = React.useCallback((duration = 1200) => {
     dimmingLockUntilRef.current = Date.now() + duration;
@@ -312,24 +300,25 @@ export default function Player({ data }: PlayerProps) {
         }
       };
 
-      const result = await flowEngineRef.current.executeCurrent();
+      const result = await flowEngineRef.current.executeCurrentBlock();
+      const convertedResult = convertV2Result(result, sessionData.flowMap);
       
       console.log('[loadNextBlocks] Got result', {
-        blocksCount: result.blocks.length,
-        blockType: result.blocks[0]?.type,
-        needsInput: result.needsInput,
-        nextNode: result.nextNode
+        blocksCount: convertedResult.blocks.length,
+        blockType: convertedResult.blocks[0]?.type,
+        needsInput: convertedResult.needsInput,
+        nextNode: convertedResult.nextNode
       });
       
-      if (result.waiting) {
+      if (convertedResult.waiting) {
         // Record variables we're waiting on and stop until they resolve
-        waitingForVarsRef.current = new Set(result.waitingOn || []);
+        waitingForVarsRef.current = new Set(convertedResult.waitingOn || []);
         finalize();
         return;
       }
 
-      if (result.blocks.length > 0) {
-        const block = result.blocks[0]; // Always single block now
+      if (convertedResult.blocks.length > 0) {
+        const block = convertedResult.blocks[0]; // Always single block now
         
         console.log('[loadNextBlocks] Adding block to displayedItems', {
           type: block.type,
@@ -354,44 +343,20 @@ export default function Player({ data }: PlayerProps) {
         }
         
         // Update variables from engine
-        const engineState = flowEngineRef.current.getSessionData();
-        if (flowEngineRef.current.isV2Format()) {
-          // For V2, extract variables from flowHistory
-          const sessionDoc = engineState as SessionDocument;
-          const vars: Record<string, VariableStatus> = {};
-          for (const entry of sessionDoc.flowHistory) {
-            for (const dataItem of entry.data) {
-              if (dataItem.source === 'user' || dataItem.source === 'ai') {
-                vars[dataItem.name] = {
-                  value: dataItem.value,
-                  status: 'ready',
-                };
-              }
-            }
-          }
-          setVariables(vars);
-        } else {
-          // For V1, use engine state
-          const sessionData = engineState as SessionData;
-          setVariables(convertEngineVariables((flowEngineRef.current as any).state.variables));
-        }
+        const sessionDoc = flowEngineRef.current.getSessionDocument();
+        setVariables(extractVariablesFromHistory(sessionDoc));
+        setSessionData(sessionDoc);
         
-        setPages({ ...(engineState as any).pages || {} });
-        
-        // Update session data and auto-save
-        const updatedSession = flowEngineRef.current.getSessionData();
-        setSessionData(updatedSession);
-        
-        // Auto-save session progress (now supports V2)
+        // Auto-save session progress
         if (flowEngineRef.current) {
-          const sessionToSave = flowEngineRef.current.getSessionData();
+          const sessionToSave = flowEngineRef.current.getSessionDocument();
           saveSessionProgress(sessionToSave).catch(err => {
             console.error('Auto-save failed:', err);
           });
         }
         
         // Handle input blocks - stop here and wait for input
-        if (result.needsInput) {
+        if (convertedResult.needsInput) {
           setIsWaitingForInput(true);
           finalize();
           // Suppress Enter key to prevent it from creating a newline in the new input
@@ -438,13 +403,14 @@ export default function Player({ data }: PlayerProps) {
       } 
       
       // Handle node transitions (no blocks returned means we finished current node)
-      if (result.blocks.length === 0) {
-        if (result.nextNode && result.nextNode !== null) {
+      if (convertedResult.blocks.length === 0) {
+        if (convertedResult.nextNode && convertedResult.nextNode !== null) {
           // Transition to next node - the engine already moved to the next node
           // Now load the first block of the new node immediately
-          const nextResult = await flowEngineRef.current.executeCurrent();
-          if (nextResult.blocks.length > 0) {
-            const block = nextResult.blocks[0];
+          const nextResult = await flowEngineRef.current.executeCurrentBlock();
+          const nextConvertedResult = convertV2Result(nextResult, sessionData.flowMap);
+          if (nextConvertedResult.blocks.length > 0) {
+            const block = nextConvertedResult.blocks[0];
             const shouldDisplayBlock = isBlockVisible(block) || block.type === 'background';
             if (shouldDisplayBlock) {
               if (isBlockVisible(block)) {
@@ -455,36 +421,17 @@ export default function Player({ data }: PlayerProps) {
               console.log('[loadNextBlocks] Skipping invisible non-display block during node transition:', block.type);
             }
             
-            const engineState = flowEngineRef.current.getSessionData();
-            if (flowEngineRef.current.isV2Format()) {
-              const sessionDoc = engineState as SessionDocument;
-              const vars: Record<string, VariableStatus> = {};
-              for (const entry of sessionDoc.flowHistory) {
-                for (const dataItem of entry.data) {
-                  if (dataItem.source === 'user' || dataItem.source === 'ai') {
-                    vars[dataItem.name] = {
-                      value: dataItem.value,
-                      status: 'ready',
-                    };
-                  }
-                }
-              }
-              setVariables(vars);
-            } else {
-              setVariables(convertEngineVariables((flowEngineRef.current as any).state?.variables || {}));
-            }
-            setPages({ ...(engineState as any).pages || {} });
+            const sessionDoc = flowEngineRef.current.getSessionDocument();
+            setVariables(extractVariablesFromHistory(sessionDoc));
+            setSessionData(sessionDoc);
             
-            const updatedSession = flowEngineRef.current.getSessionData();
-            setSessionData(updatedSession);
-            
-            // Auto-save on transition (now supports V2)
-            const sessionToSave = flowEngineRef.current.getSessionData();
+            // Auto-save on transition
+            const sessionToSave = flowEngineRef.current.getSessionDocument();
             saveSessionProgress(sessionToSave).catch(err => {
               console.error('Auto-save failed:', err);
             });
             
-            if (nextResult.needsInput) {
+            if (nextConvertedResult.needsInput) {
               setIsWaitingForInput(true);
               // Suppress Enter key when transitioning to input block
               suppressEnterUntilRef.current = Date.now() + 500;
@@ -494,8 +441,8 @@ export default function Player({ data }: PlayerProps) {
             }
           
           // If Enter-advance is active, only continue automatically if the next block is invisible
-          if (autoAdvanceOnEnterRef.current && nextResult.blocks.length > 0) {
-            const nextBlockVisible = isBlockVisible(nextResult.blocks[0]);
+          if (autoAdvanceOnEnterRef.current && nextConvertedResult.blocks.length > 0) {
+            const nextBlockVisible = isBlockVisible(nextConvertedResult.blocks[0]);
             if (!nextBlockVisible) {
               finalize();
               pendingAdvanceRef.current = true;
@@ -507,7 +454,7 @@ export default function Player({ data }: PlayerProps) {
           }
           finalize();
           return;
-        } else if (result.nextNode === null) {
+        } else if (convertedResult.nextNode === null) {
           // Flow ended
           console.log('Flow completed');
           finalize();
@@ -530,16 +477,17 @@ export default function Player({ data }: PlayerProps) {
       let advanced = false;
       // Safety cap to avoid infinite loops
       for (let i = 0; i < 20 && !advanced; i++) {
-        const result = await flowEngineRef.current.executeCurrent();
+        const result = await flowEngineRef.current.executeCurrentBlock();
+        const convertedResult = convertV2Result(result, sessionData.flowMap);
 
         // Handle engine waiting state to avoid tight loops on pending deps
-        if ((result as any).waiting) {
-          waitingForVarsRef.current = new Set((result as any).waitingOn || []);
+        if (convertedResult.waiting) {
+          waitingForVarsRef.current = new Set(convertedResult.waitingOn || []);
           break;
         }
         
-        if (result.blocks.length > 0) {
-          const block = result.blocks[0];
+        if (convertedResult.blocks.length > 0) {
+          const block = convertedResult.blocks[0];
           const visible = isBlockVisible(block);
           const shouldDisplayBlock = visible || block.type === 'background';
 
@@ -552,32 +500,14 @@ export default function Player({ data }: PlayerProps) {
           }
           
           // Sync engine state
-          const engineState = flowEngineRef.current.getSessionData();
-          if (flowEngineRef.current.isV2Format()) {
-            const sessionDoc = engineState as SessionDocument;
-            const vars: Record<string, VariableStatus> = {};
-            for (const entry of sessionDoc.flowHistory) {
-              for (const dataItem of entry.data) {
-                if (dataItem.source === 'user' || dataItem.source === 'ai') {
-                  vars[dataItem.name] = {
-                    value: dataItem.value,
-                    status: 'ready',
-                  };
-                }
-              }
-            }
-            setVariables(vars);
-          } else {
-            setVariables(convertEngineVariables((flowEngineRef.current as any).state?.variables || {}));
-          }
-          setPages({ ...(engineState as any).pages || {} });
-          const updatedSession = flowEngineRef.current.getSessionData();
-          setSessionData(updatedSession);
-          // Silent save (now supports V2)
-          const sessionToSave = flowEngineRef.current.getSessionData();
+          const sessionDoc = flowEngineRef.current.getSessionDocument();
+          setVariables(extractVariablesFromHistory(sessionDoc));
+          setSessionData(sessionDoc);
+          // Silent save
+          const sessionToSave = flowEngineRef.current.getSessionDocument();
           saveSessionProgress(sessionToSave).catch(() => {});
           
-          if (result.needsInput) {
+          if (convertedResult.needsInput) {
             setIsWaitingForInput(true);
             break;
           }
@@ -598,7 +528,7 @@ export default function Player({ data }: PlayerProps) {
           continue;
         }
         // No blocks in this step; if there's a next node, loop will fetch its first block next
-        if (result.nextNode === null) {
+        if (convertedResult.nextNode === null) {
           break;
         }
       }
@@ -607,7 +537,7 @@ export default function Player({ data }: PlayerProps) {
     } finally {
       isLoadingRef.current = false;
     }
-  }, [lockDimming]);
+  }, [lockDimming, sessionData.flowMap]);
 
   // Track if we've scrolled for resume to prevent scroll-to-top
   const hasScrolledForResumeRef = useRef(false);
@@ -626,55 +556,42 @@ export default function Player({ data }: PlayerProps) {
       console.log('[Init useEffect] Initializing engine');
       hasInitializedRef.current = true;
       
-      // Use createUnifiedEngine which handles both V1 and V2 formats
-      const engine = createUnifiedEngine(
+      // Initialize V2 engine
+      const engine = new FlowEngineV2(
         sessionData,
-        processWithAIAction,
         (entry) => {
-          // History entry added callback (V2)
-          if (flowEngineRef.current?.isV2Format()) {
-            const updatedSession = flowEngineRef.current.getSessionData() as SessionDocument;
-            setSessionData(updatedSession);
-            saveSessionProgress(updatedSession).catch(err => {
-              console.error('Auto-save failed:', err);
-            });
-          }
+          // History entry added callback
+          const updatedSession = engine.getSessionDocument();
+          setSessionData(updatedSession);
+          saveSessionProgress(updatedSession).catch(err => {
+            console.error('Auto-save failed:', err);
+          });
         },
         (entry) => {
-          // History entry updated callback (V2)
-          if (flowEngineRef.current?.isV2Format()) {
-            const updatedSession = flowEngineRef.current.getSessionData() as SessionDocument;
-            setSessionData(updatedSession);
-            saveSessionProgress(updatedSession).catch(err => {
-              console.error('Auto-save failed:', err);
-            });
-          }
+          // History entry updated callback
+          const updatedSession = engine.getSessionDocument();
+          setSessionData(updatedSession);
+          saveSessionProgress(updatedSession).catch(err => {
+            console.error('Auto-save failed:', err);
+          });
         },
-        true // autoMigrate
+        processWithAIAction
       );
       
       flowEngineRef.current = engine;
       
-      // If migration happened, update sessionData state
-      const migratedSession = engine.getSessionData();
-      if (engine.isV2Format() && migratedSession !== sessionData) {
-        console.log('[Player] Session was migrated to V2, updating state');
-        setSessionData(migratedSession);
-      }
-      
-      // If resuming (has currentNode or in_progress history), restore displayed blocks
-      const isV2 = engine.isV2Format();
-      const isResuming = isV2 
-        ? (migratedSession as SessionDocument).flowHistory.some(e => e.status === 'in_progress')
-        : ((sessionData as SessionData).metadata?.currentNode && 
-           (sessionData as SessionData).metadata?.currentNode !== (sessionData as SessionData).startNode);
+      // If resuming (has in_progress history), restore displayed blocks
+      const isResuming = sessionData.flowHistory.some(e => e.status === 'in_progress');
       
       if (isResuming) {
         // Hide content while loading and scrolling
         setIsResumingLoading(true);
         
         // Replay blocks to restore the display (but keep hidden)
-        const replayedBlocks = flowEngineRef.current.getDisplayedBlocks();
+        const restored = getVisibleBlocksFromHistory(sessionData.flowHistory, sessionData.flowMap);
+        const replayedBlocks = restored.map(({ historyEntry, block }) => 
+          historyEntryToDisplayBlock(historyEntry, block)
+        );
         setDisplayedItems(replayedBlocks);
         hasScrolledForResumeRef.current = true;
         
@@ -758,6 +675,7 @@ export default function Player({ data }: PlayerProps) {
   }, []);
 
   // Helper function to convert engine state variables to VariableStatus format
+  // (No longer needed in V2, but kept for compatibility)
   const convertEngineVariables = (engineVariables: Record<string, VariableStatus>): Record<string, VariableStatus> => {
     return { ...engineVariables };
   };
@@ -846,10 +764,9 @@ export default function Player({ data }: PlayerProps) {
   useEffect(() => {
     if (!flowEngineRef.current) return;
     const updatePages = () => {
-      const engineState = flowEngineRef.current?.getSessionData();
-      if (engineState) {
-        setPages({ ...(engineState as any).pages || {} });
-      }
+      const sessionDoc = flowEngineRef.current?.getSessionDocument();
+      // Pages are stored in metadata in V2 if needed
+      // For now, pages are empty in V2
     };
     updatePages();
     const interval = setInterval(updatePages, 1000);
@@ -918,72 +835,34 @@ export default function Player({ data }: PlayerProps) {
               
                 // Save to flow engine
                 if (flowEngineRef.current) {
-                  console.log('[Player] Setting variable:', lastItem.data, 'to:', processedData);
                   console.log('[Player] FlowEngine instance:', flowEngineRef.current);
-                  console.log('[Player] FlowEngine setVariable method:', typeof flowEngineRef.current.setVariable);
+                  console.log('[Player] Completing input block with data:', processedData);
                   
                   try {
-                    // For V2, try to complete input block first
-                    if (flowEngineRef.current.isV2Format()) {
-                      const sessionDoc = flowEngineRef.current.getSessionData() as SessionDocument;
-                      const lastEntry = sessionDoc.flowHistory
-                        .filter(e => e.status === 'in_progress')
-                        .sort((a, b) => b.historySeq - a.historySeq)[0];
-                      
-                      if (lastEntry) {
-                        await flowEngineRef.current.completeInput(lastEntry.blockKey, processedData);
-                      } else {
-                        // Fallback: just set variable
-                        flowEngineRef.current.setVariable(lastItem.data, processedData);
-                      }
+                    // Complete input block using V2 API
+                    const sessionDoc = flowEngineRef.current.getSessionDocument();
+                    const lastEntry = sessionDoc.flowHistory
+                      .filter(e => e.status === 'in_progress')
+                      .sort((a, b) => b.historySeq - a.historySeq)[0];
+                    
+                    if (lastEntry) {
+                      await flowEngineRef.current.completeInputBlock(lastEntry.blockKey, processedData);
                     } else {
-                      flowEngineRef.current.setVariable(lastItem.data, processedData);
+                      console.warn('[Player] No in_progress entry found for input completion');
                     }
-                    console.log('[Player] setVariable call completed successfully');
+                    console.log('[Player] Input completed successfully');
                   } catch (error) {
-                    console.error('[Player] Error calling setVariable:', error);
+                    console.error('[Player] Error completing input:', error);
                   }
                   
                   // Update variables state immediately after setting
-                  const engineState = flowEngineRef.current.getSessionData();
-                  if (flowEngineRef.current.isV2Format()) {
-                    const sessionDoc = engineState as SessionDocument;
-                    const vars: Record<string, VariableStatus> = {};
-                    for (const entry of sessionDoc.flowHistory) {
-                      for (const dataItem of entry.data) {
-                        if (dataItem.source === 'user' || dataItem.source === 'ai') {
-                          vars[dataItem.name] = {
-                            value: dataItem.value,
-                            status: 'ready',
-                          };
-                        }
-                      }
-                    }
-                    setVariables(vars);
-                  } else {
-                    setVariables(convertEngineVariables((flowEngineRef.current as any).state?.variables || {}));
-                  }
-                  
-                  // Debug: Check if variable was set correctly
-                  const variableStatus = flowEngineRef.current.getVariableStatus(lastItem.data);
-                  console.log('[Player] Variable status after setting:', variableStatus);
-                  
-                  // Auto-save after input (now supports V2)
-                  const sessionToSave = flowEngineRef.current.getSessionData();
-                  saveSessionProgress(sessionToSave).catch(err => {
-                    console.error('Auto-save failed:', err);
-                  });
+                  const sessionDoc = flowEngineRef.current.getSessionDocument();
+                  setVariables(extractVariablesFromHistory(sessionDoc));
+                  setSessionData(sessionDoc);
                   
                   // Continue flow after input - make this instant
                   setIsWaitingForInput(false);
                   setCurrentInput("");
-                  
-                  console.log('[Player] About to advance block index');
-                  // Enable auto-advance to skip invisible blocks triggered by this submit (e.g., ai-process)
-                  autoAdvanceOnEnterRef.current = true;
-                  // Immediately advance block index and load next block
-                  // This should feel instant - no waiting for AI
-                  flowEngineRef.current.advanceBlockIndex();
                   
                   console.log('[Player] About to advance to next visible block');
                   // Advance in one atomic run to the next visible block after input submit
@@ -1023,8 +902,7 @@ export default function Player({ data }: PlayerProps) {
   // Scroll to top on page load/reload (only for new sessions, not resumes)
   useEffect(() => {
     // Check if we're resuming - if so, don't reset scroll
-    const isResuming = sessionData.metadata.currentNode && 
-                      sessionData.metadata.currentNode !== sessionData.startNode;
+    const isResuming = sessionData.flowHistory.some(e => e.status === 'in_progress');
     
     if (!isResuming && !hasScrolledForResumeRef.current) {
     // Use GSAP for more reliable scrolling
@@ -1372,29 +1250,26 @@ export default function Player({ data }: PlayerProps) {
             bottomText={item.bottomText}
             selectType={item.selectType}
             limit={item.limit}
-            onSubmit={(selected) => {
+            onSubmit={async (selected) => {
               // Store selected cards in variables
               const writeKey = item.dataWrite || item.data;
               if (writeKey && flowEngineRef.current) {
-                flowEngineRef.current.setVariable(writeKey, selected.map(c => c.textContent));
-                const engineState = flowEngineRef.current.getSessionData();
-                if (flowEngineRef.current.isV2Format()) {
-                  const sessionDoc = engineState as SessionDocument;
-                  const vars: Record<string, VariableStatus> = {};
-                  for (const entry of sessionDoc.flowHistory) {
-                    for (const dataItem of entry.data) {
-                      if (dataItem.source === 'user' || dataItem.source === 'ai') {
-                        vars[dataItem.name] = {
-                          value: dataItem.value,
-                          status: 'ready',
-                        };
-                      }
-                    }
-                  }
-                  setVariables(vars);
-                } else {
-                  setVariables(convertEngineVariables((flowEngineRef.current as any).state?.variables || {}));
+                // Complete the select-card-stack input block
+                const sessionDoc = flowEngineRef.current.getSessionDocument();
+                const lastEntry = sessionDoc.flowHistory
+                  .filter(e => e.status === 'in_progress' && e.type === 'select-card-stack')
+                  .sort((a, b) => b.historySeq - a.historySeq)[0];
+                
+                if (lastEntry) {
+                  const selectedText = Array.isArray(selected.map(c => c.textContent)) 
+                    ? selected.map(c => c.textContent).join('\n') 
+                    : selected.map(c => c.textContent).join('\n');
+                  await flowEngineRef.current.completeInputBlock(lastEntry.blockKey, selectedText);
                 }
+                
+                const updatedSessionDoc = flowEngineRef.current.getSessionDocument();
+                setVariables(extractVariablesFromHistory(updatedSessionDoc));
+                setSessionData(updatedSessionDoc);
                 
                 // Continue flow
                 loadNextBlocks();
@@ -1572,10 +1447,7 @@ export default function Player({ data }: PlayerProps) {
                 },
               };
               setPages(updatedPages);
-              // Update session data
-              const updatedSession = flowEngineRef.current.getSessionData();
-              updatedSession.pages = updatedPages;
-              setSessionData(updatedSession);
+              // Pages are stored in metadata in V2 if needed
             }
           }
         }}
@@ -1594,38 +1466,24 @@ export default function Player({ data }: PlayerProps) {
         isOpen={isEngineStatusOpen}
         onClose={() => setIsEngineStatusOpen(false)}
         status={(() => {
-          const engineState = flowEngineRef.current?.getSessionData();
+          const sessionDoc = flowEngineRef.current?.getSessionDocument();
           const engineInternalState = flowEngineRef.current?.getState();
           const waitingOn = Array.from(waitingForVarsRef.current || new Set());
           
-          // Get nodes and startNode for V2 format
-          let nodes: Record<string, any> = {};
-          let startNode: string | undefined;
-          
-          if (flowEngineRef.current?.isV2Format()) {
-            const sessionDoc = engineState as SessionDocument;
-            nodes = sessionDoc.flowMap.nodes || {};
-            startNode = sessionDoc.flowMap.start;
-          } else {
-            const sessionDataV1 = engineState as SessionData;
-            nodes = sessionDataV1?.nodes || {};
-            startNode = sessionDataV1?.startNode;
-          }
-          
           return {
-            currentNode: flowEngineRef.current?.isV2Format()
-              ? engineInternalState?.currentNodeKey || (engineState as SessionDocument).flowMap.start
-              : (engineState as SessionData)?.metadata?.currentNode || (engineState as SessionData)?.startNode,
-            currentNodeBlockIndex: flowEngineRef.current?.isV2Format()
-              ? engineInternalState?.currentBlockIndex
-              : sessionData?.metadata?.currentNodeBlockIndex,
+            currentNode: engineInternalState?.currentNodeKey || sessionDoc?.flowMap.start,
+            currentNodeBlockIndex: engineInternalState?.currentBlockIndex,
             callStack: engineInternalState?.callStack || [],
-            loopStates: engineInternalState?.loopStates || {},
+            loopStates: Object.fromEntries(
+              Object.entries(engineInternalState?.loopStates || {}).map(([key, value]) => [
+                key,
+                { iterations: value.iterations, targetNode: value.targetNodeKey }
+              ])
+            ) || {},
             variables: engineInternalState?.variables || {},
             waitingOn,
-            renderedPositions: (engineState as any)?.renderedPositions || sessionData?.metadata?.renderedPositions || [],
-            nodes,
-            startNode,
+            nodes: sessionDoc?.flowMap.nodes || {},
+            startNode: sessionDoc?.flowMap.start,
           };
         })()}
       />
@@ -1634,14 +1492,7 @@ export default function Player({ data }: PlayerProps) {
       <FlowHistoryModal
         isOpen={isFlowHistoryOpen}
         onClose={() => setIsFlowHistoryOpen(false)}
-        flowHistory={
-          (() => {
-            if (!flowEngineRef.current?.isV2Format()) return [];
-            const sessionDoc = flowEngineRef.current.getSessionData() as SessionDocument;
-            console.log('[Player] FlowHistory count:', sessionDoc.flowHistory?.length || 0);
-            return sessionDoc.flowHistory || [];
-          })()
-        }
+        flowHistory={flowEngineRef.current?.getSessionDocument()?.flowHistory || []}
       />
     </div>
   );

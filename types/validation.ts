@@ -1,68 +1,47 @@
 /**
- * Validation helpers for SessionData using Zod
+ * Validation helpers for SessionDocument (V2) using Zod
  * Provides detailed error messages and type-safe validation
- * Supports both V1 (SessionData) and V2 (SessionDocument) formats
  */
 
-import { sessionDataSchema, sessionDocumentSchemaV2, blockSchema, SessionData, SessionDocument, Block } from './schemas';
+import { sessionDocumentSchemaV2, blockSchema, SessionDocument, Block } from './schemas';
 import { ZodError } from 'zod';
 
 /**
- * Validates SessionData (V1) or SessionDocument (V2) and returns the validated data
- * Automatically detects format and uses appropriate schema
+ * Validates SessionDocument (V2) and returns the validated data
  * Throws a detailed ZodError if validation fails
  * 
- * @param data - The data to validate (can be V1 or V2 format)
- * @returns Validated SessionData (V1) or SessionDocument (V2)
+ * @param data - The data to validate (must be V2 format)
+ * @returns Validated SessionDocument
  * @throws {ZodError} If validation fails
  */
-export function validateSessionData(data: unknown): SessionData | SessionDocument {
-  // Check if it's V2 format
-  if (typeof data === 'object' && data !== null && 'version' in data && (data as any).version === 2) {
-    // V2 format - validate with SessionDocument schema
-    return sessionDocumentSchemaV2.parse(data);
-  } else {
-    // V1 format - validate with SessionData schema
-    return sessionDataSchema.parse(data);
-  }
+export function validateSessionData(data: unknown): SessionDocument {
+  return sessionDocumentSchemaV2.parse(data);
 }
 
 /**
- * Safely validates SessionData (V1) or SessionDocument (V2) without throwing
+ * Safely validates SessionDocument (V2) without throwing
  * Returns a result object
  * 
  * @param data - The data to validate
  * @returns Object with success flag and either data or error
  */
 export function safeValidateSessionData(data: unknown): 
-  | { success: true; data: SessionData | SessionDocument }
+  | { success: true; data: SessionDocument }
   | { success: false; error: ZodError } {
-  // Check if it's V2 format
-  if (typeof data === 'object' && data !== null && 'version' in data && (data as any).version === 2) {
-    // V2 format
-    const result = sessionDocumentSchemaV2.safeParse(data);
-    if (result.success) {
-      return { success: true, data: result.data };
-    } else {
-      return { success: false, error: result.error };
-    }
+  const result = sessionDocumentSchemaV2.safeParse(data);
+  if (result.success) {
+    return { success: true, data: result.data };
   } else {
-    // V1 format
-    const result = sessionDataSchema.safeParse(data);
-    if (result.success) {
-      return { success: true, data: result.data };
-    } else {
-      return { success: false, error: result.error };
-    }
+    return { success: false, error: result.error };
   }
 }
 
 /**
- * Type guard to check if an object is a valid SessionData (V1) or SessionDocument (V2)
+ * Type guard to check if an object is a valid SessionDocument (V2)
  * Uses Zod's safeParse internally
  */
-export function isValidSessionData(data: unknown): data is SessionData | SessionDocument {
-  return safeValidateSessionData(data).success;
+export function isValidSessionData(data: unknown): data is SessionDocument {
+  return sessionDocumentSchemaV2.safeParse(data).success;
 }
 
 /**
@@ -102,18 +81,14 @@ export function isValidBlock(block: unknown): block is Block {
 }
 
 /**
- * Formats Zod errors into a readable string
- * Useful for logging or displaying to users
+ * Formats a ZodError into a readable string
  * 
- * @param error - ZodError instance
+ * @param error - The ZodError to format
  * @returns Formatted error message
  */
 export function formatValidationError(error: ZodError): string {
-  return error.errors
-    .map((err) => {
-      const path = err.path.length > 0 ? err.path.join('.') : 'root';
-      return `${path}: ${err.message}`;
-    })
-    .join('\n');
+  return error.errors.map(err => {
+    const path = err.path.join('.');
+    return `${path}: ${err.message}`;
+  }).join('\n');
 }
-

@@ -12,75 +12,46 @@ export const get = query({
 });
 
 /**
- * Create a new session
- * Supports both V1 (legacy) and V2 (new) formats
+ * Create a new session (V2 only)
  */
 export const create = mutation({
   args: {
     userId: v.optional(v.string()),
-    version: v.optional(v.number()), // 1 = legacy, 2 = new format
+    version: v.literal(2), // Only V2 is supported
     
-    // V1 format (legacy)
-    flow: v.optional(v.any()), // { startNode, nodes } - the graph structure
-    variables: v.optional(v.any()),
-    pages: v.optional(v.any()),
-    
-    // V2 format (new)
-    flowMap: v.optional(v.any()), // Immutable blueprint
-    flowHistory: v.optional(v.array(v.any())), // Append-only log
+    // V2 format
+    flowMap: v.any(), // Immutable blueprint
+    flowHistory: v.array(v.any()), // Append-only log
     
     metadata: v.object({
       title: v.optional(v.string()),
       description: v.optional(v.string()),
       created: v.number(),
       updated: v.number(),
-      currentNode: v.optional(v.string()),
-      currentNodeBlockIndex: v.optional(v.number()),
-      callStack: v.optional(v.array(v.string())),
-      loopStates: v.optional(v.any()),
-      renderedPositions: v.optional(v.array(v.object({ nodeId: v.string(), blockIndex: v.number() }))),
-      flowHash: v.optional(v.string()),
     }),
   },
   handler: async (ctx, args) => {
-    const version = args.version || 1; // Default to V1 for backward compatibility
-    
     const sessionData: any = {
       userId: args.userId,
-      version,
+      version: 2,
+      flowMap: args.flowMap,
+      flowHistory: args.flowHistory || [],
       metadata: args.metadata,
     };
-    
-    if (version === 2) {
-      // V2 format
-      sessionData.flowMap = args.flowMap;
-      sessionData.flowHistory = args.flowHistory || [];
-    } else {
-      // V1 format (legacy)
-      sessionData.flow = args.flow;
-      sessionData.variables = args.variables || {};
-      sessionData.pages = args.pages || {};
-    }
     
     return await ctx.db.insert("sessions", sessionData);
   },
 });
 
 /**
- * Update an existing session
- * Supports both V1 (legacy) and V2 (new) formats
+ * Update an existing session (V2 only)
  */
 export const update = mutation({
   args: {
     id: v.id("sessions"),
-    version: v.optional(v.number()), // Version tracking
+    version: v.optional(v.literal(2)), // Version tracking
     
-    // V1 format (legacy)
-    flow: v.optional(v.any()), // Only update if flow structure changes
-    variables: v.optional(v.any()),
-    pages: v.optional(v.any()),
-    
-    // V2 format (new)
+    // V2 format
     flowMap: v.optional(v.any()), // Usually immutable, but can be updated on migration
     flowHistory: v.optional(v.array(v.any())), // Append-only log
     
@@ -89,32 +60,24 @@ export const update = mutation({
       description: v.optional(v.string()),
       created: v.number(),
       updated: v.number(),
-      currentNode: v.optional(v.string()),
-      currentNodeBlockIndex: v.optional(v.number()),
-      callStack: v.optional(v.array(v.string())),
-      loopStates: v.optional(v.any()),
-      renderedPositions: v.optional(v.array(v.object({ nodeId: v.string(), blockIndex: v.number() }))),
-      flowHash: v.optional(v.string()),
     })),
   },
   handler: async (ctx, args) => {
     const { id, ...updates } = args;
     
-    // Get existing session to check version
+    // Get existing session
     const existing = await ctx.db.get(id);
     if (!existing) {
       throw new Error(`Session ${id} not found`);
     }
     
-    const version = args.version || existing.version || 1;
-    
-    // Include version in update if provided
-    if (args.version !== undefined) {
-      updates.version = version;
+    // Ensure it's V2
+    if (existing.version !== 2) {
+      throw new Error(`Session ${id} is not V2 format. V1 sessions are no longer supported.`);
     }
     
     // For V2, flowHistory should be appended to, not replaced
-    if (version === 2 && updates.flowHistory && existing.flowHistory) {
+    if (updates.flowHistory && existing.flowHistory) {
       // Append new entries to existing history
       updates.flowHistory = [...existing.flowHistory, ...updates.flowHistory];
     }
@@ -229,4 +192,3 @@ export const list = query({
       .collect();
   },
 });
-

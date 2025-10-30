@@ -20,86 +20,17 @@ import "reactflow/dist/style.css";
 import FlowEditorNode from "../../components/FlowEditorNode";
 import FlowEditorSidebar from "../../components/FlowEditorSidebar";
 import CustomEdge from "../../components/CustomEdge";
-import { SessionData, SessionDocument, Transition } from "@/types/schemas";
+import { SessionDocument, Transition } from "@/types/schemas";
 import { validateSessionData } from "@/types/validation";
-
-/**
- * Convert V2 SessionDocument to V1 SessionData format for editor compatibility
- * BUT: Keep node keys in transitions (don't convert to displayNames)
- * We'll map them when creating edges
- */
-function convertV2ToV1ForEditor(sessionDoc: SessionDocument): SessionData {
-  // Map node keys to IDs (use displayName if available, otherwise use key)
-  const nodes: Record<string, any> = {};
-  const nodeKeyToIdMap = new Map<string, string>();
-  const nodeIdToKeyMap = new Map<string, string>(); // Reverse mapping for edge creation
-  
-  // First pass: create mapping from keys to IDs
-  for (const [nodeKey, nodeDef] of Object.entries(sessionDoc.flowMap.nodes)) {
-    const nodeId = nodeDef.displayName || nodeKey;
-    nodeKeyToIdMap.set(nodeKey, nodeId);
-    nodeIdToKeyMap.set(nodeId, nodeKey);
-  }
-  
-  // Second pass: convert nodes but KEEP node keys in transitions
-  for (const [nodeKey, nodeDef] of Object.entries(sessionDoc.flowMap.nodes)) {
-    const nodeId = nodeKeyToIdMap.get(nodeKey)!;
-    
-    // Convert blocks back to V1 format (remove key, displayName)
-    const blocks = nodeDef.blocks.map(block => {
-      const { key, displayName, dataDefs, exports, schemaVersion, ...blockRest } = block as any;
-      return blockRest;
-    });
-    
-    // Keep transitions as-is (use node keys, not displayNames)
-    // This allows the editor to work with node keys directly
-    let next: any = { ...nodeDef.next };
-    
-    nodes[nodeId] = {
-      blocks,
-      next,
-      // Store the original node key for reference
-      _nodeKey: nodeKey,
-    };
-  }
-  
-  // Map start node key to ID
-  const startNodeId = nodeKeyToIdMap.get(sessionDoc.flowMap.start) || sessionDoc.flowMap.start;
-  
-  // Map editor positions from node keys to node IDs
-  const editorNodePositions: Record<string, { x: number; y: number }> = {};
-  if (sessionDoc.editor?.nodePositions) {
-    for (const [keyOrId, position] of Object.entries(sessionDoc.editor.nodePositions)) {
-      // If it's a node key, map it to node ID
-      const nodeId = nodeKeyToIdMap.get(keyOrId) || keyOrId;
-      editorNodePositions[nodeId] = position as { x: number; y: number };
-    }
-  }
-  
-  return {
-    startNode: startNodeId,
-    nodes,
-    variables: {}, // V2 doesn't have variables at root level
-    pages: {}, // V2 doesn't have pages at root level
-    metadata: {
-      ...sessionDoc.metadata,
-      created: new Date(sessionDoc.createdAt).getTime(),
-      updated: sessionDoc.updatedAt ? new Date(sessionDoc.updatedAt).getTime() : Date.now(),
-      callStack: Array.isArray(sessionDoc.metadata?.callStack) ? sessionDoc.metadata.callStack : [],
-      loopStates: (sessionDoc.metadata?.loopStates && typeof sessionDoc.metadata.loopStates === 'object' && !Array.isArray(sessionDoc.metadata.loopStates)) 
-        ? sessionDoc.metadata.loopStates as Record<string, { iterations: number; targetNode: string }>
-        : {},
-      renderedPositions: Array.isArray(sessionDoc.metadata?.renderedPositions) ? sessionDoc.metadata.renderedPositions : [],
-    },
-    editor: {
-      nodePositions: editorNodePositions,
-    },
-    // Store V2 reference for conversion back
-    _v2FlowMap: sessionDoc.flowMap,
-    _v2NodeKeyMap: Object.fromEntries(nodeKeyToIdMap),
-    _v2NodeIdToKeyMap: Object.fromEntries(nodeIdToKeyMap), // Reverse mapping for edges
-  };
-}
+import { generateNodeKey } from '@/lib/idGenerator';
+import {
+  createNodeKeyToDisplayNameMap,
+  createDisplayNameToNodeKeyMap,
+  convertPositionsToDisplayNames,
+  convertPositionsToNodeKeys,
+  convertTransitionTargetToDisplayName,
+  convertTransitionTargetToNodeKey,
+} from '@/lib/editorHelpers';
 
 const nodeTypes: NodeTypes = {
   flowNode: FlowEditorNode,
@@ -110,36 +41,33 @@ const edgeTypes: EdgeTypes = {
 };
 
 export default function EditorPage() {
-  const [sessionData, setSessionData] = useState<SessionData | SessionDocument | null>(null);
+  const [sessionData, setSessionData] = useState<SessionDocument | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [templates, setTemplates] = useState<Array<{ id: string; filename: string; name: string }>>([]);
   const [loadingTemplates, setLoadingTemplates] = useState<boolean>(true);
   const reactFlowInstanceRef = useRef<any>(null);
 
-  // Normalize session data to V1 format for editing (convert V2 if needed)
-  const normalizedSessionData = useMemo(() => {
-    if (!sessionData) return null;
-    
-    // Check if it's V2 format
-    if ('version' in sessionData && sessionData.version === 2) {
-      return convertV2ToV1ForEditor(sessionData as SessionDocument);
-    }
-    
-    return sessionData as SessionData;
+  // Create mappings for node keys <-> displayNames
+  const nodeKeyToDisplayName = useMemo(() => {
+    return sessionData ? createNodeKeyToDisplayNameMap(sessionData.flowMap) : new Map();
   }, [sessionData]);
 
-  // Calculate chronological layout based on flow graph
-  const calculateLayout = useCallback((data: SessionData) => {
+  const displayNameToNodeKey = useMemo(() => {
+    return sessionData ? createDisplayNameToNodeKeyMap(sessionData.flowMap) : new Map();
+  }, [sessionData]);
+
+  // Calculate chronological layout based on flow graph (working with V2 structure)
+  const calculateLayout = useCallback((flowMap: SessionDocument['flowMap']) => {
     const nodePositions: Record<string, { x: number; y: number }> = {};
     const nodeDepths: Record<string, number> = {};
     const nodeLanes: Record<string, number> = {};
     const visited = new Set<string>();
     let maxLane = 0;
 
-    // Collect edges/targets per node
-    const getTargetNodes = (nodeId: string): string[] => {
-      const node = data.nodes[nodeId];
+    // Collect edges/targets per node (using node keys)
+    const getTargetNodeKeys = (nodeKey: string): string[] => {
+      const node = flowMap.nodes[nodeKey];
       if (!node) return [];
       const targets: string[] = [];
       const t = node.next;
@@ -151,70 +79,71 @@ export default function EditorPage() {
         targets.push(t.target);
         targets.push(t.onExit);
       }
-      return targets.filter(id => data.nodes[id]);
+      return targets.filter(key => flowMap.nodes[key]);
     };
 
     // BFS with lane assignment: y = depth (chronology), x = lane (branch)
-    type Item = { id: string; depth: number; lane: number };
-    const queue: Item[] = [{ id: data.startNode, depth: 0, lane: 0 }];
+    // Working with node keys internally
+    type Item = { key: string; depth: number; lane: number };
+    const queue: Item[] = [{ key: flowMap.start, depth: 0, lane: 0 }];
     const processed = new Set<string>(); // Track nodes we've processed to avoid infinite loops
     
     // Initialize start node
-    if (data.nodes[data.startNode]) {
-      nodeDepths[data.startNode] = 0;
-      nodeLanes[data.startNode] = 0;
-      visited.add(data.startNode);
+    if (flowMap.nodes[flowMap.start]) {
+      nodeDepths[flowMap.start] = 0;
+      nodeLanes[flowMap.start] = 0;
+      visited.add(flowMap.start);
     }
 
     while (queue.length > 0) {
-      const { id, depth, lane } = queue.shift()!;
+      const { key, depth, lane } = queue.shift()!;
       
       // Skip if already processed at this or better depth
-      if (processed.has(id)) {
+      if (processed.has(key)) {
         // Update depths/lanes if we found a better path
-        if (nodeDepths[id] === undefined || depth < nodeDepths[id]) {
-          nodeDepths[id] = depth;
+        if (nodeDepths[key] === undefined || depth < nodeDepths[key]) {
+          nodeDepths[key] = depth;
         }
-        if (nodeLanes[id] === undefined || (depth === nodeDepths[id] && lane < nodeLanes[id])) {
-          nodeLanes[id] = lane;
+        if (nodeLanes[key] === undefined || (depth === nodeDepths[key] && lane < nodeLanes[key])) {
+          nodeLanes[key] = lane;
         }
         continue;
       }
       
-      processed.add(id);
-      nodeDepths[id] = depth;
-      nodeLanes[id] = lane;
+      processed.add(key);
+      nodeDepths[key] = depth;
+      nodeLanes[key] = lane;
       if (lane > maxLane) maxLane = lane;
-      visited.add(id);
+      visited.add(key);
 
-      const targets = getTargetNodes(id);
+      const targets = getTargetNodeKeys(key);
       if (targets.length === 0) continue;
 
       // Assign lanes: first child inherits lane; subsequent children increment lanes
-      targets.forEach((targetId, idx) => {
+      targets.forEach((targetKey, idx) => {
         // Only add to queue if not already processed or if it's a better path
-        if (!processed.has(targetId)) {
+        if (!processed.has(targetKey)) {
           const childLane = idx === 0 ? lane : lane + idx;
           if (childLane > maxLane) maxLane = childLane;
-          queue.push({ id: targetId, depth: depth + 1, lane: childLane });
+          queue.push({ key: targetKey, depth: depth + 1, lane: childLane });
         }
       });
     }
 
     // Any unvisited nodes (disconnected) -> place after deepest depth on new lanes
     const maxDepth = Object.values(nodeDepths).length ? Math.max(...Object.values(nodeDepths)) : 0;
-    Object.keys(data.nodes).forEach((id) => {
-      if (!visited.has(id)) {
-        nodeDepths[id] = maxDepth + 1;
-        nodeLanes[id] = ++maxLane;
+    Object.keys(flowMap.nodes).forEach((key) => {
+      if (!visited.has(key)) {
+        nodeDepths[key] = maxDepth + 1;
+        nodeLanes[key] = ++maxLane;
       }
     });
 
     // Estimate node height based on content
     // Base: header (~40px) + padding (~24px) + blocks label (~20px) + transition section (~60px) = ~144px
     // Each block adds ~28px, but max scrollable area is ~128px
-    const estimateNodeHeight = (nodeId: string): number => {
-      const node = data.nodes[nodeId];
+    const estimateNodeHeight = (nodeKey: string): number => {
+      const node = flowMap.nodes[nodeKey];
       if (!node) return 150;
       
       const baseHeight = 144; // Header + padding + labels
@@ -224,10 +153,10 @@ export default function EditorPage() {
 
     // Group nodes by depth and calculate max height per depth
     const depthGroups: Record<number, string[]> = {};
-    Object.keys(data.nodes).forEach((id) => {
-      const depth = nodeDepths[id] ?? 0;
+    Object.keys(flowMap.nodes).forEach((key) => {
+      const depth = nodeDepths[key] ?? 0;
       if (!depthGroups[depth]) depthGroups[depth] = [];
-      depthGroups[depth].push(id);
+      depthGroups[depth].push(key);
     });
 
     // Calculate cumulative Y positions based on max heights per depth
@@ -255,9 +184,11 @@ export default function EditorPage() {
       // Different lanes (branches) share the same Y position
       const yPosition = cumulativeY;
       
-      nodesAtDepth.forEach((nodeId) => {
-        const lane = nodeLanes[nodeId] ?? 0;
-        nodePositions[nodeId] = {
+      nodesAtDepth.forEach((nodeKey) => {
+        const lane = nodeLanes[nodeKey] ?? 0;
+        // Convert node key to displayName for ReactFlow
+        const displayName = flowMap.nodes[nodeKey].displayName || nodeKey;
+        nodePositions[displayName] = {
           x: originX + lane * horizontalSpacing,
           y: yPosition,
         };
@@ -270,77 +201,76 @@ export default function EditorPage() {
     return nodePositions;
   }, []);
 
-  // Initialize nodes and edges from sessionData
+  // Initialize nodes and edges from sessionData (V2 format)
   const initialNodes = useMemo(() => {
-    if (!normalizedSessionData) return [];
+    if (!sessionData) return [];
     
     // Use saved editor positions if available, otherwise use calculated layout
-    const savedPositions = normalizedSessionData.editor?.nodePositions;
-    const calculatedPositions = calculateLayout(normalizedSessionData);
+    const savedPositionsByKey = sessionData.editor?.nodePositions || {};
+    const savedPositions = convertPositionsToDisplayNames(savedPositionsByKey, sessionData.flowMap);
+    const calculatedPositions = calculateLayout(sessionData.flowMap);
     
-    const nodes: Node[] = Object.entries(normalizedSessionData.nodes).map(([nodeId, node]) => {
+    const nodes: Node[] = Object.entries(sessionData.flowMap.nodes).map(([nodeKey, nodeDef]) => {
+      const displayName = nodeDef.displayName || nodeKey;
       // Prioritize saved positions, fallback to calculated layout
-      const pos = savedPositions?.[nodeId] || calculatedPositions[nodeId] || { x: 100, y: 100 };
+      const pos = savedPositions[displayName] || calculatedPositions[displayName] || { x: 100, y: 100 };
+      
+      // Check if this is the start node
+      const isStart = nodeKey === sessionData.flowMap.start;
       
       return {
-        id: nodeId,
+        id: displayName,
         type: "flowNode",
         position: pos,
         data: {
-          nodeId,
-          node,
-          isStart: nodeId === normalizedSessionData.startNode,
+          nodeId: displayName,
+          node: {
+            blocks: nodeDef.blocks,
+            next: nodeDef.next,
+          },
+          isStart,
           onRename: (oldId: string, newId: string) => renameNodeRef.current?.(oldId, newId),
         },
       };
     });
     
     return nodes;
-  }, [normalizedSessionData, calculateLayout]);
+  }, [sessionData, calculateLayout]);
 
   const initialEdges = useMemo(() => {
-    if (!normalizedSessionData) return [];
-    
-    // Get reverse mapping (node key -> node ID) for V2 format
-    // _v2NodeIdToKeyMap maps: nodeId -> nodeKey
-    // We need: nodeKey -> nodeId
-    const nodeKeyToIdMap = (normalizedSessionData as any)._v2NodeIdToKeyMap
-      ? Object.fromEntries(
-          Object.entries((normalizedSessionData as any)._v2NodeIdToKeyMap).map(([id, key]) => [key, id])
-        )
-      : null;
+    if (!sessionData) return [];
     
     const edges: Edge[] = [];
     
-    Object.entries(normalizedSessionData.nodes).forEach(([nodeId, node]) => {
-      const transition = node.next;
+    Object.entries(sessionData.flowMap.nodes).forEach(([nodeKey, nodeDef]) => {
+      const transition = nodeDef.next;
+      const sourceDisplayName = nodeDef.displayName || nodeKey;
       
-      // Helper to convert node key to node ID (for V2 format)
-      const targetToNodeId = (target: string): string => {
-        if (nodeKeyToIdMap && nodeKeyToIdMap[target]) {
-          // Target is a node key, convert to node ID
-          return nodeKeyToIdMap[target];
+      // Helper to convert node key to displayName (for ReactFlow edges)
+      const targetToDisplayName = (targetKey: string): string => {
+        const targetNode = sessionData.flowMap.nodes[targetKey];
+        if (targetNode) {
+          return targetNode.displayName || targetKey;
         }
-        // If not found in mapping, check if it's already a node ID (for V1 format)
-        return normalizedSessionData.nodes[target] ? target : target;
+        return targetKey;
       };
       
       if (transition.type === "jump") {
-        const targetId = targetToNodeId(transition.target);
+        const targetDisplayName = targetToDisplayName(transition.target);
         edges.push({
-          id: `edge-${nodeId}-${targetId}`,
-          source: nodeId,
-          target: targetId,
+          id: `edge-${sourceDisplayName}-${targetDisplayName}`,
+          source: sourceDisplayName,
+          target: targetDisplayName,
           type: "custom",
           animated: true,
         });
       } else if (transition.type === "conditional") {
         transition.conditions.forEach((condition, idx) => {
-          const targetId = targetToNodeId(condition.target);
+          const targetDisplayName = targetToDisplayName(condition.target);
           edges.push({
-            id: `edge-${nodeId}-${targetId}-${idx}`,
-            source: nodeId,
-            target: targetId,
+            id: `edge-${sourceDisplayName}-${targetDisplayName}-${idx}`,
+            source: sourceDisplayName,
+            target: targetDisplayName,
             type: "custom",
             label: condition.check,
             style: { stroke: "#f59e0b" },
@@ -348,11 +278,11 @@ export default function EditorPage() {
           });
         });
         if (transition.default) {
-          const targetId = targetToNodeId(transition.default);
+          const targetDisplayName = targetToDisplayName(transition.default);
           edges.push({
-            id: `edge-${nodeId}-${targetId}-default`,
-            source: nodeId,
-            target: targetId,
+            id: `edge-${sourceDisplayName}-${targetDisplayName}-default`,
+            source: sourceDisplayName,
+            target: targetDisplayName,
             type: "custom",
             label: "default",
             style: { stroke: "#6b7280", strokeDasharray: "5,5" },
@@ -360,21 +290,21 @@ export default function EditorPage() {
           });
         }
       } else if (transition.type === "loop") {
-        const targetId = targetToNodeId(transition.target);
-        const exitId = targetToNodeId(transition.onExit);
+        const targetDisplayName = targetToDisplayName(transition.target);
+        const exitDisplayName = targetToDisplayName(transition.onExit);
         edges.push({
-          id: `edge-${nodeId}-${targetId}-loop`,
-          source: nodeId,
-          target: targetId,
+          id: `edge-${sourceDisplayName}-${targetDisplayName}-loop`,
+          source: sourceDisplayName,
+          target: targetDisplayName,
           type: "custom",
           label: "loop",
           style: { stroke: "#8b5cf6" },
           animated: true,
         });
         edges.push({
-          id: `edge-${nodeId}-${exitId}-exit`,
-          source: nodeId,
-          target: exitId,
+          id: `edge-${sourceDisplayName}-${exitDisplayName}-exit`,
+          source: sourceDisplayName,
+          target: exitDisplayName,
           type: "custom",
           label: "exit",
           style: { stroke: "#10b981", strokeDasharray: "5,5" },
@@ -383,9 +313,9 @@ export default function EditorPage() {
       } else if (transition.type === "return") {
         // Return edges are visual only - handled by call stack
         edges.push({
-          id: `edge-${nodeId}-return`,
-          source: nodeId,
-          target: nodeId, // Self-reference for visual
+          id: `edge-${sourceDisplayName}-return`,
+          source: sourceDisplayName,
+          target: sourceDisplayName, // Self-reference for visual
           type: "custom",
           label: "return",
           style: { stroke: "#ec4899", strokeDasharray: "5,5" },
@@ -396,7 +326,7 @@ export default function EditorPage() {
     });
     
     return edges;
-  }, [normalizedSessionData]);
+  }, [sessionData]);
 
   const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
@@ -425,18 +355,28 @@ export default function EditorPage() {
   // Define renameNode early using ref pattern to avoid dependency issues
   const renameNodeRef = React.useRef<(oldId: string, newId: string) => void | undefined>(undefined);
 
-  const handleNodeUpdate = useCallback((nodeId: string, updates: Partial<SessionData["nodes"][string]>) => {
-    if (!sessionData || !normalizedSessionData) return;
+  const handleNodeUpdate = useCallback((nodeId: string, updates: Partial<any>) => {
+    if (!sessionData) return;
     
-    setSessionData({
-      ...sessionData,
+    // Convert nodeId (displayName) to nodeKey
+    const nodeKey = displayNameToNodeKey.get(nodeId) || nodeId;
+    
+    // Update flowMap directly
+    const updatedFlowMap = {
+      ...sessionData.flowMap,
       nodes: {
-        ...normalizedSessionData.nodes,
-        [nodeId]: {
-          ...normalizedSessionData.nodes[nodeId],
+        ...sessionData.flowMap.nodes,
+        [nodeKey]: {
+          ...sessionData.flowMap.nodes[nodeKey],
           ...updates,
         },
       },
+    };
+    
+    setSessionData({
+      ...sessionData,
+      flowMap: updatedFlowMap,
+      updatedAt: new Date().toISOString(),
     });
     
     // Update the ReactFlow node
@@ -456,48 +396,31 @@ export default function EditorPage() {
           : node
       )
     );
-  }, [sessionData, setNodes]);
+  }, [sessionData, displayNameToNodeKey, setNodes]);
 
   // Save node positions to editor state when nodes change
   const saveEditorPositions = useCallback((nodePositions: Record<string, { x: number; y: number }>) => {
-    if (!sessionData || !normalizedSessionData) return;
+    if (!sessionData) return;
     
-    // For V2 format, convert node IDs back to node keys
-    if ('version' in sessionData && sessionData.version === 2) {
-      const nodeIdToKeyMap = (normalizedSessionData as any)._v2NodeIdToKeyMap || {};
-      const positionsByKey: Record<string, { x: number; y: number }> = {};
-      
-      for (const [nodeId, position] of Object.entries(nodePositions)) {
-        const nodeKey = nodeIdToKeyMap[nodeId] || nodeId;
-        positionsByKey[nodeKey] = position as { x: number; y: number };
-      }
-      
-      setSessionData({
-        ...sessionData,
-        editor: {
-          ...(sessionData as SessionDocument).editor,
-          nodePositions: positionsByKey,
-        },
-      });
-    } else {
-      // V1 format - use as-is
-      setSessionData({
-        ...sessionData,
-        editor: {
-          ...normalizedSessionData.editor,
-          nodePositions,
-        },
-      });
-    }
-  }, [sessionData, normalizedSessionData]);
+    // Convert displayNames (ReactFlow node IDs) to node keys (V2 format)
+    const positionsByKey = convertPositionsToNodeKeys(nodePositions, sessionData.flowMap);
+    
+    setSessionData({
+      ...sessionData,
+      editor: {
+        ...sessionData.editor,
+        nodePositions: positionsByKey,
+      },
+    });
+  }, [sessionData]);
 
   // Update nodes when sessionData changes - use a ref to prevent loops
   const lastSessionDataRef = React.useRef<string | null>(null);
   useEffect(() => {
-    if (!sessionData || !normalizedSessionData || initialNodes.length === 0) return;
+    if (!sessionData || initialNodes.length === 0) return;
     
     // Use a simple identifier to prevent unnecessary updates
-    const sessionKey = `${normalizedSessionData.startNode}-${Object.keys(normalizedSessionData.nodes).length}-${JSON.stringify(normalizedSessionData.metadata?.updated || 0)}`;
+    const sessionKey = `${sessionData.flowMap.start}-${Object.keys(sessionData.flowMap.nodes).length}-${sessionData.updatedAt || ''}`;
     if (lastSessionDataRef.current === sessionKey) return;
     
     lastSessionDataRef.current = sessionKey;
@@ -529,16 +452,19 @@ export default function EditorPage() {
 
   const onConnect = useCallback(
     (params: Connection) => {
-      if (!sessionData || !normalizedSessionData || !params.source || !params.target) return;
+      if (!sessionData || !params.source || !params.target) return;
       
-      const sourceNode = normalizedSessionData.nodes[params.source];
-      if (!sourceNode) return;
+      // Convert displayNames to node keys
+      const sourceNodeKey = displayNameToNodeKey.get(params.source) || params.source;
+      const targetNodeKey = displayNameToNodeKey.get(params.target) || params.target;
       
-      // Update the transition to a jump
+      if (!sessionData.flowMap.nodes[sourceNodeKey]) return;
+      
+      // Update the transition to a jump (using node keys)
       handleNodeUpdate(params.source, {
         next: {
           type: "jump",
-          target: params.target,
+          target: targetNodeKey,
         },
       });
       
@@ -552,7 +478,7 @@ export default function EditorPage() {
         eds
       ));
     },
-    [sessionData, handleNodeUpdate, setEdges]
+    [sessionData, displayNameToNodeKey, handleNodeUpdate, setEdges]
   );
 
   const loadSessionFromFile = useCallback(async (filename: string) => {
@@ -581,65 +507,31 @@ export default function EditorPage() {
   }, []);
 
   const copyAsJSON = useCallback(() => {
-    if (!sessionData || !normalizedSessionData) return;
+    if (!sessionData) return;
     
-    // Collect current node positions from ReactFlow
-    const nodePositions: Record<string, { x: number; y: number }> = {};
+    // Collect current node positions from ReactFlow (using displayNames)
+    const nodePositionsByDisplayName: Record<string, { x: number; y: number }> = {};
     nodes.forEach((node) => {
-      nodePositions[node.id] = { x: node.position.x, y: node.position.y };
+      nodePositionsByDisplayName[node.id] = { x: node.position.x, y: node.position.y };
     });
     
-    // For V2 format, we need to convert back to V2 structure
-    if ('version' in sessionData && sessionData.version === 2) {
-      const nodeIdToKeyMap = (normalizedSessionData as any)._v2NodeIdToKeyMap || {};
-      const v2FlowMap = (normalizedSessionData as any)._v2FlowMap;
-      
-      // Convert node positions from IDs to keys
-      const positionsByKey: Record<string, { x: number; y: number }> = {};
-      for (const [nodeId, position] of Object.entries(nodePositions)) {
-        const nodeKey = nodeIdToKeyMap[nodeId] || nodeId;
-        positionsByKey[nodeKey] = position as { x: number; y: number };
-      }
-      
-      // Reconstruct V2 format
-      const v2Session: SessionDocument = {
-        ...(sessionData as SessionDocument),
-        flowMap: v2FlowMap,
-        editor: {
-          ...((sessionData as SessionDocument).editor || {}),
-          nodePositions: positionsByKey,
-        },
-        updatedAt: new Date().toISOString(),
-      };
-      
-      const jsonString = JSON.stringify(v2Session, null, 2);
-      navigator.clipboard.writeText(jsonString);
-      alert("JSON copied to clipboard with editor positions!");
-      return;
-    }
+    // Convert displayNames to node keys
+    const positionsByKey = convertPositionsToNodeKeys(nodePositionsByDisplayName, sessionData.flowMap);
     
-    // V1 format - convert current ReactFlow state back to sessionData format
-    const updatedSessionData: SessionData = {
-      ...normalizedSessionData,
-      startNode: normalizedSessionData.startNode,
-      nodes: { ...normalizedSessionData.nodes },
-      variables: { ...normalizedSessionData.variables },
-      pages: { ...normalizedSessionData.pages },
-      metadata: {
-        ...normalizedSessionData.metadata,
-        updated: Date.now(),
-      },
-      // Include current editor state (positions)
+    // Reconstruct V2 format
+    const v2Session: SessionDocument = {
+      ...sessionData,
       editor: {
-        nodePositions,
-        ...normalizedSessionData.editor,
+        ...sessionData.editor,
+        nodePositions: positionsByKey,
       },
+      updatedAt: new Date().toISOString(),
     };
     
-    const jsonString = JSON.stringify(updatedSessionData, null, 2);
+    const jsonString = JSON.stringify(v2Session, null, 2);
     navigator.clipboard.writeText(jsonString);
     alert("JSON copied to clipboard with editor positions!");
-  }, [normalizedSessionData, nodes, sessionData]);
+  }, [nodes, sessionData]);
 
   // Load available session templates from /public/sessions via API
   useEffect(() => {
@@ -664,65 +556,77 @@ export default function EditorPage() {
   }, []);
 
   const addNewNode = useCallback(() => {
-    if (!sessionData || !normalizedSessionData) return;
+    if (!sessionData) return;
     
-    const newNodeId = `node_${Date.now()}`;
-    const newNodes = {
-      ...normalizedSessionData.nodes,
-      [newNodeId]: {
-        blocks: [],
-        next: { type: "end" as const },
+    // Generate new node key for V2
+    const newNodeKey = generateNodeKey();
+    const newNodeDisplayName = `node_${Date.now()}`;
+    
+    // Create new node in V2 format
+    const updatedFlowMap = {
+      ...sessionData.flowMap,
+      nodes: {
+        ...sessionData.flowMap.nodes,
+        [newNodeKey]: {
+          key: newNodeKey,
+          displayName: newNodeDisplayName,
+          blocks: [],
+          next: { type: "end" as const },
+        },
       },
     };
     
-    const updatedData: SessionData = {
-      startNode: normalizedSessionData.startNode,
-      nodes: newNodes,
-      variables: normalizedSessionData.variables,
-      pages: normalizedSessionData.pages,
-      metadata: normalizedSessionData.metadata,
-      editor: normalizedSessionData.editor,
+    const updatedSession: SessionDocument = {
+      ...sessionData,
+      flowMap: updatedFlowMap,
+      updatedAt: new Date().toISOString(),
     };
     
-    setSessionData(updatedData);
+    setSessionData(updatedSession);
     
     // Calculate new layout including the new node
-    const positions = calculateLayout(updatedData);
-    const newPos = positions[newNodeId] || { x: 100, y: 100 };
+    const positions = calculateLayout(updatedFlowMap);
+    const newPos = positions[newNodeDisplayName] || { x: 100, y: 100 };
     
     setNodes((nds) => [
       ...nds,
       {
-        id: newNodeId,
+        id: newNodeDisplayName,
         type: "flowNode",
         position: newPos,
         data: {
-          nodeId: newNodeId,
-          node: newNodes[newNodeId],
+          nodeId: newNodeDisplayName,
+          node: {
+            blocks: [],
+            next: { type: "end" as const },
+          },
           isStart: false,
           onRename: (oldId: string, newId: string) => renameNodeRef.current?.(oldId, newId),
         },
       },
     ]);
-  }, [sessionData, setNodes, calculateLayout]);
+  }, [sessionData, calculateLayout, setNodes]);
 
   const deleteNode = useCallback((nodeId: string) => {
-    if (!sessionData || !normalizedSessionData) return;
+    if (!sessionData) return;
     
-    // Don't allow deleting if it's the start node or referenced by others
-    if (normalizedSessionData.startNode === nodeId) {
+    // Convert nodeId (displayName) to nodeKey
+    const nodeKey = displayNameToNodeKey.get(nodeId) || nodeId;
+    
+    // Don't allow deleting if it's the start node
+    if (sessionData.flowMap.start === nodeKey) {
       alert("Cannot delete the start node");
       return;
     }
     
-    // Check if node is referenced by other nodes
-    const isReferenced = Object.values(normalizedSessionData.nodes).some((node) => {
+    // Check if node is referenced by other nodes (using node keys in transitions)
+    const isReferenced = Object.values(sessionData.flowMap.nodes).some((node) => {
       const transition = node.next;
-      if (transition.type === "jump" && transition.target === nodeId) return true;
+      if (transition.type === "jump" && transition.target === nodeKey) return true;
       if (transition.type === "conditional" && 
-          (transition.conditions.some(c => c.target === nodeId) || transition.default === nodeId)) return true;
+          (transition.conditions.some((c: any) => c.target === nodeKey) || transition.default === nodeKey)) return true;
       if (transition.type === "loop" && 
-          (transition.target === nodeId || transition.onExit === nodeId)) return true;
+          (transition.target === nodeKey || transition.onExit === nodeKey)) return true;
       return false;
     });
     
@@ -731,18 +635,37 @@ export default function EditorPage() {
       return;
     }
     
-    const newNodes = { ...normalizedSessionData.nodes };
-    delete newNodes[nodeId];
+    // Delete from flowMap
+    const updatedFlowMap = {
+      ...sessionData.flowMap,
+      nodes: Object.fromEntries(
+        Object.entries(sessionData.flowMap.nodes).filter(([key]) => key !== nodeKey)
+      ),
+    };
     
-    setSessionData({
+    // If it was the start node, we need to handle that (but we already checked above)
+    // Update editor positions
+    const editorPositions = { ...sessionData.editor?.nodePositions };
+    if (editorPositions[nodeKey]) {
+      delete editorPositions[nodeKey];
+    }
+    
+    const updatedSession: SessionDocument = {
       ...sessionData,
-      nodes: newNodes,
-    });
+      flowMap: updatedFlowMap,
+      editor: {
+        ...sessionData.editor,
+        nodePositions: editorPositions,
+      },
+      updatedAt: new Date().toISOString(),
+    };
+    
+    setSessionData(updatedSession);
     
     setNodes((nds) => nds.filter((n) => n.id !== nodeId));
     setEdges((eds) => eds.filter((e) => e.source !== nodeId && e.target !== nodeId));
     setSelectedNodeId(null); // Clear selection after deletion
-  }, [sessionData, setNodes, setEdges]);
+  }, [sessionData, displayNameToNodeKey, setNodes, setEdges]);
 
   // Handle keyboard delete
   React.useEffect(() => {
@@ -768,23 +691,40 @@ export default function EditorPage() {
 
   const setStartNode = useCallback((nodeId: string) => {
     if (!sessionData) return;
-    setSessionData({
+    
+    // Convert nodeId (displayName) to nodeKey
+    const nodeKey = displayNameToNodeKey.get(nodeId) || nodeId;
+    
+    // Update flowMap.start
+    const updatedSession: SessionDocument = {
       ...sessionData,
-      startNode: nodeId,
-    });
+      flowMap: {
+        ...sessionData.flowMap,
+        start: nodeKey,
+      },
+      updatedAt: new Date().toISOString(),
+    };
+    
+    setSessionData(updatedSession);
     setNodes((nds) =>
       nds.map((n) => ({
         ...n,
         data: { ...n.data, isStart: n.id === nodeId },
       }))
     );
-  }, [sessionData, setNodes]);
+  }, [sessionData, displayNameToNodeKey, setNodes]);
 
   const renameNode = useCallback((oldId: string, newId: string) => {
-    if (!sessionData || !normalizedSessionData || oldId === newId) return;
+    if (!sessionData || oldId === newId) return;
     
-    // Check if new ID already exists
-    if (normalizedSessionData.nodes[newId]) {
+    // Convert oldId (displayName) to nodeKey
+    const nodeKey = displayNameToNodeKey.get(oldId) || oldId;
+    
+    // Check if new displayName already exists
+    const existingDisplayName = Object.values(sessionData.flowMap.nodes).find(
+      (node) => node.displayName === newId && node.key !== nodeKey
+    );
+    if (existingDisplayName) {
       alert(`Node "${newId}" already exists. Please choose a different name.`);
       return;
     }
@@ -795,54 +735,41 @@ export default function EditorPage() {
       return;
     }
 
-    // Create new nodes object with renamed node
-    const newNodes = { ...normalizedSessionData.nodes };
-    const nodeData = newNodes[oldId];
-    delete newNodes[oldId];
-    newNodes[newId] = nodeData;
-
-    // Update all references to the old node ID
-    Object.keys(newNodes).forEach((nodeKey) => {
-      const node = newNodes[nodeKey];
-      const transition = node.next;
-
-      if (transition.type === "jump" && transition.target === oldId) {
-        transition.target = newId;
-      } else if (transition.type === "conditional") {
-        transition.conditions.forEach((c) => {
-          if (c.target === oldId) c.target = newId;
-        });
-        if (transition.default === oldId) {
-          transition.default = newId;
-        }
-      } else if (transition.type === "loop") {
-        if (transition.target === oldId) transition.target = newId;
-        if (transition.onExit === oldId) transition.onExit = newId;
-      }
-    });
-
-    // Update startNode if it was renamed
-    const updatedStartNode = normalizedSessionData.startNode === oldId ? newId : normalizedSessionData.startNode;
-
-    // Update editor positions
-    const editorPositions = { ...normalizedSessionData.editor?.nodePositions };
-    if (editorPositions[oldId]) {
-      editorPositions[newId] = editorPositions[oldId];
-      delete editorPositions[oldId];
-    }
-
-    // Update session data
-    const updatedData = {
-      ...sessionData,
-      startNode: updatedStartNode,
-      nodes: newNodes,
-      editor: {
-        ...normalizedSessionData.editor,
-        nodePositions: editorPositions,
+    // Update the node's displayName in flowMap
+    const updatedFlowMap = {
+      ...sessionData.flowMap,
+      nodes: {
+        ...sessionData.flowMap.nodes,
+        [nodeKey]: {
+          ...sessionData.flowMap.nodes[nodeKey],
+          displayName: newId,
+        },
       },
     };
 
-    setSessionData(updatedData);
+    // Update startNode if it was renamed (but we keep nodeKey for start)
+    // No change needed since start uses nodeKey, not displayName
+    
+    // Update editor positions (convert from node keys to displayNames, then update)
+    const editorPositions = { ...sessionData.editor?.nodePositions };
+    const oldKeyPos = editorPositions[nodeKey];
+    if (oldKeyPos) {
+      // Keep position by node key (V2 format)
+      editorPositions[nodeKey] = oldKeyPos;
+    }
+
+    // Update session data
+    const updatedSession: SessionDocument = {
+      ...sessionData,
+      flowMap: updatedFlowMap,
+      editor: {
+        ...sessionData.editor,
+        nodePositions: editorPositions,
+      },
+      updatedAt: new Date().toISOString(),
+    };
+
+    setSessionData(updatedSession);
 
     // Update ReactFlow nodes
     setNodes((nds) =>
@@ -854,7 +781,7 @@ export default function EditorPage() {
             data: {
               ...n.data,
               nodeId: newId,
-              isStart: newId === updatedStartNode,
+              isStart: nodeKey === sessionData.flowMap.start,
             },
           };
         }
@@ -863,13 +790,13 @@ export default function EditorPage() {
           ...n,
           data: {
             ...n.data,
-            isStart: n.id === updatedStartNode,
+            isStart: n.data.nodeId === sessionData.flowMap.start,
           },
         };
       })
     );
 
-    // Update edges
+    // Update edges (source/target IDs use displayNames)
     setEdges((eds) =>
       eds.map((e) => ({
         ...e,
@@ -883,7 +810,7 @@ export default function EditorPage() {
     if (selectedNodeId === oldId) {
       setSelectedNodeId(newId);
     }
-  }, [sessionData, setNodes, setEdges, selectedNodeId, setSelectedNodeId]);
+  }, [sessionData, displayNameToNodeKey, setNodes, setEdges, selectedNodeId, setSelectedNodeId]);
 
   // Store renameNode in ref so it can be used in initialNodes
   React.useEffect(() => {
@@ -992,9 +919,9 @@ function ResizableSidebar({
   onDeleteNode,
   onZoomToBlock,
 }: {
-  sessionData: SessionData | SessionDocument | null;
+  sessionData: SessionDocument | null;
   selectedNodeId: string | null;
-  onUpdateSessionData: (data: SessionData | SessionDocument | null) => void;
+  onUpdateSessionData: (data: SessionDocument | null) => void;
   onCopyJSON: () => void;
   onSetStartNode: (nodeId: string) => void;
   onDeleteNode: (nodeId: string) => void;
