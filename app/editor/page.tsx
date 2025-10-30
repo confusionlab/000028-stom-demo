@@ -344,10 +344,15 @@ export default function EditorPage() {
     if (lastSessionDataRef.current === sessionKey) return;
     
     lastSessionDataRef.current = sessionKey;
-    setNodes(initialNodes);
+    // Preserve selection on node updates by marking the selected node
+    const nodesWithSelection = initialNodes.map((n) => ({
+      ...n,
+      selected: selectedNodeId ? n.id === selectedNodeId : false,
+    }));
+    setNodes(nodesWithSelection);
     setEdges(initialEdges);
     // Removed automatic clearing of selected node so sidebar stays open during edits
-  }, [initialNodes, initialEdges, setNodes, setEdges, sessionData]);
+  }, [initialNodes, initialEdges, setNodes, setEdges, sessionData, selectedNodeId]);
 
   // Save positions when nodes are moved
   useEffect(() => {

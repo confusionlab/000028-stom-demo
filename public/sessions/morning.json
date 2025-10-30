@@ -1,222 +1,325 @@
 {
-  "startNode": "intro",
-  "nodes": {
-    "intro": {
-      "blocks": [
-        { "type": "background", "image": "backgrounds/morning.webp" },
-        { "type": "heading", "textColor": "white", "topText": "Morning", "mainText": "Good morning!" },
-        { "type": "text", "content": "Good morning!\n\nHow are you feeling?" },
-        {
-          "type": "select-card-stack",
-          "prompt": "How are you feeling right now?",
-          "data": "feeling_options",
-          "dataWrite": "feeling",
-          "topText": "Feeling",
-          "bottomText": "Select one",
-          "selectType": "single-select"
-        }
-      ],
-      "next": { "type": "jump", "target": "residue" }
-    },
-    "residue": {
-      "blocks": [
-        {
-          "type": "text-input",
-          "prompt": "Do you feel any residue of yesterday?",
-          "inputType": "paragraph",
-          "data": "residue_yesterday",
-          "dataFormat": "text"
-        }
-      ],
-      "next": {
-        "type": "conditional",
-        "conditions": [
-          { "check": "${feeling} === 'good'", "target": "good_carry" },
-          { "check": "${feeling} === 'bad'", "target": "bad_reset" }
+    "startNode": "intro",
+    "nodes": {
+      "intro": {
+        "blocks": [
+          {
+            "type": "background",
+            "image": "backgrounds/morning.webp"
+          },
+          {
+            "type": "heading",
+            "textColor": "white",
+            "topText": "Morning",
+            "mainText": "Good morning!"
+          },
+          {
+            "type": "text-input",
+            "prompt": "h",
+            "inputType": "paragraph",
+            "data": "var"
+          }
         ],
-        "default": "good_carry"
+        "next": {
+          "type": "jump",
+          "target": "residue"
+        }
+      },
+      "residue": {
+        "blocks": [
+          {
+            "type": "text-input",
+            "prompt": "Do you feel any residue of yesterday?",
+            "inputType": "paragraph",
+            "data": "residue_yesterday",
+            "dataFormat": "text"
+          }
+        ],
+        "next": {
+          "type": "conditional",
+          "conditions": [
+            {
+              "check": "${feeling} === 'good'",
+              "target": "good_carry"
+            },
+            {
+              "check": "${feeling} === 'bad'",
+              "target": "bad_reset"
+            }
+          ],
+          "default": "good_carry"
+        }
+      },
+      "good_carry": {
+        "blocks": [
+          {
+            "type": "text-input",
+            "prompt": "How can you carry on that good thing and grow it further?",
+            "inputType": "paragraph",
+            "data": "good_carry_plan",
+            "dataFormat": "text"
+          }
+        ],
+        "next": {
+          "type": "jump",
+          "target": "pattern"
+        }
+      },
+      "bad_reset": {
+        "blocks": [
+          {
+            "type": "text-input",
+            "prompt": "If you woke up completely untethered by your past—completely fresh—what kind of day would you want to live?",
+            "inputType": "paragraph",
+            "data": "fresh_day",
+            "dataFormat": "text"
+          },
+          {
+            "type": "text-input",
+            "prompt": "What’s stopping you? Nothing.",
+            "inputType": "paragraph",
+            "data": "stopping_nothing",
+            "dataFormat": "text"
+          }
+        ],
+        "next": {
+          "type": "jump",
+          "target": "pattern"
+        }
+      },
+      "pattern": {
+        "blocks": [
+          {
+            "type": "text-input",
+            "prompt": "What’s a pattern of mind or behavior that you’re noticing these days?",
+            "inputType": "paragraph",
+            "data": "pattern_observed",
+            "dataFormat": "text"
+          }
+        ],
+        "next": {
+          "type": "conditional",
+          "conditions": [
+            {
+              "check": "${feeling} === 'good'",
+              "target": "pattern_build"
+            },
+            {
+              "check": "${feeling} === 'bad'",
+              "target": "pattern_break"
+            }
+          ],
+          "default": "pattern_build"
+        }
+      },
+      "pattern_build": {
+        "blocks": [
+          {
+            "type": "text-input",
+            "prompt": "How do you want to build on top of it?",
+            "inputType": "paragraph",
+            "data": "pattern_build_plan",
+            "dataFormat": "text"
+          }
+        ],
+        "next": {
+          "type": "jump",
+          "target": "procrastination"
+        }
+      },
+      "pattern_break": {
+        "blocks": [
+          {
+            "type": "text-input",
+            "prompt": "How might you break the pattern?",
+            "inputType": "paragraph",
+            "data": "pattern_break_plan",
+            "dataFormat": "text"
+          }
+        ],
+        "next": {
+          "type": "jump",
+          "target": "procrastination"
+        }
+      },
+      "procrastination": {
+        "blocks": [
+          {
+            "type": "text-input",
+            "prompt": "What’s one thing you’ve been procrastinating or neglecting?",
+            "inputType": "paragraph",
+            "data": "procrastinated_task",
+            "dataFormat": "text"
+          },
+          {
+            "type": "text-input",
+            "prompt": "What’s stopping you from doing it?",
+            "inputType": "paragraph",
+            "data": "procrastination_blocker",
+            "dataFormat": "text"
+          },
+          {
+            "type": "text-input",
+            "prompt": "How might you just do it today?",
+            "inputType": "paragraph",
+            "data": "just_do_it_today",
+            "dataFormat": "text"
+          }
+        ],
+        "next": {
+          "type": "jump",
+          "target": "challenge"
+        }
+      },
+      "challenge": {
+        "blocks": [
+          {
+            "type": "text-input",
+            "prompt": "What’s the biggest challenge you anticipate as you go about your day?",
+            "inputType": "paragraph",
+            "data": "anticipated_challenge",
+            "dataFormat": "text"
+          },
+          {
+            "type": "text-input",
+            "prompt": "How can you prepare for it?",
+            "inputType": "paragraph",
+            "data": "preparation_plan",
+            "dataFormat": "text"
+          }
+        ],
+        "next": {
+          "type": "jump",
+          "target": "good_gratitude_title"
+        }
+      },
+      "good_gratitude_title": {
+        "blocks": [
+          {
+            "type": "text-input",
+            "prompt": "What’s one thing you can do that would make today a day well spent?",
+            "inputType": "paragraph",
+            "data": "one_good_thing",
+            "dataFormat": "text"
+          },
+          {
+            "type": "text-input",
+            "prompt": "What’s one thing you’re grateful for?",
+            "inputType": "paragraph",
+            "data": "gratitude",
+            "dataFormat": "text"
+          },
+          {
+            "type": "text-input",
+            "prompt": "Title your day.",
+            "inputType": "paragraph",
+            "data": "day_title",
+            "dataFormat": "text"
+          }
+        ],
+        "next": {
+          "type": "jump",
+          "target": "end_screen"
+        }
+      },
+      "end_screen": {
+        "blocks": [
+          {
+            "type": "background",
+            "image": "backgrounds/morning.webp"
+          },
+          {
+            "type": "heading",
+            "textColor": "white",
+            "topText": "Morning",
+            "mainText": "Have a day well spent."
+          },
+          {
+            "type": "text",
+            "content": "You’ve set your intention, prepared for challenges, and named your day.\n\nGo live it."
+          }
+        ],
+        "next": {
+          "type": "end"
+        }
       }
     },
-    "good_carry": {
-      "blocks": [
-        {
-          "type": "text-input",
-          "prompt": "How can you carry on that good thing and grow it further?",
-          "inputType": "paragraph",
-          "data": "good_carry_plan",
-          "dataFormat": "text"
-        }
-      ],
-      "next": { "type": "jump", "target": "pattern" }
+    "variables": {
+      "feeling": "",
+      "residue_yesterday": "",
+      "good_carry_plan": "",
+      "fresh_day": "",
+      "stopping_nothing": "",
+      "pattern_observed": "",
+      "pattern_build_plan": "",
+      "pattern_break_plan": "",
+      "procrastinated_task": "",
+      "procrastination_blocker": "",
+      "just_do_it_today": "",
+      "anticipated_challenge": "",
+      "preparation_plan": "",
+      "one_good_thing": "",
+      "gratitude": "",
+      "day_title": "",
+      "feeling_options": [
+        "good",
+        "bad"
+      ]
     },
-    "bad_reset": {
-      "blocks": [
-        {
-          "type": "text-input",
-          "prompt": "If you woke up completely untethered by your past—completely fresh—what kind of day would you want to live?",
-          "inputType": "paragraph",
-          "data": "fresh_day",
-          "dataFormat": "text"
+    "pages": {},
+    "metadata": {
+      "created": 1761787200000,
+      "updated": 1761788860261,
+      "callStack": [],
+      "loopStates": {},
+      "renderedPositions": []
+    },
+    "editor": {
+      "nodePositions": {
+        "intro": {
+          "x": 283.3360400589132,
+          "y": 81.86020602783579
         },
-        {
-          "type": "text-input",
-          "prompt": "What’s stopping you? Nothing.",
-          "inputType": "paragraph",
-          "data": "stopping_nothing",
-          "dataFormat": "text"
+        "residue": {
+          "x": 291.6157321906061,
+          "y": 368.90312102997757
+        },
+        "good_carry": {
+          "x": 100,
+          "y": 626
+        },
+        "bad_reset": {
+          "x": 420,
+          "y": 626
+        },
+        "pattern": {
+          "x": 255.8350592012407,
+          "y": 879.5417058909374
+        },
+        "pattern_build": {
+          "x": 100,
+          "y": 1126
+        },
+        "pattern_break": {
+          "x": 420,
+          "y": 1126
+        },
+        "procrastination": {
+          "x": 258.49696366383466,
+          "y": 1372.4515605149888
+        },
+        "challenge": {
+          "x": 237.20632675376737,
+          "y": 1665.2906369100672
+        },
+        "good_gratitude_title": {
+          "x": 245.48601888546023,
+          "y": 1903.4625052933632
+        },
+        "end_screen": {
+          "x": 240.75476623877864,
+          "y": 2191.5703290417605
         }
-      ],
-      "next": { "type": "jump", "target": "pattern" }
-    },
-    "pattern": {
-      "blocks": [
-        {
-          "type": "text-input",
-          "prompt": "What’s a pattern of mind or behavior that you’re noticing these days?",
-          "inputType": "paragraph",
-          "data": "pattern_observed",
-          "dataFormat": "text"
-        }
-      ],
-      "next": {
-        "type": "conditional",
-        "conditions": [
-          { "check": "${feeling} === 'good'", "target": "pattern_build" },
-          { "check": "${feeling} === 'bad'", "target": "pattern_break" }
-        ],
-        "default": "pattern_build"
       }
-    },
-    "pattern_build": {
-      "blocks": [
-        {
-          "type": "text-input",
-          "prompt": "How do you want to build on top of it?",
-          "inputType": "paragraph",
-          "data": "pattern_build_plan",
-          "dataFormat": "text"
-        }
-      ],
-      "next": { "type": "jump", "target": "procrastination" }
-    },
-    "pattern_break": {
-      "blocks": [
-        {
-          "type": "text-input",
-          "prompt": "How might you break the pattern?",
-          "inputType": "paragraph",
-          "data": "pattern_break_plan",
-          "dataFormat": "text"
-        }
-      ],
-      "next": { "type": "jump", "target": "procrastination" }
-    },
-    "procrastination": {
-      "blocks": [
-        {
-          "type": "text-input",
-          "prompt": "What’s one thing you’ve been procrastinating or neglecting?",
-          "inputType": "paragraph",
-          "data": "procrastinated_task",
-          "dataFormat": "text"
-        },
-        {
-          "type": "text-input",
-          "prompt": "What’s stopping you from doing it?",
-          "inputType": "paragraph",
-          "data": "procrastination_blocker",
-          "dataFormat": "text"
-        },
-        {
-          "type": "text-input",
-          "prompt": "How might you just do it today?",
-          "inputType": "paragraph",
-          "data": "just_do_it_today",
-          "dataFormat": "text"
-        }
-      ],
-      "next": { "type": "jump", "target": "challenge" }
-    },
-    "challenge": {
-      "blocks": [
-        {
-          "type": "text-input",
-          "prompt": "What’s the biggest challenge you anticipate as you go about your day?",
-          "inputType": "paragraph",
-          "data": "anticipated_challenge",
-          "dataFormat": "text"
-        },
-        {
-          "type": "text-input",
-          "prompt": "How can you prepare for it?",
-          "inputType": "paragraph",
-          "data": "preparation_plan",
-          "dataFormat": "text"
-        }
-      ],
-      "next": { "type": "jump", "target": "good_gratitude_title" }
-    },
-    "good_gratitude_title": {
-      "blocks": [
-        {
-          "type": "text-input",
-          "prompt": "What’s one thing you can do that would make today a day well spent?",
-          "inputType": "paragraph",
-          "data": "one_good_thing",
-          "dataFormat": "text"
-        },
-        {
-          "type": "text-input",
-          "prompt": "What’s one thing you’re grateful for?",
-          "inputType": "paragraph",
-          "data": "gratitude",
-          "dataFormat": "text"
-        },
-        {
-          "type": "text-input",
-          "prompt": "Title your day.",
-          "inputType": "paragraph",
-          "data": "day_title",
-          "dataFormat": "text"
-        }
-      ],
-      "next": { "type": "jump", "target": "end_screen" }
-    },
-    "end_screen": {
-      "blocks": [
-        { "type": "background", "image": "backgrounds/morning.webp" },
-        { "type": "heading", "textColor": "white", "topText": "Morning", "mainText": "Have a day well spent." },
-        { "type": "text", "content": "You’ve set your intention, prepared for challenges, and named your day.\n\nGo live it." }
-      ],
-      "next": { "type": "end" }
     }
-  },
-  "variables": {
-    "feeling": "",
-    "residue_yesterday": "",
-    "good_carry_plan": "",
-    "fresh_day": "",
-    "stopping_nothing": "",
-    "pattern_observed": "",
-    "pattern_build_plan": "",
-    "pattern_break_plan": "",
-    "procrastinated_task": "",
-    "procrastination_blocker": "",
-    "just_do_it_today": "",
-    "anticipated_challenge": "",
-    "preparation_plan": "",
-    "one_good_thing": "",
-    "gratitude": "",
-    "day_title": "",
-    "feeling_options": ["good", "bad"]
-  },
-  "pages": {},
-  "metadata": {
-    "title": "Morning",
-    "description": "A morning reflection to start your day with intention.",
-    "created": 1761787200000,
-    "updated": 1761787200000
   }
-}
-
-
