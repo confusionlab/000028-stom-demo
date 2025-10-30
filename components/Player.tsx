@@ -923,6 +923,17 @@ export default function Player({ data }: PlayerProps) {
                       .filter(e => e.status === 'in_progress')
                       .sort((a, b) => b.historySeq - a.historySeq)[0];
                     
+                    console.log('[Player] Finding in_progress entry for input completion:', {
+                      lastEntry: lastEntry ? {
+                        blockKey: lastEntry.blockKey,
+                        type: lastEntry.type,
+                        historySeq: lastEntry.historySeq,
+                      } : null,
+                      allInProgressEntries: sessionDoc.flowHistory
+                        .filter(e => e.status === 'in_progress')
+                        .map(e => ({ blockKey: e.blockKey, type: e.type, historySeq: e.historySeq })),
+                    });
+                    
                     if (lastEntry) {
                       await flowEngineRef.current.completeInputBlock(lastEntry.blockKey, processedData);
                     } else {

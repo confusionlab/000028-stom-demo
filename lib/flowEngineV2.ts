@@ -143,21 +143,33 @@ export class FlowEngineV2 {
   private extractVariablesFromHistory(): Record<string, VariableStatus> {
     const variables: Record<string, VariableStatus> = {};
     
-    // Aggregate latest values from history
-    const latestValues = new Map<string, any>();
+    // Aggregate latest values from history, tracking entry status
+    const latestValues = new Map<string, { value: any; status: 'pending' | 'ready' | 'error' }>();
     for (const entry of this.sessionDocument.flowHistory) {
+      // Determine status based on entry status
+      let entryStatus: 'pending' | 'ready' | 'error' = 'ready';
+      if (entry.status === 'in_progress') {
+        entryStatus = 'pending';
+      } else if (entry.status === 'error') {
+        entryStatus = 'error';
+      }
+      
       for (const dataItem of entry.data) {
         if (dataItem.source === 'user' || dataItem.source === 'ai') {
-          latestValues.set(dataItem.name, dataItem.value);
+          // Track latest status per variable (later entries overwrite earlier ones)
+          latestValues.set(dataItem.name, {
+            value: dataItem.value,
+            status: entryStatus,
+          });
         }
       }
     }
     
     // Convert to VariableStatus format
-    for (const [name, value] of latestValues) {
+    for (const [name, { value, status }] of latestValues) {
       variables[name] = {
         value,
-        status: 'ready',
+        status,
       };
     }
     
@@ -252,8 +264,20 @@ export class FlowEngineV2 {
     
     // Add data item for user response
     const block = this.findBlockByKey(blockKey);
-    if (block && 'dataWrite' in block && (block as any).dataWrite) {
-      const dataWrite = (block as any).dataWrite as string;
+    console.log('[FlowEngineV2] completeInputBlock - block lookup:', {
+      blockKey,
+      blockFound: !!block,
+      blockType: block?.type,
+      hasDataWrite: block ? 'dataWrite' in block : false,
+      dataWriteValue: block && 'dataWrite' in block ? (block as any).dataWrite : undefined,
+      blockKeys: block ? Object.keys(block) : [],
+      allBlockKeys: Object.values(this.flowMap.nodes).flatMap(n => n.blocks.map(b => b.key)),
+    });
+    
+    let dataWrite: string | null = null;
+    // Check for both dataWrite (V2) and data (legacy V1) for compatibility
+    if (block && (('dataWrite' in block && (block as any).dataWrite) || ('data' in block && (block as any).data))) {
+      dataWrite = ((block as any).dataWrite || (block as any).data) as string;
       const dataFormat = (block as any).dataFormat as string | undefined;
       
       // Format the response based on dataFormat
@@ -313,6 +337,16 @@ export class FlowEngineV2 {
         status: 'ready',
       };
     }
+
+    // Refresh all variables from history to ensure consistency
+    // This ensures that any variables that might have been updated are properly synced
+    this.state.variables = this.extractVariablesFromHistory();
+    
+    console.log('[FlowEngineV2] After completeInputBlock - refreshed variables:', {
+      dataWrite,
+      allVariables: Object.keys(this.state.variables),
+      variableStatus: dataWrite ? this.state.variables[dataWrite] : null,
+    });
 
     // Notify that entry was updated
     if (this.onHistoryEntryUpdated) {
@@ -544,6 +578,13 @@ export class FlowEngineV2 {
     if (block.type !== 'ai-process') return;
     
     const inputDataStatus = this.state.variables[block.dataRead];
+    console.log('[FlowEngineV2] processAIBlock - checking variable:', {
+      dataRead: block.dataRead,
+      inputDataStatus,
+      allVariables: Object.keys(this.state.variables),
+      variablesState: this.state.variables,
+    });
+    
     if (!inputDataStatus || inputDataStatus.status !== 'ready') {
       throw new Error(`Variable ${block.dataRead} not ready for AI processing`);
     }
