@@ -662,7 +662,7 @@ export default function FlowEditorSidebar(props: Props) {
                           {b.type === 'select-card-stack' && (
                             <div className="space-y-2">
                               <input className="w-full border rounded px-2 py-1" value={b.prompt || ''} onChange={(e)=>updateBlock(i,{ prompt: e.target.value })} placeholder="prompt"/>
-                              <input className="w-full border rounded px-2 py-1" value={b.data} onChange={(e)=>updateBlock(i,{ data: e.target.value })} placeholder="data (variable)"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.data || ''} onChange={(e)=>updateBlock(i,{ data: e.target.value })} placeholder="data (variable, legacy)"/>
                               <input className="w-full border rounded px-2 py-1" value={b.dataWrite || ''} onChange={(e)=>updateBlock(i,{ dataWrite: e.target.value })} placeholder="dataWrite (variable)"/>
                               <input className="w-full border rounded px-2 py-1" value={b.topText || ''} onChange={(e)=>updateBlock(i,{ topText: e.target.value })} placeholder="topText"/>
                               <input className="w-full border rounded px-2 py-1" value={b.bottomText || ''} onChange={(e)=>updateBlock(i,{ bottomText: e.target.value })} placeholder="bottomText"/>
@@ -672,6 +672,125 @@ export default function FlowEditorSidebar(props: Props) {
                                 <option value="multi-select">multi-select</option>
                               </select>
                               <input className="w-full border rounded px-2 py-1" value={b.limit?.toString() || ''} onChange={(e)=>updateBlock(i,{ limit: e.target.value ? Number(e.target.value) : undefined as any })} placeholder="limit (number)"/>
+                              
+                              {/* Cards Editor */}
+                              <div className="border-t pt-2 mt-2">
+                                <div className="flex items-center justify-between mb-2">
+                                  <label className="text-xs font-medium">Cards (inline)</label>
+                                  <button 
+                                    onClick={() => {
+                                      const currentCards = (b as any).cards || [];
+                                      updateBlock(i, { cards: [...currentCards, { textContent: 'New Card' }] });
+                                    }}
+                                    className="text-xs px-2 py-1 bg-blue-100 text-blue-700 rounded hover:bg-blue-200"
+                                  >
+                                    + Add Card
+                                  </button>
+                                </div>
+                                {((b as any).cards || []).map((card: any, cardIndex: number) => (
+                                  <div key={cardIndex} className="mb-2 p-2 border rounded bg-gray-50">
+                                    <div className="flex items-center justify-between mb-1">
+                                      <span className="text-xs font-medium">Card {cardIndex + 1}</span>
+                                      <button
+                                        onClick={() => {
+                                          const currentCards = (b as any).cards || [];
+                                          updateBlock(i, { cards: currentCards.filter((_: any, idx: number) => idx !== cardIndex) });
+                                        }}
+                                        className="text-xs text-red-600 hover:text-red-800"
+                                      >
+                                        Remove
+                                      </button>
+                                    </div>
+                                    <input 
+                                      className="w-full border rounded px-2 py-1 text-xs mb-1" 
+                                      value={card.textContent || ''} 
+                                      onChange={(e) => {
+                                        const currentCards = (b as any).cards || [];
+                                        const updatedCards = [...currentCards];
+                                        updatedCards[cardIndex] = { ...updatedCards[cardIndex], textContent: e.target.value };
+                                        updateBlock(i, { cards: updatedCards });
+                                      }}
+                                      placeholder="textContent (required)"
+                                    />
+                                    <input 
+                                      className="w-full border rounded px-2 py-1 text-xs mb-1" 
+                                      value={card.textTop || ''} 
+                                      onChange={(e) => {
+                                        const currentCards = (b as any).cards || [];
+                                        const updatedCards = [...currentCards];
+                                        updatedCards[cardIndex] = { ...updatedCards[cardIndex], textTop: e.target.value };
+                                        updateBlock(i, { cards: updatedCards });
+                                      }}
+                                      placeholder="textTop (optional)"
+                                    />
+                                    <input 
+                                      className="w-full border rounded px-2 py-1 text-xs mb-1" 
+                                      value={card.textBottom || ''} 
+                                      onChange={(e) => {
+                                        const currentCards = (b as any).cards || [];
+                                        const updatedCards = [...currentCards];
+                                        updatedCards[cardIndex] = { ...updatedCards[cardIndex], textBottom: e.target.value };
+                                        updateBlock(i, { cards: updatedCards });
+                                      }}
+                                      placeholder="textBottom (optional)"
+                                    />
+                                    <input 
+                                      className="w-full border rounded px-2 py-1 text-xs mb-1" 
+                                      value={card.bgColor || ''} 
+                                      onChange={(e) => {
+                                        const currentCards = (b as any).cards || [];
+                                        const updatedCards = [...currentCards];
+                                        updatedCards[cardIndex] = { ...updatedCards[cardIndex], bgColor: e.target.value };
+                                        updateBlock(i, { cards: updatedCards });
+                                      }}
+                                      placeholder="bgColor (optional, e.g. #ffffff)"
+                                    />
+                                    <input 
+                                      className="w-full border rounded px-2 py-1 text-xs" 
+                                      value={card.imageUrl || ''} 
+                                      onChange={(e) => {
+                                        const currentCards = (b as any).cards || [];
+                                        const updatedCards = [...currentCards];
+                                        updatedCards[cardIndex] = { ...updatedCards[cardIndex], imageUrl: e.target.value };
+                                        updateBlock(i, { cards: updatedCards });
+                                      }}
+                                      placeholder="imageUrl (optional)"
+                                    />
+                                    {cardIndex < ((b as any).cards || []).length - 1 && (
+                                      <div className="flex gap-1 mt-1">
+                                        <button
+                                          onClick={() => {
+                                            const currentCards = (b as any).cards || [];
+                                            const updatedCards = [...currentCards];
+                                            [updatedCards[cardIndex], updatedCards[cardIndex + 1]] = [updatedCards[cardIndex + 1], updatedCards[cardIndex]];
+                                            updateBlock(i, { cards: updatedCards });
+                                          }}
+                                          className="text-xs px-1 py-0.5 bg-gray-200 text-gray-700 rounded hover:bg-gray-300"
+                                        >
+                                          ↓
+                                        </button>
+                                        {cardIndex > 0 && (
+                                          <button
+                                            onClick={() => {
+                                              const currentCards = (b as any).cards || [];
+                                              const updatedCards = [...currentCards];
+                                              [updatedCards[cardIndex], updatedCards[cardIndex - 1]] = [updatedCards[cardIndex - 1], updatedCards[cardIndex]];
+                                              updateBlock(i, { cards: updatedCards });
+                                            }}
+                                            className="text-xs px-1 py-0.5 bg-gray-200 text-gray-700 rounded hover:bg-gray-300"
+                                          >
+                                            ↑
+                                          </button>
+                                        )}
+                                      </div>
+                                    )}
+                                  </div>
+                                ))}
+                                {(!(b as any).cards || (b as any).cards.length === 0) && (
+                                  <div className="text-xs text-gray-500 italic">No cards defined. Click "Add Card" to add one.</div>
+                                )}
+                              </div>
+                              
                               <select className="w-full border rounded px-2 py-1" value={b.textColor || ''} onChange={(e)=>updateBlock(i,{ textColor: e.target.value as any })}>
                                 <option value="">auto</option>
                                 <option value="white">white</option>
