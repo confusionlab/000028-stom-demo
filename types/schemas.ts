@@ -18,10 +18,20 @@ export const aiResponseConfigSchema = z.object({
 
 /**
  * Base Block Schema (shared properties)
+ * V1: Legacy schema (no key/displayName)
  */
 const baseBlockSchema = z.object({
   type: z.string(),
   textColor: z.enum(['white', 'black']).optional().describe('Override text color for this block (defaults to automatic based on background)'),
+});
+
+/**
+ * Base Block Schema V2 (with key and displayName)
+ * Used for refactored FlowMap structure
+ */
+const baseBlockSchemaV2 = baseBlockSchema.extend({
+  key: z.string().describe('Auto-generated unique ID (UUID, ULID, or sequential) - immutable once created'),
+  displayName: z.string().optional().describe('UI display name (can change) - optional, for authoring convenience'),
 });
 
 /**
@@ -187,6 +197,17 @@ export const flowNodeSchema = z.object({
 });
 
 /**
+ * Flow Node Schema V2 (with key and displayName)
+ * Used for refactored FlowMap structure
+ */
+export const flowNodeSchemaV2 = z.object({
+  key: z.string().describe('Immutable stable key in flow-map'),
+  displayName: z.string().optional().describe('UI display name (can change)'),
+  blocks: z.array(z.any()).describe('Array of BlockDef blocks to execute in this node'),
+  next: transitionSchema.describe('Transition definition for what happens after blocks execute'),
+});
+
+/**
  * Page Schema
  */
 export const pageSchema = z.object({
@@ -302,4 +323,302 @@ export type Page = z.infer<typeof pageSchema>;
 export type SessionMetadata = z.infer<typeof sessionMetadataSchema>;
 export type EditorState = z.infer<typeof editorStateSchema>;
 export type SessionData = z.infer<typeof sessionDataSchema>;
+
+// ============================================================================
+// V2 Refactored Schemas (Flow History + Flow Map separation)
+// ============================================================================
+
+/**
+ * Data Source Type
+ */
+export const dataSourceSchema = z.enum(['user', 'ai', 'system', 'runtime']);
+
+/**
+ * Data Type
+ */
+export const dataTypeSchema = z.enum(['string', 'number', 'boolean', 'json', 'file', 'ref']);
+
+/**
+ * Data Item Schema (stored in flowHistory)
+ */
+export const dataItemSchema = z.object({
+  name: z.string().describe('Data name'),
+  value: z.unknown().describe('Data value (string | number | boolean | object | file ref)'),
+  type: dataTypeSchema.describe('Required logical type'),
+  source: dataSourceSchema.describe('Source of the data'),
+  createdAt: z.string().describe('ISO timestamp'),
+  sensitive: z.boolean().optional().describe('Marks PII/sensitive data'),
+  tags: z.array(z.string()).optional().describe('For categorization/filtering'),
+});
+
+/**
+ * Block Type Schema
+ */
+export const blockTypeSchema = z.enum([
+  'heading',
+  'text',
+  'text-input',
+  'card-stack',
+  'select-card-stack',
+  'background',
+  'ai-process',
+  'ai-branch',
+  'page',
+]);
+
+/**
+ * Data Definition Schema (declared in flowMap)
+ */
+export const dataDefSchema = z.object({
+  name: z.string(),
+  type: dataTypeSchema,
+  from: dataSourceSchema,
+  required: z.boolean().optional(),
+  many: z.boolean().optional().describe('Block may produce multiple items under the same name'),
+  sensitive: z.boolean().optional().describe('Default sensitive flag for this data name'),
+  description: z.string().optional(),
+  validation: z.object({
+    schema: z.unknown().optional().describe('JSON Schema for validation'),
+    min: z.number().optional(),
+    max: z.number().optional(),
+    pattern: z.string().optional(),
+  }).optional(),
+});
+
+/**
+ * Block Definition Schemas V2 (for flowMap)
+ * Each block type extends baseBlockSchemaV2 and includes key/displayName
+ */
+export const headingBlockSchemaV2 = baseBlockSchemaV2.extend({
+  type: z.literal('heading'),
+  topText: z.string().describe('Small text displayed above the main heading'),
+  mainText: z.string().describe('Large main heading text'),
+  dataDefs: z.array(dataDefSchema).optional(),
+  exports: z.array(z.object({
+    internal: z.string(),
+    public: z.string(),
+  })).optional(),
+  schemaVersion: z.string().optional(),
+});
+
+export const textBlockSchemaV2 = baseBlockSchemaV2.extend({
+  type: z.literal('text'),
+  content: z.string().optional().describe('Static markdown content to display (use either content or data, not both)'),
+  data: z.string().optional().describe('Key in data object to display instead of static content'),
+  dataDefs: z.array(dataDefSchema).optional(),
+  exports: z.array(z.object({
+    internal: z.string(),
+    public: z.string(),
+  })).optional(),
+  schemaVersion: z.string().optional(),
+});
+
+export const textInputBlockSchemaV2 = baseBlockSchemaV2.extend({
+  type: z.literal('text-input'),
+  prompt: z.string().describe('Question or prompt displayed to the user'),
+  inputType: z.enum(['bullet-points', 'paragraph']).describe('Type of input field'),
+  data: z.string().describe('Key in data object where user input will be stored'),
+  dataFormat: z.enum(['text', 'array', 'kv']).optional().describe('Format to store data: text (plain text), array (array of lines), kv (key-value pairs)'),
+  dataDefs: z.array(dataDefSchema).optional(),
+  exports: z.array(z.object({
+    internal: z.string(),
+    public: z.string(),
+  })).optional(),
+  schemaVersion: z.string().optional(),
+});
+
+export const cardStackBlockSchemaV2 = baseBlockSchemaV2.extend({
+  type: z.literal('card-stack'),
+  data: z.string().describe('Key in data object containing array of card objects'),
+  topText: z.string().optional().describe('Optional text to display at top of each card'),
+  bottomText: z.string().optional().describe('Optional text to display at bottom of each card'),
+  dataDefs: z.array(dataDefSchema).optional(),
+  exports: z.array(z.object({
+    internal: z.string(),
+    public: z.string(),
+  })).optional(),
+  schemaVersion: z.string().optional(),
+});
+
+export const selectCardStackBlockSchemaV2 = baseBlockSchemaV2.extend({
+  type: z.literal('select-card-stack'),
+  prompt: z.string().optional().describe('Optional prompt text displayed above the card stack'),
+  data: z.string().describe('Key in data object containing array of available card objects'),
+  dataWrite: z.string().optional().describe('Key to write selected cards to (defaults to data if not specified)'),
+  topText: z.string().optional().describe('Optional text to display at top of each card'),
+  bottomText: z.string().optional().describe('Optional text to display at bottom of each card'),
+  selectType: z.enum(['single-select', 'multi-select']).optional().describe('Selection mode: single-select (submit immediately) or multi-select (requires Enter/Cmd+Enter)'),
+  limit: z.number().int().positive().optional().describe('Maximum number of cards that can be selected (for multi-select only)'),
+  dataDefs: z.array(dataDefSchema).optional(),
+  exports: z.array(z.object({
+    internal: z.string(),
+    public: z.string(),
+  })).optional(),
+  schemaVersion: z.string().optional(),
+});
+
+export const backgroundBlockSchemaV2 = baseBlockSchemaV2.extend({
+  type: z.literal('background'),
+  color: z.string().optional().describe('Background color (CSS color value, e.g., "#ffffff", "rgb(255, 255, 255)")'),
+  image: z.string().optional().describe('Path to background image (relative to public folder)'),
+  dataDefs: z.array(dataDefSchema).optional(),
+  exports: z.array(z.object({
+    internal: z.string(),
+    public: z.string(),
+  })).optional(),
+  schemaVersion: z.string().optional(),
+});
+
+export const aiProcessBlockSchemaV2 = baseBlockSchemaV2.extend({
+  type: z.literal('ai-process'),
+  prompt: z.string().describe('Prompt template for AI processing (can include ${variable} references)'),
+  dataRead: z.string().describe('Variable name to read input data from'),
+  dataWrite: z.string().describe('Variable name to write AI output to (auto-created if not exists)'),
+  outputType: z.enum(['text', 'json']).default('text').describe('Type of output expected from AI'),
+  dataDefs: z.array(dataDefSchema).optional(),
+  exports: z.array(z.object({
+    internal: z.string(),
+    public: z.string(),
+  })).optional(),
+  schemaVersion: z.string().optional(),
+});
+
+export const aiBranchBlockSchemaV2 = baseBlockSchemaV2.extend({
+  type: z.literal('ai-branch'),
+  prompt: z.string().describe('Classification prompt for AI'),
+  dataRead: z.string().describe('Variable name to read input data from'),
+  dataWrite: z.string().describe('Variable name to store classification result'),
+  options: z.array(z.string()).describe('Possible classification values (e.g., ["positive", "negative", "neutral"])'),
+  dataDefs: z.array(dataDefSchema).optional(),
+  exports: z.array(z.object({
+    internal: z.string(),
+    public: z.string(),
+  })).optional(),
+  schemaVersion: z.string().optional(),
+});
+
+export const pageBlockSchemaV2 = baseBlockSchemaV2.extend({
+  type: z.literal('page'),
+  pageId: z.string().describe('Unique identifier for the page'),
+  action: z.enum(['create', 'update', 'display']).describe('Action to perform on the page'),
+  title: z.string().optional().describe('Page title (for create/update)'),
+  content: z.string().optional().describe('Page content (for create/update, can include ${variable} references)'),
+  aiEditable: z.boolean().default(true).describe('Whether AI can edit this page'),
+  dataDefs: z.array(dataDefSchema).optional(),
+  exports: z.array(z.object({
+    internal: z.string(),
+    public: z.string(),
+  })).optional(),
+  schemaVersion: z.string().optional(),
+});
+
+/**
+ * Block Definition Schema V2 (discriminated union of all block types)
+ */
+export const blockDefSchemaV2 = z.discriminatedUnion('type', [
+  headingBlockSchemaV2,
+  textBlockSchemaV2,
+  textInputBlockSchemaV2,
+  cardStackBlockSchemaV2,
+  selectCardStackBlockSchemaV2,
+  backgroundBlockSchemaV2,
+  aiProcessBlockSchemaV2,
+  aiBranchBlockSchemaV2,
+  pageBlockSchemaV2,
+]);
+
+/**
+ * Node Definition Schema V2 (for flowMap)
+ */
+export const nodeDefSchemaV2 = z.object({
+  key: z.string().describe('Immutable stable key in flow-map'),
+  displayName: z.string().optional().describe('UI display name (can change)'),
+  blocks: z.array(blockDefSchemaV2).describe('Ordered array of blocks (executed linearly)'),
+  next: transitionSchema.describe('Transition to next node (handles branching/loops)'),
+});
+
+/**
+ * Flow Map Schema V2
+ */
+export const flowMapSchemaV2 = z.object({
+  version: z.string().describe('Semver for map schema'),
+  hash: z.string().describe('Content hash for integrity'),
+  start: z.string().describe('Starting node key'),
+  nodes: z.record(nodeDefSchemaV2).describe('Dictionary of nodes by key'),
+});
+
+/**
+ * Flow History Entry Schema V2
+ */
+export const flowHistoryEntrySchemaV2 = z.object({
+  instanceId: z.string().describe('Unique id for this execution (UUID v4 or ULID)'),
+  historySeq: z.number().describe('Monotonic sequence for ordering'),
+  blockKey: z.string().describe('References BlockDef.key'),
+  type: blockTypeSchema,
+  startedAt: z.string().describe('ISO timestamp'),
+  endedAt: z.string().optional(),
+  status: z.enum(['completed', 'skipped', 'error', 'in_progress']),
+  loopContextId: z.string().optional().describe('Correlates iterations'),
+  iteration: z.number().optional().describe('Monotonically increasing within a loop context'),
+  parentInstanceId: z.string().optional().describe('e.g., loop or caller block instance'),
+  retryOf: z.string().optional().describe('If retry, instanceId of original attempt'),
+  retryIndex: z.number().optional().describe('Attempt number (0-indexed)'),
+  decision: z.object({
+    condition: z.string().optional().describe('Original expression'),
+    conditionHash: z.string().optional().describe('Normalized hash for dedup'),
+    evaluatedExpression: z.string().optional().describe('Resolved expression with values'),
+    variableBindings: z.record(z.unknown()).optional().describe('Snapshot of variables used'),
+    result: z.boolean().optional(),
+    branch: z.string().optional(),
+  }).optional(),
+  data: z.array(dataItemSchema).describe('Per-instance data'),
+  aiMetadata: z.object({
+    model: z.string(),
+    temperature: z.number().optional(),
+    topP: z.number().optional(),
+    seed: z.union([z.number(), z.null()]).optional(),
+    tokensUsed: z.number().optional(),
+    responseId: z.string().optional(),
+    toolCalls: z.array(z.object({
+      name: z.string(),
+      arguments: z.unknown(),
+    })).optional(),
+  }).optional().describe('For AI blocks'),
+  error: z.object({
+    message: z.string(),
+    code: z.string().optional(),
+    stack: z.string().optional(),
+  }).nullable().optional(),
+  displaySnapshot: z.record(z.unknown()).describe('REQUIRED: Snapshot of displayed content for perfect restoration'),
+  prevHash: z.string().optional().describe('Hash of previous entry (tamper-evident chain)'),
+  hash: z.string().optional().describe('Hash of this entry'),
+});
+
+/**
+ * Session Document Schema V2
+ */
+export const sessionDocumentSchemaV2 = z.object({
+  id: z.string(),
+  version: z.number().describe('Document format version (bump to 2 for this refactor)'),
+  schemaVersion: z.string().describe('Semantic version for schema evolution'),
+  sessionId: z.string().optional().describe('Runtime session identifier'),
+  userId: z.string().optional().describe('User identifier'),
+  createdAt: z.string().describe('ISO timestamp'),
+  updatedAt: z.string().optional(),
+  flowMap: flowMapSchemaV2,
+  flowHistory: z.array(flowHistoryEntrySchemaV2),
+  metadata: z.record(z.unknown()).optional(),
+});
+
+// Export inferred types
+export type DataSource = z.infer<typeof dataSourceSchema>;
+export type DataType = z.infer<typeof dataTypeSchema>;
+export type DataItem = z.infer<typeof dataItemSchema>;
+export type BlockType = z.infer<typeof blockTypeSchema>;
+export type DataDef = z.infer<typeof dataDefSchema>;
+export type BlockDef = z.infer<typeof blockDefSchemaV2>;
+export type NodeDef = z.infer<typeof nodeDefSchemaV2>;
+export type FlowMap = z.infer<typeof flowMapSchemaV2>;
+export type FlowHistoryEntry = z.infer<typeof flowHistoryEntrySchemaV2>;
+export type SessionDocument = z.infer<typeof sessionDocumentSchemaV2>;
 

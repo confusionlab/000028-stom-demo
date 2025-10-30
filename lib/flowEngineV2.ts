@@ -1,0 +1,602 @@
+/**
+ * Flow Engine V2 - Works with SessionDocument (FlowMap + FlowHistory)
+ * 
+ * This is a new engine that uses the refactored data model:
+ * - flowMap: Immutable blueprint (nodes with blocks that have keys)
+ * - flowHistory: Append-only log of executed block instances
+ * - Writes history entries immediately as blocks execute
+ * - Uses block keys instead of nodeId:blockIndex
+ */
+
+import { SessionDocument, FlowMap, FlowHistoryEntry, BlockDef, NodeDef, BlockType, DataItem } from '../types/schemas';
+import { generateInstanceId, generateHistorySeq, generateLoopContextId } from './idGenerator';
+import { evaluateCondition } from './conditionEvaluator';
+import { interpolateVariables } from './variableInterpolation';
+import { requiresUserInput as blockRequiresInput } from './blockMetadata';
+import { asyncAIService, VariableStatus, AITask } from './asyncAIService';
+
+export interface FlowEngineV2State {
+  currentNodeKey: string; // node key in flowMap
+  currentBlockIndex: number; // index within current node's blocks array
+  callStack: string[]; // node keys for return transitions
+  loopStates: Record<string, { iterations: number; targetNodeKey: string; loopContextId: string }>;
+  variables: Record<string, VariableStatus>; // Runtime variables (for backward compatibility during transition)
+}
+
+export interface FlowEngineV2Result {
+  historyEntry: FlowHistoryEntry | null; // The entry that was just written
+  nextNodeKey: string | null;
+  needsInput: boolean;
+  waiting?: boolean;
+  waitingOn?: string[];
+}
+
+export class FlowEngineV2 {
+  private sessionDocument: SessionDocument;
+  private flowMap: FlowMap;
+  private state: FlowEngineV2State;
+  private aiSubscriptions: Map<string, () => void> = new Map();
+  private onHistoryEntryAdded?: (entry: FlowHistoryEntry) => void;
+
+  constructor(sessionDocument: SessionDocument, onHistoryEntryAdded?: (entry: FlowHistoryEntry) => void) {
+    this.sessionDocument = sessionDocument;
+    this.flowMap = sessionDocument.flowMap;
+    this.onHistoryEntryAdded = onHistoryEntryAdded;
+    
+    // Initialize state from flowHistory (find last in_progress or resume from last completed)
+    const lastEntry = this.findLastEntry();
+    if (lastEntry && lastEntry.status === 'in_progress') {
+      // Resume from in_progress block
+      this.state = this.reconstructStateFromHistory(lastEntry);
+    } else {
+      // Start fresh or resume from start
+      this.state = {
+        currentNodeKey: this.flowMap.start,
+        currentBlockIndex: 0,
+        callStack: [],
+        loopStates: {},
+        variables: this.extractVariablesFromHistory(),
+      };
+    }
+  }
+
+  /**
+   * Find the last entry in flowHistory
+   */
+  private findLastEntry(): FlowHistoryEntry | null {
+    if (this.sessionDocument.flowHistory.length === 0) return null;
+    // Sort by historySeq to find the latest
+    const sorted = [...this.sessionDocument.flowHistory].sort((a, b) => a.historySeq - b.historySeq);
+    return sorted[sorted.length - 1];
+  }
+
+  /**
+   * Reconstruct state from a history entry
+   */
+  private reconstructStateFromHistory(entry: FlowHistoryEntry): FlowEngineV2State {
+    // Find the node that contains this block
+    const nodeKey = this.findNodeKeyForBlock(entry.blockKey);
+    if (!nodeKey) {
+      throw new Error(`Cannot find node for block key: ${entry.blockKey}`);
+    }
+
+    // Find block index within node
+    const node = this.flowMap.nodes[nodeKey];
+    const blockIndex = node.blocks.findIndex(b => b.key === entry.blockKey);
+    if (blockIndex === -1) {
+      throw new Error(`Cannot find block index for block key: ${entry.blockKey}`);
+    }
+
+    return {
+      currentNodeKey: nodeKey,
+      currentBlockIndex: blockIndex,
+      callStack: [], // TODO: Extract from history if stored
+      loopStates: {}, // TODO: Extract from history if stored
+      variables: this.extractVariablesFromHistory(),
+    };
+  }
+
+  /**
+   * Find node key that contains a block key
+   */
+  private findNodeKeyForBlock(blockKey: string): string | null {
+    for (const [nodeKey, node] of Object.entries(this.flowMap.nodes)) {
+      if (node.blocks.some(b => b.key === blockKey)) {
+        return nodeKey;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Extract variables from flowHistory data items
+   */
+  private extractVariablesFromHistory(): Record<string, VariableStatus> {
+    const variables: Record<string, VariableStatus> = {};
+    
+    // Aggregate latest values from history
+    const latestValues = new Map<string, any>();
+    for (const entry of this.sessionDocument.flowHistory) {
+      for (const dataItem of entry.data) {
+        if (dataItem.source === 'user' || dataItem.source === 'ai') {
+          latestValues.set(dataItem.name, dataItem.value);
+        }
+      }
+    }
+    
+    // Convert to VariableStatus format
+    for (const [name, value] of latestValues) {
+      variables[name] = {
+        value,
+        status: 'ready',
+      };
+    }
+    
+    return variables;
+  }
+
+  /**
+   * Execute current block and write to flowHistory immediately
+   */
+  async executeCurrentBlock(): Promise<FlowEngineV2Result> {
+    const node = this.flowMap.nodes[this.state.currentNodeKey];
+    if (!node) {
+      throw new Error(`Node not found: ${this.state.currentNodeKey}`);
+    }
+
+    if (this.state.currentBlockIndex >= node.blocks.length) {
+      // All blocks processed, evaluate transition
+      return this.handleTransition(node);
+    }
+
+    const block = node.blocks[this.state.currentBlockIndex];
+    
+    // Create history entry immediately (write-first approach)
+    const historyEntry = await this.createHistoryEntry(block, 'in_progress');
+    
+    // Execute block logic
+    if (blockRequiresInput(block)) {
+      // Input block - wait for user input
+      // History entry already created with in_progress status
+      this.appendHistoryEntry(historyEntry);
+      return {
+        historyEntry,
+        nextNodeKey: this.state.currentNodeKey, // Stay on same node
+        needsInput: true,
+      };
+    }
+
+    // Non-input block - execute immediately
+    try {
+      await this.executeBlockLogic(block, historyEntry);
+      
+      // Update history entry to completed
+      historyEntry.status = 'completed';
+      historyEntry.endedAt = new Date().toISOString();
+      
+      this.appendHistoryEntry(historyEntry);
+      
+      // Move to next block
+      this.state.currentBlockIndex++;
+      
+      return {
+        historyEntry,
+        nextNodeKey: this.state.currentNodeKey,
+        needsInput: false,
+      };
+    } catch (error: any) {
+      // Update history entry to error
+      historyEntry.status = 'error';
+      historyEntry.endedAt = new Date().toISOString();
+      historyEntry.error = {
+        message: error.message || String(error),
+        code: error.code,
+        stack: error.stack,
+      };
+      
+      this.appendHistoryEntry(historyEntry);
+      
+      return {
+        historyEntry,
+        nextNodeKey: null,
+        needsInput: false,
+      };
+    }
+  }
+
+  /**
+   * Complete an input block (call when user submits input)
+   */
+  async completeInputBlock(blockKey: string, userResponse: string): Promise<FlowEngineV2Result> {
+    // Find the last in_progress entry for this block
+    const lastEntry = this.findLastInProgressEntry(blockKey);
+    if (!lastEntry) {
+      throw new Error(`No in_progress entry found for block: ${blockKey}`);
+    }
+
+    // Update entry to completed
+    lastEntry.status = 'completed';
+    lastEntry.endedAt = new Date().toISOString();
+    
+    // Update displaySnapshot with response
+    lastEntry.displaySnapshot.response = userResponse;
+    
+    // Add data item for user response
+    const block = this.findBlockByKey(blockKey);
+    if (block && 'data' in block) {
+      lastEntry.data.push({
+        name: block.data as string,
+        value: userResponse,
+        type: 'string',
+        source: 'user',
+        createdAt: new Date().toISOString(),
+      });
+      
+      // Update runtime variables
+      this.state.variables[block.data as string] = {
+        value: userResponse,
+        status: 'ready',
+      };
+    }
+
+    // Find the node containing this block and move to next
+    const nodeKey = this.findNodeKeyForBlock(blockKey);
+    if (nodeKey) {
+      const node = this.flowMap.nodes[nodeKey];
+      const blockIndex = node.blocks.findIndex(b => b.key === blockKey);
+      this.state.currentNodeKey = nodeKey;
+      this.state.currentBlockIndex = blockIndex + 1;
+    }
+
+    return {
+      historyEntry: lastEntry,
+      nextNodeKey: this.state.currentNodeKey,
+      needsInput: false,
+    };
+  }
+
+  /**
+   * Create a history entry for a block
+   */
+  private async createHistoryEntry(
+    block: BlockDef,
+    status: 'in_progress' | 'completed' | 'error' | 'skipped'
+  ): Promise<FlowHistoryEntry> {
+    const instanceId = generateInstanceId();
+    const historySeq = generateHistorySeq();
+    const now = new Date().toISOString();
+    
+    // Create display snapshot
+    const displaySnapshot = this.createDisplaySnapshot(block, status === 'in_progress');
+    
+    // Extract data items
+    const dataItems = this.extractDataItems(block);
+    
+    const entry: FlowHistoryEntry = {
+      instanceId,
+      historySeq,
+      blockKey: block.key,
+      type: block.type as BlockType,
+      startedAt: now,
+      status,
+      data: dataItems,
+      displaySnapshot,
+    };
+    
+    return entry;
+  }
+
+  /**
+   * Create display snapshot for a block
+   */
+  private createDisplaySnapshot(block: BlockDef, inProgress: boolean): Record<string, unknown> {
+    const snapshot: Record<string, unknown> = {};
+    const variables = this.state.variables;
+    
+    switch (block.type) {
+      case 'text-input':
+        snapshot.prompt = interpolateVariables(block.prompt || '', variables);
+        if (!inProgress) {
+          // Completed - include response if available
+          if ('data' in block && block.data) {
+            snapshot.response = variables[block.data as string] || '';
+          }
+        }
+        break;
+        
+      case 'heading':
+        snapshot.topText = interpolateVariables(block.topText || '', variables);
+        snapshot.renderedContent = interpolateVariables(block.mainText || '', variables);
+        break;
+        
+      case 'text':
+        if (block.content) {
+          snapshot.renderedContent = interpolateVariables(block.content, variables);
+        } else if (block.data) {
+          snapshot.renderedContent = variables[block.data] || '';
+        }
+        break;
+        
+      case 'background':
+        snapshot.color = block.color;
+        snapshot.image = block.image;
+        break;
+        
+      case 'ai-process':
+      case 'ai-branch':
+        snapshot.prompt = interpolateVariables(block.prompt || '', variables);
+        if (!inProgress && 'dataWrite' in block) {
+          snapshot.response = variables[block.dataWrite as string] || '';
+        }
+        break;
+        
+      case 'card-stack':
+      case 'select-card-stack':
+        if (block.data) {
+          snapshot.data = variables[block.data] || [];
+        }
+        if ('prompt' in block && block.prompt) {
+          snapshot.prompt = interpolateVariables(block.prompt, variables);
+        }
+        break;
+        
+      case 'page':
+        snapshot.pageId = block.pageId;
+        snapshot.action = block.action;
+        break;
+    }
+    
+    return snapshot;
+  }
+
+  /**
+   * Extract data items from block
+   */
+  private extractDataItems(block: BlockDef): DataItem[] {
+    const items: DataItem[] = [];
+    const variables = this.state.variables;
+    
+    if ('data' in block && typeof block.data === 'string') {
+      const value = variables[block.data];
+      if (value !== undefined) {
+        items.push({
+          name: block.data,
+          value,
+          type: this.inferDataType(value),
+          source: this.inferDataSource(block.type),
+          createdAt: new Date().toISOString(),
+        });
+      }
+    }
+    
+    return items;
+  }
+
+  /**
+   * Execute block logic (non-input blocks)
+   */
+  private async executeBlockLogic(block: BlockDef, historyEntry: FlowHistoryEntry): Promise<void> {
+    switch (block.type) {
+      case 'ai-process':
+        await this.processAIBlock(block, historyEntry);
+        break;
+      case 'ai-branch':
+        await this.processAIBranchBlock(block, historyEntry);
+        break;
+      // Other block types don't need async processing
+      default:
+        break;
+    }
+  }
+
+  /**
+   * Process AI block
+   */
+  private async processAIBlock(block: BlockDef, historyEntry: FlowHistoryEntry): Promise<void> {
+    if (block.type !== 'ai-process') return;
+    
+    const inputData = this.state.variables[block.dataRead];
+    if (!inputData || inputData.status !== 'ready') {
+      throw new Error(`Variable ${block.dataRead} not ready for AI processing`);
+    }
+
+    // Set output variable as pending
+    this.setVariablePending(block.dataWrite);
+    
+    // TODO: Integrate with asyncAIService
+    // For now, this is a placeholder
+    // The actual AI processing should update the history entry when complete
+  }
+
+  /**
+   * Process AI branch block
+   */
+  private async processAIBranchBlock(block: BlockDef, historyEntry: FlowHistoryEntry): Promise<void> {
+    if (block.type !== 'ai-branch') return;
+    
+    // Similar to processAIBlock
+    // TODO: Implement AI branch logic
+  }
+
+  /**
+   * Handle transition to next node
+   */
+  private handleTransition(node: NodeDef): FlowEngineV2Result {
+    const transition = node.next;
+    
+    switch (transition.type) {
+      case 'jump':
+        this.state.currentNodeKey = transition.target;
+        this.state.currentBlockIndex = 0;
+        return {
+          historyEntry: null,
+          nextNodeKey: transition.target,
+          needsInput: false,
+        };
+        
+      case 'conditional':
+        const result = this.evaluateConditionalTransition(transition);
+        this.state.currentNodeKey = result;
+        this.state.currentBlockIndex = 0;
+        return {
+          historyEntry: null,
+          nextNodeKey: result,
+          needsInput: false,
+        };
+        
+      case 'loop':
+        return this.handleLoopTransition(transition);
+        
+      case 'return':
+        if (this.state.callStack.length === 0) {
+          throw new Error('Cannot return: call stack is empty');
+        }
+        const returnNode = this.state.callStack.pop()!;
+        this.state.currentNodeKey = returnNode;
+        this.state.currentBlockIndex = 0;
+        return {
+          historyEntry: null,
+          nextNodeKey: returnNode,
+          needsInput: false,
+        };
+        
+      case 'end':
+        return {
+          historyEntry: null,
+          nextNodeKey: null,
+          needsInput: false,
+        };
+    }
+  }
+
+  /**
+   * Evaluate conditional transition
+   */
+  private evaluateConditionalTransition(transition: any): string {
+    for (const condition of transition.conditions) {
+      const result = evaluateCondition(condition.check, this.state.variables);
+      if (result) {
+        return condition.target;
+      }
+    }
+    return transition.default || null;
+  }
+
+  /**
+   * Handle loop transition
+   */
+  private handleLoopTransition(transition: any): FlowEngineV2Result {
+    const loopKey = `${this.state.currentNodeKey}_${transition.target}`;
+    let loopState = this.state.loopStates[loopKey];
+
+    if (!loopState) {
+      // Initialize loop
+      loopState = {
+        iterations: 0,
+        targetNodeKey: transition.target,
+        loopContextId: generateLoopContextId(),
+      };
+      this.state.loopStates[loopKey] = loopState;
+    }
+
+    // Check exit condition
+    const shouldExit = evaluateCondition(transition.exitCondition, this.state.variables);
+    
+    if (shouldExit || loopState.iterations >= transition.maxIterations - 1) {
+      // Exit loop
+      delete this.state.loopStates[loopKey];
+      this.state.currentNodeKey = transition.onExit;
+      this.state.currentBlockIndex = 0;
+      return {
+        historyEntry: null,
+        nextNodeKey: transition.onExit,
+        needsInput: false,
+      };
+    }
+
+    // Continue loop
+    loopState.iterations++;
+    this.state.currentNodeKey = transition.target;
+    this.state.currentBlockIndex = 0;
+    return {
+      historyEntry: null,
+      nextNodeKey: transition.target,
+      needsInput: false,
+    };
+  }
+
+  /**
+   * Helper methods
+   */
+  private setVariablePending(key: string, aiTask?: AITask): void {
+    this.state.variables[key] = {
+      value: null,
+      status: 'pending',
+      aiTask,
+    };
+  }
+
+  private setVariableReady(key: string, value: any): void {
+    this.state.variables[key] = {
+      value,
+      status: 'ready',
+    };
+  }
+
+  private findBlockByKey(blockKey: string): BlockDef | null {
+    for (const node of Object.values(this.flowMap.nodes)) {
+      const block = node.blocks.find(b => b.key === blockKey);
+      if (block) return block;
+    }
+    return null;
+  }
+
+  private findLastInProgressEntry(blockKey: string): FlowHistoryEntry | null {
+    for (let i = this.sessionDocument.flowHistory.length - 1; i >= 0; i--) {
+      const entry = this.sessionDocument.flowHistory[i];
+      if (entry.blockKey === blockKey && entry.status === 'in_progress') {
+        return entry;
+      }
+    }
+    return null;
+  }
+
+  private inferDataType(value: unknown): 'string' | 'number' | 'boolean' | 'json' | 'file' | 'ref' {
+    if (typeof value === 'string') return 'string';
+    if (typeof value === 'number') return 'number';
+    if (typeof value === 'boolean') return 'boolean';
+    if (Array.isArray(value) || (typeof value === 'object' && value !== null)) return 'json';
+    return 'string';
+  }
+
+  private inferDataSource(blockType: string): 'user' | 'ai' | 'system' | 'runtime' {
+    if (blockType === 'text-input' || blockType === 'select-card-stack') return 'user';
+    if (blockType === 'ai-process' || blockType === 'ai-branch') return 'ai';
+    return 'system';
+  }
+
+  /**
+   * Append history entry (and notify callback)
+   */
+  private appendHistoryEntry(entry: FlowHistoryEntry): void {
+    this.sessionDocument.flowHistory.push(entry);
+    if (this.onHistoryEntryAdded) {
+      this.onHistoryEntryAdded(entry);
+    }
+  }
+
+  /**
+   * Get current session document
+   */
+  getSessionDocument(): SessionDocument {
+    return this.sessionDocument;
+  }
+
+  /**
+   * Get current state
+   */
+  getState(): FlowEngineV2State {
+    return { ...this.state };
+  }
+}
+
