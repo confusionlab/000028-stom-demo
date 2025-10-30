@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useCallback, useMemo, useEffect } from "react";
+import React, { useState, useCallback, useMemo, useEffect, useRef } from "react";
 import ReactFlow, {
   Node,
   Edge,
@@ -14,6 +14,7 @@ import ReactFlow, {
   Panel,
   NodeTypes,
   EdgeTypes,
+  useReactFlow,
 } from "reactflow";
 import "reactflow/dist/style.css";
 import FlowEditorNode from "../../components/FlowEditorNode";
@@ -105,6 +106,7 @@ export default function EditorPage() {
   const [error, setError] = useState<string | null>(null);
   const [templates, setTemplates] = useState<Array<{ id: string; filename: string; name: string }>>([]);
   const [loadingTemplates, setLoadingTemplates] = useState<boolean>(true);
+  const reactFlowInstanceRef = useRef<any>(null);
 
   // Normalize session data to V1 format for editing (convert V2 if needed)
   const normalizedSessionData = useMemo(() => {
@@ -365,6 +367,27 @@ export default function EditorPage() {
 
   const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
+
+  // Zoom to a specific node and select it
+  const zoomToBlock = useCallback((nodeId: string, blockIndex: number) => {
+    // Select the node
+    setSelectedNodeId(nodeId);
+    
+    // Wait a tick for ReactFlow to update, then zoom
+    setTimeout(() => {
+      if (reactFlowInstanceRef.current) {
+        const reactFlowInstance = reactFlowInstanceRef.current;
+        const node = nodes.find(n => n.id === nodeId);
+        if (node) {
+          // Center on the specific node with zoom
+          reactFlowInstance.setCenter(node.position.x, node.position.y, {
+            zoom: 1.5,
+            duration: 300,
+          });
+        }
+      }
+    }, 100);
+  }, [nodes]);
 
   // Define renameNode early using ref pattern to avoid dependency issues
   const renameNodeRef = React.useRef<(oldId: string, newId: string) => void | undefined>(undefined);
@@ -798,6 +821,7 @@ export default function EditorPage() {
         onCopyJSON={copyAsJSON}
         onSetStartNode={setStartNode}
         onDeleteNode={deleteNode}
+        onZoomToBlock={zoomToBlock}
       />
 
       <div className="flex-1 relative">
@@ -814,6 +838,9 @@ export default function EditorPage() {
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
             onConnect={onConnect}
+            onInit={(instance) => {
+              reactFlowInstanceRef.current = instance;
+            }}
             onNodeClick={(_, node) => setSelectedNodeId(node.id)}
             onPaneClick={() => setSelectedNodeId(null)}
             onSelectionChange={({ nodes }) => {
@@ -882,6 +909,7 @@ function ResizableSidebar({
   onCopyJSON,
   onSetStartNode,
   onDeleteNode,
+  onZoomToBlock,
 }: {
   sessionData: SessionData | null;
   selectedNodeId: string | null;
@@ -889,6 +917,7 @@ function ResizableSidebar({
   onCopyJSON: () => void;
   onSetStartNode: (nodeId: string) => void;
   onDeleteNode: (nodeId: string) => void;
+  onZoomToBlock: (nodeId: string, blockIndex: number) => void;
 }) {
   const [width, setWidth] = React.useState<number>(384); // default 24rem
   const [isResizing, setIsResizing] = React.useState(false);
@@ -921,6 +950,7 @@ function ResizableSidebar({
         onCopyJSON={onCopyJSON}
         onSetStartNode={onSetStartNode}
         onDeleteNode={onDeleteNode}
+        onZoomToBlock={onZoomToBlock}
       />
       {/* Resizer Handle */}
       <div

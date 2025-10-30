@@ -12,6 +12,7 @@ interface Props {
   onCopyJSON: () => void;
   onSetStartNode: (nodeId: string) => void;
   onDeleteNode: (nodeId: string) => void;
+  onZoomToBlock?: (nodeId: string, blockIndex: number) => void;
 }
 
 export default function FlowEditorSidebar(props: Props) {
@@ -22,6 +23,7 @@ export default function FlowEditorSidebar(props: Props) {
     onCopyJSON,
     onSetStartNode,
     onDeleteNode,
+    onZoomToBlock,
   } = props;
 
   const [localError, setLocalError] = useState<string | null>(null);
@@ -853,6 +855,7 @@ export default function FlowEditorSidebar(props: Props) {
         isOpen={isVariablesModalOpen}
         onClose={() => setIsVariablesModalOpen(false)}
         variables={blockVariables}
+        onZoomToBlock={onZoomToBlock}
       />
     </div>
   );
