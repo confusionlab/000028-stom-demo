@@ -79,14 +79,14 @@ export const cardStackBlockSchema = baseBlockSchema.extend({
 export const selectCardStackBlockSchema = baseBlockSchema.extend({
   type: z.literal('select-card-stack'),
   prompt: z.string().optional().describe('Optional prompt text displayed above the card stack'),
-  data: z.string().optional().describe('Key in data object containing array of available card objects (legacy - use cards instead)'),
+  data: z.string().optional().describe('Variable name containing array of available card objects (alternative to inline cards)'),
   cards: z.array(z.object({
     textContent: z.string().describe('Main text content of the card'),
     bgColor: z.string().optional().describe('Background color (CSS color value)'),
     textTop: z.string().optional().describe('Optional text to display at top of card'),
     textBottom: z.string().optional().describe('Optional text to display at bottom of card'),
     imageUrl: z.string().optional().describe('Optional image URL for the card'),
-  })).optional().describe('Inline array of card objects (alternative to data)'),
+  })).optional().describe('Inline array of card objects (alternative to data variable)'),
   dataWrite: z.string().optional().describe('Key to write selected cards to (defaults to data if not specified)'),
   topText: z.string().optional().describe('Optional text to display at top of each card'),
   bottomText: z.string().optional().describe('Optional text to display at bottom of each card'),
@@ -451,14 +451,14 @@ export const cardStackBlockSchemaV2 = baseBlockSchemaV2.extend({
 const selectCardStackBlockSchemaV2Base = baseBlockSchemaV2.extend({
   type: z.literal('select-card-stack'),
   prompt: z.string().optional().describe('Optional prompt text displayed above the card stack'),
-  data: z.string().optional().describe('Key in data object containing array of available card objects (legacy - use cards instead)'),
+  data: z.string().optional().describe('Variable name containing array of available card objects (alternative to inline cards)'),
   cards: z.array(z.object({
     textContent: z.string().describe('Main text content of the card'),
     bgColor: z.string().optional().describe('Background color (CSS color value)'),
     textTop: z.string().optional().describe('Optional text to display at top of card'),
     textBottom: z.string().optional().describe('Optional text to display at bottom of card'),
     imageUrl: z.string().optional().describe('Optional image URL for the card'),
-  })).optional().describe('Inline array of card objects (alternative to data)'),
+  })).optional().describe('Inline array of card objects (alternative to data variable)'),
   dataWrite: z.string().optional().describe('Key to write selected cards to (defaults to data if not specified)'),
   topText: z.string().optional().describe('Optional text to display at top of each card'),
   bottomText: z.string().optional().describe('Optional text to display at bottom of each card'),

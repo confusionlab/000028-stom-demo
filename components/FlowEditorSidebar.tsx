@@ -662,8 +662,8 @@ export default function FlowEditorSidebar(props: Props) {
                           {b.type === 'select-card-stack' && (
                             <div className="space-y-2">
                               <input className="w-full border rounded px-2 py-1" value={b.prompt || ''} onChange={(e)=>updateBlock(i,{ prompt: e.target.value })} placeholder="prompt"/>
-                              <input className="w-full border rounded px-2 py-1" value={b.data || ''} onChange={(e)=>updateBlock(i,{ data: e.target.value })} placeholder="data (variable, legacy)"/>
-                              <input className="w-full border rounded px-2 py-1" value={b.dataWrite || ''} onChange={(e)=>updateBlock(i,{ dataWrite: e.target.value })} placeholder="dataWrite (variable)"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.data || ''} onChange={(e)=>updateBlock(i,{ data: e.target.value })} placeholder="data (variable name for dynamic cards)"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.dataWrite || ''} onChange={(e)=>updateBlock(i,{ dataWrite: e.target.value })} placeholder="dataWrite (variable to store selection)"/>
                               <input className="w-full border rounded px-2 py-1" value={b.topText || ''} onChange={(e)=>updateBlock(i,{ topText: e.target.value })} placeholder="topText"/>
                               <input className="w-full border rounded px-2 py-1" value={b.bottomText || ''} onChange={(e)=>updateBlock(i,{ bottomText: e.target.value })} placeholder="bottomText"/>
                               <select className="w-full border rounded px-2 py-1" value={b.selectType || ''} onChange={(e)=>updateBlock(i,{ selectType: (e.target.value || undefined) as any })}>
@@ -676,7 +676,7 @@ export default function FlowEditorSidebar(props: Props) {
                               {/* Cards Editor */}
                               <div className="border-t pt-2 mt-2">
                                 <div className="flex items-center justify-between mb-2">
-                                  <label className="text-xs font-medium">Cards (inline)</label>
+                                  <label className="text-xs font-medium">Cards (inline - hard-coded in flow-map)</label>
                                   <button 
                                     onClick={() => {
                                       const currentCards = (b as any).cards || [];

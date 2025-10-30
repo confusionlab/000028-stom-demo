@@ -38,6 +38,7 @@
         {
           "type": "select-card-stack",
           "prompt": "Select the main problem or challenge you're facing right now:",
+          "data": "",
           "cards": [
             {
               "textContent": "Time Management",
@@ -60,14 +61,14 @@
               "textTop": "Challenge"
             }
           ],
-          "dataWrite": "selected_problem",
+          "dataWrite": "card_selected",
           "topText": "Challenge",
           "bottomText": "Select one",
           "selectType": "single-select"
         },
         {
           "type": "text",
-          "content": "Great choice! Now let's dig deeper into your challenge."
+          "content": "Great choice! Now let's dig deeper into your challenge. Chosen: ${chosen_card}"
         },
         {
           "type": "text-input",
@@ -437,7 +438,7 @@
   "pages": {},
   "metadata": {
     "created": 1704067200000,
-    "updated": 1761805083756,
+    "updated": 1761805462397,
     "currentNode": "intro",
     "callStack": [],
     "loopStates": {},
@@ -450,7 +451,7 @@
         "y": 42
       },
       "select_problem": {
-        "x": 374,
+        "x": 375.57188972004724,
         "y": 258
       },
       "show_analysis": {
