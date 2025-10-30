@@ -219,6 +219,21 @@ export class UnifiedFlowEngine {
   }
 
   /**
+   * Advance block index (for V1 compatibility)
+   */
+  advanceBlockIndex(): void {
+    if (this.isV2) {
+      // V2 doesn't need this - blocks are tracked via historySeq
+      // But we can implement it if needed for backward compatibility
+      console.warn('[UnifiedFlowEngine] advanceBlockIndex called on V2 engine - no-op');
+      return;
+    } else {
+      const engineV1 = this.engine as FlowEngine;
+      engineV1.advanceBlockIndex();
+    }
+  }
+
+  /**
    * Get state (for backward compatibility - use getSessionData instead)
    */
   getState(): any {
