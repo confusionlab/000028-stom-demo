@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useRef, useCallback } from "react";
 import { SessionData, SessionDocument, FlowNode, Block, Transition } from "@/types/schemas";
 import { validateBlock, validateSessionData, formatValidationError, safeValidateSessionData } from "@/types/validation";
+import { generateBlockKey } from '@/lib/idGenerator';
 import VariablesModal from "./VariablesModal";
 
 interface Props {
@@ -30,6 +31,10 @@ export default function FlowEditorSidebar(props: Props) {
   const [isVariablesModalOpen, setIsVariablesModalOpen] = useState(false);
   const [draggedBlockIndex, setDraggedBlockIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+  
+  // Debounce timer for validation
+  const validationTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const pendingUpdateRef = useRef<{ sessionData: SessionDocument } | null>(null);
   const [clipboardBlocks, setClipboardBlocks] = useState<{ blocks: Block[]; action: 'copy' | 'cut' } | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; blockIndex: number } | null>(null);
   const [selectedBlockIndices, setSelectedBlockIndices] = useState<Set<number>>(new Set());
@@ -267,7 +272,7 @@ export default function FlowEditorSidebar(props: Props) {
     setSelectedBlockIndices(new Set());
   }, [selectedNodeId]);
 
-  const updateNode = (updates: Partial<FlowNode>) => {
+  const updateNode = useCallback((updates: Partial<FlowNode>, skipDebounce: boolean = false) => {
     if (!sessionData || !selectedNodeId) return;
     
     // Handle V2 format only
@@ -278,13 +283,39 @@ export default function FlowEditorSidebar(props: Props) {
       if (!nodeDef) return;
       
       const nodeKey = (nodeDef as any).key || selectedNodeId;
+      
+      // If updating blocks, preserve V2 metadata fields (key, displayName, dataDefs, exports, schemaVersion)
+      let processedUpdates = { ...updates };
+      if (updates.blocks) {
+        const originalBlocks = (nodeDef as any).blocks || [];
+        processedUpdates.blocks = updates.blocks.map((updatedBlock: any, index: number) => {
+          const originalBlock = originalBlocks[index];
+          // Preserve V2 metadata fields from original block
+          const preservedFields: any = {};
+          if (originalBlock) {
+            // Block exists - preserve metadata
+            if (originalBlock.key) preservedFields.key = originalBlock.key;
+            if (originalBlock.displayName) preservedFields.displayName = originalBlock.displayName;
+            if (originalBlock.dataDefs) preservedFields.dataDefs = originalBlock.dataDefs;
+            if (originalBlock.exports) preservedFields.exports = originalBlock.exports;
+            if (originalBlock.schemaVersion) preservedFields.schemaVersion = originalBlock.schemaVersion;
+          } else {
+            // New block - ensure it has a key if missing
+            if (!updatedBlock.key) {
+              preservedFields.key = generateBlockKey();
+            }
+          }
+          return { ...updatedBlock, ...preservedFields };
+        });
+      }
+      
       const updatedFlowMap = {
         ...flowMap,
         nodes: {
           ...flowMap.nodes,
           [nodeKey]: {
             ...nodeDef,
-            ...updates,
+            ...processedUpdates,
           },
         },
       };
@@ -295,20 +326,58 @@ export default function FlowEditorSidebar(props: Props) {
         updatedAt: new Date().toISOString(),
       };
       
-      // Validate and update
-      const result = safeValidateSessionData(updated);
-      if (result.success) {
-        onUpdateSessionData(result.data);
-        setLocalError(null);
+      // Store pending update
+      pendingUpdateRef.current = { sessionData: updated };
+      
+      // Update UI immediately (optimistic update)
+      onUpdateSessionData(updated);
+      
+      // Clear existing timeout
+      if (validationTimeoutRef.current) {
+        clearTimeout(validationTimeoutRef.current);
+      }
+      
+      // For immediate actions (like delete, add), validate immediately
+      // For typing (blocks updates), debounce validation
+      if (skipDebounce) {
+        // Validate immediately
+        const result = safeValidateSessionData(updated);
+        if (result.success) {
+          setLocalError(null);
+        } else {
+          setLocalError(formatValidationError(result.error));
+          // Revert to last valid state on validation error
+          if (sessionData) {
+            onUpdateSessionData(sessionData);
+          }
+        }
       } else {
-        setLocalError(formatValidationError(result.error));
+        // Debounce validation (300ms delay)
+        validationTimeoutRef.current = setTimeout(() => {
+          const pending = pendingUpdateRef.current;
+          if (pending) {
+            const result = safeValidateSessionData(pending.sessionData);
+            if (result.success) {
+              setLocalError(null);
+              // Update with validated data to ensure consistency
+              onUpdateSessionData(result.data);
+            } else {
+              setLocalError(formatValidationError(result.error));
+              // Revert to last valid state
+              if (sessionData) {
+                onUpdateSessionData(sessionData);
+              }
+            }
+            pendingUpdateRef.current = null;
+          }
+        }, 300);
       }
       return;
     }
     
     // Should not reach here - V2 format required
     setLocalError('Invalid session format - V2 required');
-  };
+  }, [sessionData, selectedNodeId, onUpdateSessionData]);
 
   const addBlock = (type: Block["type"]) => {
     if (!selectedNode) return;
@@ -324,8 +393,10 @@ export default function FlowEditorSidebar(props: Props) {
       "page": { type: "page", pageId: "page1", action: "create", title: "Title", content: "Content" },
     };
     const block = defaults[type];
-    const valid = validateBlock(block);
-    updateNode({ blocks: [...selectedNode.blocks, valid] });
+    // Add V2 required fields: key
+    const blockWithKey = { ...block, key: generateBlockKey() };
+    const valid = validateBlock(blockWithKey);
+    updateNode({ blocks: [...selectedNode.blocks, valid] }, true); // Immediate validation for add
   };
 
   const autoResizeTextarea = (el: HTMLTextAreaElement | null) => {
@@ -358,11 +429,12 @@ export default function FlowEditorSidebar(props: Props) {
     if (!selectedNode) return;
     const blocks = selectedNode.blocks.slice();
     const updated = { ...blocks[index], ...patch } as Block;
-    // Validate per block
+    // Validate per block (lightweight)
     try {
       const valid = validateBlock(updated);
       blocks[index] = valid;
-      updateNode({ blocks });
+      // Don't debounce typing - let updateNode handle debouncing
+      updateNode({ blocks }, false);
     } catch (e: any) {
       setLocalError(e?.message || "Invalid block");
     }
@@ -371,7 +443,7 @@ export default function FlowEditorSidebar(props: Props) {
   const removeBlock = (index: number) => {
     if (!selectedNode) return;
     const blocks = selectedNode.blocks.filter((_, i) => i !== index);
-    updateNode({ blocks });
+    updateNode({ blocks }, true); // Immediate validation for delete
   };
 
   const reorderBlocks = (fromIndex: number, toIndex: number) => {
@@ -379,7 +451,7 @@ export default function FlowEditorSidebar(props: Props) {
     const blocks = [...selectedNode.blocks];
     const [moved] = blocks.splice(fromIndex, 1);
     blocks.splice(toIndex, 0, moved);
-    updateNode({ blocks });
+    updateNode({ blocks }, true); // Immediate validation for reorder
   };
 
   const handleDragStart = (index: number) => {
@@ -464,7 +536,7 @@ export default function FlowEditorSidebar(props: Props) {
     // Remove all blocks at once to avoid index shifting issues
     const sortedIndices = [...indicesToCut].sort((a, b) => a - b);
     const remainingBlocks = selectedNode.blocks.filter((_, idx) => !sortedIndices.includes(idx));
-    updateNode({ blocks: remainingBlocks });
+    updateNode({ blocks: remainingBlocks }, true); // Immediate validation for cut
     
     setSelectedBlockIndices(new Set());
     setContextMenu(null);
@@ -480,7 +552,7 @@ export default function FlowEditorSidebar(props: Props) {
       blocks.splice(insertIndex + idx, 0, { ...block });
     });
     
-    updateNode({ blocks });
+    updateNode({ blocks }, true); // Immediate validation for paste
     
     if (clipboardBlocks.action === 'cut') {
       setClipboardBlocks(null); // Clear clipboard after paste
@@ -532,7 +604,7 @@ export default function FlowEditorSidebar(props: Props) {
   }, [selectedNode, selectedBlockIndices, clipboardBlocks, copyBlocks, cutBlocks, pasteBlocks]);
 
   const setTransition = (transition: Transition) => {
-    updateNode({ next: transition });
+    updateNode({ next: transition }, true); // Immediate validation for transitions
   };
 
   return (
@@ -659,8 +731,8 @@ export default function FlowEditorSidebar(props: Props) {
                           {/* Simple editors per type */}
                           {b.type === 'heading' && (
                             <div className="space-y-2">
-                              <input className="w-full border rounded px-2 py-1" value={b.topText} onChange={(e)=>updateBlock(i,{ topText: e.target.value })} placeholder="topText"/>
-                              <input className="w-full border rounded px-2 py-1" value={b.mainText} onChange={(e)=>updateBlock(i,{ mainText: e.target.value })} placeholder="mainText"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.topText} onChange={(e)=>updateBlock(i,{ topText: e.target.value })} placeholder="topText" autoComplete="off" data-lpignore="true"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.mainText} onChange={(e)=>updateBlock(i,{ mainText: e.target.value })} placeholder="mainText" autoComplete="off" data-lpignore="true"/>
                               <select className="w-full border rounded px-2 py-1" value={b.textColor || ''} onChange={(e)=>updateBlock(i,{ textColor: e.target.value as any })}>
                                 <option value="">auto</option>
                                 <option value="white">white</option>
@@ -678,8 +750,10 @@ export default function FlowEditorSidebar(props: Props) {
                                 onChange={(e)=>{ updateBlock(i,{ content: e.target.value }); autoResizeTextarea(e.currentTarget); }}
                                 onFocus={(e)=> autoResizeTextarea(e.currentTarget)}
                                 placeholder="content"
+                                autoComplete="off"
+                                data-lpignore="true"
                               />
-                              <input className="w-full border rounded px-2 py-1" value={b.data || ''} onChange={(e)=>updateBlock(i,{ data: e.target.value })} placeholder="data (variable)"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.data || ''} onChange={(e)=>updateBlock(i,{ data: e.target.value })} placeholder="data (variable)" autoComplete="off" data-lpignore="true"/>
                               <select className="w-full border rounded px-2 py-1" value={b.textColor || ''} onChange={(e)=>updateBlock(i,{ textColor: e.target.value as any })}>
                                 <option value="">auto</option>
                                 <option value="white">white</option>
@@ -690,12 +764,12 @@ export default function FlowEditorSidebar(props: Props) {
 
                           {b.type === 'text-input' && (
                             <div className="space-y-2">
-                              <input className="w-full border rounded px-2 py-1" value={b.prompt} onChange={(e)=>updateBlock(i,{ prompt: e.target.value })} placeholder="prompt"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.prompt} onChange={(e)=>updateBlock(i,{ prompt: e.target.value })} placeholder="prompt" autoComplete="off" data-lpignore="true"/>
                               <select className="w-full border rounded px-2 py-1" value={b.inputType} onChange={(e)=>updateBlock(i,{ inputType: e.target.value as any })}>
                                 <option value="paragraph">paragraph</option>
                                 <option value="bullet-points">bullet-points</option>
                               </select>
-                              <input className="w-full border rounded px-2 py-1" value={b.data} onChange={(e)=>updateBlock(i,{ data: e.target.value })} placeholder="data (variable)"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.data} onChange={(e)=>updateBlock(i,{ data: e.target.value })} placeholder="data (variable)" autoComplete="off" data-lpignore="true"/>
                               <select className="w-full border rounded px-2 py-1" value={b.dataFormat || ''} onChange={(e)=>updateBlock(i,{ dataFormat: (e.target.value || undefined) as any })}>
                                 <option value="">auto</option>
                                 <option value="text">text</option>
@@ -712,9 +786,9 @@ export default function FlowEditorSidebar(props: Props) {
 
                           {b.type === 'card-stack' && (
                             <div className="space-y-2">
-                              <input className="w-full border rounded px-2 py-1" value={b.data} onChange={(e)=>updateBlock(i,{ data: e.target.value })} placeholder="data (variable)"/>
-                              <input className="w-full border rounded px-2 py-1" value={b.topText || ''} onChange={(e)=>updateBlock(i,{ topText: e.target.value })} placeholder="topText"/>
-                              <input className="w-full border rounded px-2 py-1" value={b.bottomText || ''} onChange={(e)=>updateBlock(i,{ bottomText: e.target.value })} placeholder="bottomText"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.data} onChange={(e)=>updateBlock(i,{ data: e.target.value })} placeholder="data (variable)" autoComplete="off" data-lpignore="true"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.topText || ''} onChange={(e)=>updateBlock(i,{ topText: e.target.value })} placeholder="topText" autoComplete="off" data-lpignore="true"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.bottomText || ''} onChange={(e)=>updateBlock(i,{ bottomText: e.target.value })} placeholder="bottomText" autoComplete="off" data-lpignore="true"/>
                               <select className="w-full border rounded px-2 py-1" value={b.textColor || ''} onChange={(e)=>updateBlock(i,{ textColor: e.target.value as any })}>
                                 <option value="">auto</option>
                                 <option value="white">white</option>
@@ -725,17 +799,17 @@ export default function FlowEditorSidebar(props: Props) {
 
                           {b.type === 'select-card-stack' && (
                             <div className="space-y-2">
-                              <input className="w-full border rounded px-2 py-1" value={b.prompt || ''} onChange={(e)=>updateBlock(i,{ prompt: e.target.value })} placeholder="prompt"/>
-                              <input className="w-full border rounded px-2 py-1" value={b.data || ''} onChange={(e)=>updateBlock(i,{ data: e.target.value })} placeholder="data (variable name for dynamic cards)"/>
-                              <input className="w-full border rounded px-2 py-1" value={b.dataWrite || ''} onChange={(e)=>updateBlock(i,{ dataWrite: e.target.value })} placeholder="dataWrite (variable to store selection)"/>
-                              <input className="w-full border rounded px-2 py-1" value={b.topText || ''} onChange={(e)=>updateBlock(i,{ topText: e.target.value })} placeholder="topText"/>
-                              <input className="w-full border rounded px-2 py-1" value={b.bottomText || ''} onChange={(e)=>updateBlock(i,{ bottomText: e.target.value })} placeholder="bottomText"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.prompt || ''} onChange={(e)=>updateBlock(i,{ prompt: e.target.value })} placeholder="prompt" autoComplete="off" data-lpignore="true"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.data || ''} onChange={(e)=>updateBlock(i,{ data: e.target.value })} placeholder="data (variable name for dynamic cards)" autoComplete="off" data-lpignore="true"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.dataWrite || ''} onChange={(e)=>updateBlock(i,{ dataWrite: e.target.value })} placeholder="dataWrite (variable to store selection)" autoComplete="off" data-lpignore="true"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.topText || ''} onChange={(e)=>updateBlock(i,{ topText: e.target.value })} placeholder="topText" autoComplete="off" data-lpignore="true"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.bottomText || ''} onChange={(e)=>updateBlock(i,{ bottomText: e.target.value })} placeholder="bottomText" autoComplete="off" data-lpignore="true"/>
                               <select className="w-full border rounded px-2 py-1" value={b.selectType || ''} onChange={(e)=>updateBlock(i,{ selectType: (e.target.value || undefined) as any })}>
                                 <option value="">auto</option>
                                 <option value="single-select">single-select</option>
                                 <option value="multi-select">multi-select</option>
                               </select>
-                              <input className="w-full border rounded px-2 py-1" value={b.limit?.toString() || ''} onChange={(e)=>updateBlock(i,{ limit: e.target.value ? Number(e.target.value) : undefined as any })} placeholder="limit (number)"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.limit?.toString() || ''} onChange={(e)=>updateBlock(i,{ limit: e.target.value ? Number(e.target.value) : undefined as any })} placeholder="limit (number)" autoComplete="off" data-lpignore="true"/>
                               
                               {/* Cards Editor */}
                               <div className="border-t pt-2 mt-2">
@@ -775,6 +849,8 @@ export default function FlowEditorSidebar(props: Props) {
                                         updateBlock(i, { cards: updatedCards });
                                       }}
                                       placeholder="textContent (required)"
+                                      autoComplete="off"
+                                      data-lpignore="true"
                                     />
                                     <input 
                                       className="w-full border rounded px-2 py-1 text-xs mb-1" 
@@ -786,6 +862,8 @@ export default function FlowEditorSidebar(props: Props) {
                                         updateBlock(i, { cards: updatedCards });
                                       }}
                                       placeholder="textTop (optional)"
+                                      autoComplete="off"
+                                      data-lpignore="true"
                                     />
                                     <input 
                                       className="w-full border rounded px-2 py-1 text-xs mb-1" 
@@ -797,6 +875,8 @@ export default function FlowEditorSidebar(props: Props) {
                                         updateBlock(i, { cards: updatedCards });
                                       }}
                                       placeholder="textBottom (optional)"
+                                      autoComplete="off"
+                                      data-lpignore="true"
                                     />
                                     <input 
                                       className="w-full border rounded px-2 py-1 text-xs mb-1" 
@@ -808,6 +888,8 @@ export default function FlowEditorSidebar(props: Props) {
                                         updateBlock(i, { cards: updatedCards });
                                       }}
                                       placeholder="bgColor (optional, e.g. #ffffff)"
+                                      autoComplete="off"
+                                      data-lpignore="true"
                                     />
                                     <input 
                                       className="w-full border rounded px-2 py-1 text-xs" 
@@ -819,6 +901,8 @@ export default function FlowEditorSidebar(props: Props) {
                                         updateBlock(i, { cards: updatedCards });
                                       }}
                                       placeholder="imageUrl (optional)"
+                                      autoComplete="off"
+                                      data-lpignore="true"
                                     />
                                     {cardIndex < ((b as any).cards || []).length - 1 && (
                                       <div className="flex gap-1 mt-1">
@@ -865,8 +949,8 @@ export default function FlowEditorSidebar(props: Props) {
 
                           {b.type === 'background' && (
                             <div className="space-y-2">
-                              <input className="w-full border rounded px-2 py-1" value={b.color || ''} onChange={(e)=>updateBlock(i,{ color: e.target.value })} placeholder="color"/>
-                              <input className="w-full border rounded px-2 py-1" value={b.image || ''} onChange={(e)=>updateBlock(i,{ image: e.target.value })} placeholder="image path"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.color || ''} onChange={(e)=>updateBlock(i,{ color: e.target.value })} placeholder="color" autoComplete="off" data-lpignore="true"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.image || ''} onChange={(e)=>updateBlock(i,{ image: e.target.value })} placeholder="image path" autoComplete="off" data-lpignore="true"/>
                             </div>
                           )}
 
@@ -879,9 +963,11 @@ export default function FlowEditorSidebar(props: Props) {
                                 onChange={(e)=>{ updateBlock(i,{ prompt: e.target.value }); autoResizeTextarea(e.currentTarget); }}
                                 onFocus={(e)=> autoResizeTextarea(e.currentTarget)}
                                 placeholder="prompt"
+                                autoComplete="off"
+                                data-lpignore="true"
                               />
-                              <input className="w-full border rounded px-2 py-1" value={b.dataRead} onChange={(e)=>updateBlock(i,{ dataRead: e.target.value })} placeholder="dataRead"/>
-                              <input className="w-full border rounded px-2 py-1" value={b.dataWrite} onChange={(e)=>updateBlock(i,{ dataWrite: e.target.value })} placeholder="dataWrite"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.dataRead} onChange={(e)=>updateBlock(i,{ dataRead: e.target.value })} placeholder="dataRead" autoComplete="off" data-lpignore="true"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.dataWrite} onChange={(e)=>updateBlock(i,{ dataWrite: e.target.value })} placeholder="dataWrite" autoComplete="off" data-lpignore="true"/>
                               <select className="w-full border rounded px-2 py-1" value={b.outputType} onChange={(e)=>updateBlock(i,{ outputType: e.target.value as any })}>
                                 <option value="text">text</option>
                                 <option value="json">json</option>
@@ -898,16 +984,18 @@ export default function FlowEditorSidebar(props: Props) {
                                 onChange={(e)=>{ updateBlock(i,{ prompt: e.target.value }); autoResizeTextarea(e.currentTarget); }}
                                 onFocus={(e)=> autoResizeTextarea(e.currentTarget)}
                                 placeholder="prompt"
+                                autoComplete="off"
+                                data-lpignore="true"
                               />
-                              <input className="w-full border rounded px-2 py-1" value={b.dataRead} onChange={(e)=>updateBlock(i,{ dataRead: e.target.value })} placeholder="dataRead"/>
-                              <input className="w-full border rounded px-2 py-1" value={b.dataWrite} onChange={(e)=>updateBlock(i,{ dataWrite: e.target.value })} placeholder="dataWrite"/>
-                              <input className="w-full border rounded px-2 py-1" value={(b.options || []).join(", ")} onChange={(e)=>updateBlock(i,{ options: e.target.value.split(/\s*,\s*/) as any })} placeholder="options (comma separated)"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.dataRead} onChange={(e)=>updateBlock(i,{ dataRead: e.target.value })} placeholder="dataRead" autoComplete="off" data-lpignore="true"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.dataWrite} onChange={(e)=>updateBlock(i,{ dataWrite: e.target.value })} placeholder="dataWrite" autoComplete="off" data-lpignore="true"/>
+                              <input className="w-full border rounded px-2 py-1" value={(b.options || []).join(", ")} onChange={(e)=>updateBlock(i,{ options: e.target.value.split(/\s*,\s*/) as any })} placeholder="options (comma separated)" autoComplete="off" data-lpignore="true"/>
                             </div>
                           )}
 
                           {b.type === 'page' && (
                             <div className="space-y-2">
-                              <input className="w-full border rounded px-2 py-1" value={b.pageId} onChange={(e)=>updateBlock(i,{ pageId: e.target.value })} placeholder="pageId"/>
+                              <input className="w-full border rounded px-2 py-1" value={b.pageId} onChange={(e)=>updateBlock(i,{ pageId: e.target.value })} placeholder="pageId" autoComplete="off" data-lpignore="true"/>
                               <select className="w-full border rounded px-2 py-1" value={b.action} onChange={(e)=>updateBlock(i,{ action: e.target.value as any })}>
                                 <option value="create">create</option>
                                 <option value="update">update</option>
