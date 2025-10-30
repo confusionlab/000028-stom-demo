@@ -831,3 +831,57 @@ For efficient queries, maintain these indexes:
 ---
 
 If this direction makes sense, we can begin incremental migration (reader compatibility first, then writer, then engine).
+
+---
+
+## Player v2: Snapshot-First Deterministic Renderer
+
+### Goals
+- Mirror `flowHistory.displaySnapshot` exactly for historical entries (no variable reads).
+- Deterministic ordering by `historySeq`; idempotent updates keyed by `(blockKey, instanceId)`.
+- Robust interactivity for a single active `in_progress` entry (text input, cards, future inputs).
+- Race-free via a serialized event queue; no direct state mutations from callbacks.
+- Perfect resume from history alone.
+
+### Principles
+- Snapshot-first: UI renders historical entries strictly from `displaySnapshot`. If data is missing, show an explicit pending/empty state (never re-derive from variables).
+- Single source of truth: `flowHistory` is authoritative for UI output. The engine is responsible for producing complete snapshots.
+- Single active input: Only the last `in_progress` entry is interactive; all others are frozen.
+- Serialized events: Process `historyAppend`, `historyUpdate`, `userSubmit`, `engineWait`, `engineResume` in a single reducer to avoid races.
+
+### Rendering Model
+1. Sort `flowHistory` by `historySeq`.
+2. Map each entry to a `RenderItem` using only its `displaySnapshot`:
+   - background: `{ image?, color? }`
+   - heading: `{ topText?, renderedContent }`
+   - text: `{ renderedContent }`
+   - text-input: `{ prompt, response? }` (response only when completed)
+   - ai-process/ai-branch: `{ prompt, response? | renderedContent? }`
+   - card-stack/select: `{ prompt?, data }`
+3. Identify the last `in_progress` entry as the active interactive block; render its input UI using `prompt` and local state.
+
+### Engine Contracts (Snapshot Guarantees)
+- Before setting `status: completed`, engine MUST populate required snapshot fields per block type:
+  - text: `renderedContent` (interpolated)
+  - heading: `topText`, `renderedContent`
+  - text-input: `prompt`, `response`
+  - ai-process/ai-branch: `prompt`, `response` (or `renderedContent`)
+  - card/select: `prompt?`, `data` (cards)
+- Append/Update ordering: write history first, then notify Player.
+- Identity: updates target entries by `(blockKey, instanceId)` and are idempotent.
+- Resolution: if a value must be resolved, engine reads from variables first, falling back to `flowHistory` (scoped per loop rules), and serializes to snapshot.
+
+### Event Queue & State Machine
+- Queue events; reducer updates a pure `RenderModel`.
+- Player never advances on its own; it responds to engine updates.
+- On submit: disable UI → call engine → wait for `entryUpdated(completed)` → render updated snapshot.
+
+### Resume Semantics
+- On load, reconstruct historical items from `flowHistory` and locate the last `in_progress` entry to render as interactive.
+- No variable lookups required for restoration.
+
+### Acceptance Criteria
+- Historical entries never change when new inputs are submitted.
+- Snapshot becomes visible immediately upon completion; no disappearance/flicker.
+- Resume reproduces UI exactly from history.
+- Identical output across reloads with the same `flowHistory`.

@@ -10,6 +10,7 @@ import { useMutation, useAction } from 'convex/react';
 import { api } from '@/convex/_generated/api';
 import { TextBlock, HeadingBlock, TextInputBlock, CardStackBlock, SelectCardStackBlock, BackgroundBlock } from './blocks';
 import DebugModal from './DebugModal';
+import PlayerV2 from './PlayerV2';
 import EngineStatusModal from './EngineStatusModal';
 import FlowHistoryModal from './FlowHistoryModal';
 import PagesSidebar from './PagesSidebar';
@@ -62,6 +63,7 @@ function extractVariablesFromHistory(sessionDoc: SessionDocument): Record<string
 }
 
 export default function Player({ data }: PlayerProps) {
+  const PLAYER_V2_ENABLED = process.env.NEXT_PUBLIC_PLAYER_V2 === '1';
   // Get session ID from URL
   const params = useParams();
   const router = useRouter();
@@ -171,6 +173,22 @@ export default function Player({ data }: PlayerProps) {
   const isCreatingSessionRef = useRef(false); // Use ref for atomic check
   const lastSavedHistorySeqRef = useRef<number | null>(null); // Track last saved historySeq to prevent duplicates
   
+  // Feature-flagged PlayerV2 rendering (snapshot-first)
+  if (PLAYER_V2_ENABLED) {
+    return (
+      <PlayerV2
+        session={data}
+        onSubmit={async (entryId, payload) => {
+          const engine = flowEngineRef.current;
+          if (!engine) return;
+          const entry = (engine.getSessionDocument().flowHistory || []).find((e: any) => e.instanceId === entryId);
+          if (!entry) return;
+          await engine.completeInputBlock(entry.blockKey, String(payload ?? ''));
+        }}
+      />
+    );
+  }
+
   // Reset Convex session ID when switching sessions to prevent saving to wrong session
   useEffect(() => {
     const isConvexId = sessionId && sessionId.length > 20 && !sessionId.includes('.');
