@@ -90,10 +90,14 @@ export function getVisibleBlocksFromHistory(
 /**
  * Convert history entry to displayable block format
  * Uses displaySnapshot as source of truth for UI rendering
+ * @param entry - The history entry with displaySnapshot
+ * @param block - The block definition
+ * @param isHistorical - Whether this block is from history (true) or current execution (false)
  */
 export function historyEntryToDisplayBlock(
   entry: FlowHistoryEntry,
-  block: BlockDef
+  block: BlockDef,
+  isHistorical: boolean = true
 ): any {
   // Merge block definition with display snapshot
   // displaySnapshot takes precedence for rendered content
@@ -101,6 +105,9 @@ export function historyEntryToDisplayBlock(
     ...block,
     // Override block properties with displaySnapshot values
     ...(entry.displaySnapshot as any),
+    // Mark as historical ONLY if this is from history restoration
+    // Current execution blocks should use live variables
+    ...(isHistorical ? { _isHistorical: true } : {}),
   };
   
   return displayBlock;

@@ -17,12 +17,13 @@ interface CardData {
 
 interface CardStackBlockProps {
   data?: string;
+  cards?: CardData[]; // Direct card data (for historical blocks)
   variables?: Record<string, VariableStatus>;
   topText?: string;
   bottomText?: string;
 }
 
-export default function CardStackBlock({ data, variables, topText, bottomText }: CardStackBlockProps) {
+export default function CardStackBlock({ data, cards: directCards, variables, topText, bottomText }: CardStackBlockProps) {
   // const [hoveredCard, setHoveredCard] = useState<number | null>(null);
   const [scrollState, setScrollState] = useState({ canScrollLeft: false, canScrollRight: false });
   const [backgroundColor, setBackgroundColor] = useState('rgb(250, 250, 250)');
@@ -48,6 +49,12 @@ export default function CardStackBlock({ data, variables, topText, bottomText }:
   }, [bottomText, variables]);
 
   const getCardData = (): CardData[] => {
+    // If direct cards are provided, use them (for historical blocks)
+    if (directCards !== undefined) {
+      return directCards;
+    }
+    
+    // Otherwise, read from variables using data as variable name
     if (data && variables) {
       const variableStatus = variables[data];
       if (!variableStatus || variableStatus.status !== 'ready') {

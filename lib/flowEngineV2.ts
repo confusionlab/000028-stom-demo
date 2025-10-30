@@ -421,6 +421,11 @@ export class FlowEngineV2 {
     const snapshot: Record<string, unknown> = {};
     const variables = this.state.variables;
     const flowHistory = this.sessionDocument.flowHistory;
+    console.log('[FlowEngineV2:createDisplaySnapshot] begin', {
+      blockKey: (block as any).key,
+      type: block.type,
+      inProgress,
+    });
     
     // Build data access context
     const context: DataAccessContext = {
@@ -439,7 +444,15 @@ export class FlowEngineV2 {
         if (!inProgress) {
           // Completed - include response if available
           if (block.dataWrite) {
-            snapshot.response = variables[block.dataWrite]?.value || '';
+            const latest = this.resolveLatestValue(block.dataWrite);
+            snapshot.response = this.valueToDisplayString(latest);
+            console.log('[FlowEngineV2:createDisplaySnapshot] text-input response', {
+              blockKey: block.key,
+              dataWrite: block.dataWrite,
+              latestType: typeof latest,
+              hasValue: latest !== undefined && latest !== null,
+              responsePreview: typeof snapshot.response === 'string' ? (snapshot.response as string).slice(0, 120) : snapshot.response,
+            });
           }
         }
         break;
@@ -467,8 +480,21 @@ export class FlowEngineV2 {
             context,
             currentBlockKey: block.key,
           });
+          console.log('[FlowEngineV2:createDisplaySnapshot] text static content', {
+            blockKey: block.key,
+            preview: typeof snapshot.renderedContent === 'string' ? (snapshot.renderedContent as string).slice(0, 120) : snapshot.renderedContent,
+          });
         } else if (block.dataRead) {
-          snapshot.renderedContent = variables[block.dataRead]?.value || '';
+          // Resolve from current variables, with fallback to latest value in history
+          const latest = this.resolveLatestValue(block.dataRead);
+          snapshot.renderedContent = this.valueToDisplayString(latest);
+          console.log('[FlowEngineV2:createDisplaySnapshot] text dataRead', {
+            blockKey: block.key,
+            dataRead: block.dataRead,
+            latestType: typeof latest,
+            hasValue: latest !== undefined && latest !== null,
+            renderedPreview: typeof snapshot.renderedContent === 'string' ? (snapshot.renderedContent as string).slice(0, 120) : snapshot.renderedContent,
+          });
         }
         break;
         
@@ -486,14 +512,29 @@ export class FlowEngineV2 {
           currentBlockKey: block.key,
         });
         if (!inProgress && 'dataWrite' in block) {
-          snapshot.response = variables[block.dataWrite as string]?.value || '';
+          const latest = this.resolveLatestValue(block.dataWrite as string);
+          snapshot.response = this.valueToDisplayString(latest);
+          console.log('[FlowEngineV2:createDisplaySnapshot] ai response', {
+            blockKey: block.key,
+            dataWrite: (block as any).dataWrite,
+            latestType: typeof latest,
+            hasValue: latest !== undefined && latest !== null,
+            responsePreview: typeof snapshot.response === 'string' ? (snapshot.response as string).slice(0, 120) : snapshot.response,
+          });
         }
         break;
         
       case 'card-stack':
       case 'select-card-stack':
         if ('dataRead' in block && block.dataRead) {
-          snapshot.data = variables[block.dataRead]?.value || [];
+          const latest = this.resolveLatestValue(block.dataRead);
+          snapshot.data = Array.isArray(latest) ? latest : [];
+          console.log('[FlowEngineV2:createDisplaySnapshot] cards data', {
+            blockKey: block.key,
+            dataRead: block.dataRead,
+            isArray: Array.isArray(latest),
+            length: Array.isArray(latest) ? (latest as any[]).length : 0,
+          });
         }
         if ('prompt' in block && block.prompt) {
           snapshot.prompt = interpolateVariablesV2(block.prompt, {
@@ -578,6 +619,44 @@ export class FlowEngineV2 {
       loopContextId: loopState.loopContextId,
       iterations: loopState.iterations,
     };
+  }
+
+  /**
+   * Resolve latest value for a data name from variables or history
+   */
+  private resolveLatestValue(name: string): unknown {
+    const status = this.state.variables[name];
+    if (status && 'value' in status) {
+      console.log('[FlowEngineV2:resolveLatestValue] from variables', { name, hasValue: status.value !== undefined && status.value !== null });
+      return status.value;
+    }
+    // Fallback: search flowHistory from latest to earliest
+    for (let i = this.sessionDocument.flowHistory.length - 1; i >= 0; i--) {
+      const entry = this.sessionDocument.flowHistory[i];
+      if (!entry || !Array.isArray(entry.data)) continue;
+      for (let j = entry.data.length - 1; j >= 0; j--) {
+        const item = entry.data[j] as any;
+        if (item && item.name === name) {
+          console.log('[FlowEngineV2:resolveLatestValue] from history', { name, historySeq: entry.historySeq });
+          return item.value;
+        }
+      }
+    }
+    console.warn('[FlowEngineV2:resolveLatestValue] not found', { name });
+    return undefined;
+  }
+
+  /**
+   * Convert arbitrary value to a displayable string (for renderedContent)
+   */
+  private valueToDisplayString(value: unknown): string {
+    if (value === null || value === undefined) return '';
+    if (typeof value === 'string') return value;
+    try {
+      return JSON.stringify(value, null, 2);
+    } catch {
+      return String(value);
+    }
   }
 
   /**

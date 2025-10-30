@@ -118,6 +118,36 @@ export default function Player({ data }: PlayerProps) {
         const extractedVars = extractVariablesFromHistory(updatedSession);
         console.log('[Player] onHistoryEntryUpdated callback - extracted variables:', extractedVars);
         setVariables(extractedVars);
+
+        // Freeze the just-updated block in the displayed list to use its historical snapshot
+        try {
+          // Find the blockDef by key from the updated flowMap
+          let blockDef: any = null;
+          for (const node of Object.values(updatedSession.flowMap.nodes as any)) {
+            const found = (node as any).blocks.find((b: any) => b.key === entry.blockKey);
+            if (found) { blockDef = found; break; }
+          }
+          if (blockDef) {
+            const snapshotBlock = historyEntryToDisplayBlock(entry as any, blockDef, true);
+            setDisplayedItems(prev => {
+              const before = prev.find((it: any) => it.key === entry.blockKey);
+              console.log('[Player] Freezing block with snapshot', {
+                blockKey: entry.blockKey,
+                beforeIsHistorical: before ? (before as any)._isHistorical : undefined,
+                beforePreview: before && (before as any).renderedContent ? String((before as any).renderedContent).slice(0, 120) : undefined,
+                snapshotPreview: (snapshotBlock as any).renderedContent ? String((snapshotBlock as any).renderedContent).slice(0, 120) : (snapshotBlock as any).response,
+              });
+              if (!before) {
+                // If this block isn't currently in displayedItems (race/advance), append it so it doesn't disappear
+                return [...prev, snapshotBlock as any];
+              }
+              return prev.map((it: any) => it.key === entry.blockKey ? snapshotBlock : it);
+            });
+          }
+        } catch (e) {
+          console.warn('[Player] Failed to freeze historical block', e);
+        }
+
         saveSessionProgress(updatedSession).catch(err => {
           console.error('Auto-save failed:', err);
         });
@@ -332,7 +362,7 @@ export default function Player({ data }: PlayerProps) {
         }
       }
       if (blockDef) {
-        const displayBlock = historyEntryToDisplayBlock(result.historyEntry, blockDef);
+        const displayBlock = historyEntryToDisplayBlock(result.historyEntry, blockDef, false);
         blocks.push(displayBlock);
       }
     }
@@ -1320,35 +1350,69 @@ export default function Player({ data }: PlayerProps) {
   const renderBlock = (item: Block, index: number) => {
     const isActive = isWaitingForInput && index === displayedItems.length - 1;
     
+    // Check if this is a historical block (restored from history, not current execution)
+    // Historical blocks are marked with _isHistorical flag when restored from history
+    // Current blocks added during execution don't have this flag
+    const isHistorical = !!(item as any)._isHistorical;
+    if (process.env.NODE_ENV !== 'production') {
+      console.log('[Player:renderBlock]', {
+        index,
+        type: (item as any).type,
+        key: (item as any).key,
+        isActive,
+        isHistorical,
+        hasRenderedContent: !!(item as any).renderedContent,
+        hasResponse: !!(item as any).response,
+        dataRead: (item as any).dataRead,
+        dataWrite: (item as any).dataWrite,
+      });
+    }
+    
     switch (item.type) {
       case "text":
-        return <TextBlock content={item.content} data={item.dataRead} variables={variables} textColor={textColor} />;
+        // For historical blocks, use renderedContent from displaySnapshot
+        // For current blocks, use content or read from variables
+        const textContent = isHistorical && (item as any).renderedContent !== undefined
+          ? (item as any).renderedContent
+          : item.content;
+        return <TextBlock content={textContent} data={isHistorical ? undefined : item.dataRead} variables={isHistorical ? undefined : variables} textColor={textColor} />;
       case "heading":
         return <HeadingBlock topText={item.topText!} mainText={item.mainText!} variables={variables} textColor={textColor} />;
       case "text-input":
-        return (
-          <TextInputBlock
-            prompt={item.prompt!}
-            inputType={item.inputType!}
-            data={item.dataWrite!}
-            value={
-              isActive
-                ? currentInput
+        // For historical blocks, prioritize response from displaySnapshot
+        // For current blocks, use value from variables or response prop
+        const textInputValue = isActive
+          ? currentInput
+          : (
+              isHistorical && (item as any).response !== undefined
+                ? (item as any).response
                 : (
                     (variables[item.dataWrite!]?.value as any)
                     ?? ((item as any).response as any)
                     ?? ""
                   )
-            }
+            );
+        return (
+          <TextInputBlock
+            prompt={item.prompt!}
+            inputType={item.inputType!}
+            data={item.dataWrite!}
+            value={textInputValue}
             onChange={setCurrentInput}
             isActive={isActive}
             suppressUntilTs={suppressEnterUntilRef.current}
-            variables={variables}
+            variables={isHistorical ? undefined : variables}
             textColor={textColor}
           />
         );
       case "card-stack":
-        return <CardStackBlock data={item.dataRead} variables={variables} topText={item.topText} bottomText={item.bottomText} />;
+        // For historical blocks, use data from displaySnapshot
+        // For current blocks, read from variables
+        const cardData = isHistorical && (item as any).data !== undefined
+          ? (item as any).data
+          : undefined;
+        const cardDataVariable = isHistorical ? undefined : item.dataRead;
+        return <CardStackBlock data={cardDataVariable} cards={cardData} variables={isHistorical ? undefined : variables} topText={item.topText} bottomText={item.bottomText} />;
       case "select-card-stack":
         return (
           <SelectCardStackBlock 
