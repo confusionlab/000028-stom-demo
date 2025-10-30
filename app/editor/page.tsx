@@ -74,11 +74,6 @@ function convertV2ToV1ForEditor(sessionDoc: SessionDocument): SessionData {
       const nodeId = nodeKeyToIdMap.get(keyOrId) || keyOrId;
       editorNodePositions[nodeId] = position as { x: number; y: number };
     }
-    // Debug: log the mapping
-    console.log('Position mapping:', {
-      original: Object.keys(sessionDoc.editor.nodePositions),
-      mapped: Object.keys(editorNodePositions),
-    });
   }
   
   return {
@@ -97,7 +92,6 @@ function convertV2ToV1ForEditor(sessionDoc: SessionDocument): SessionData {
       renderedPositions: Array.isArray(sessionDoc.metadata?.renderedPositions) ? sessionDoc.metadata.renderedPositions : [],
     },
     editor: {
-      ...(sessionDoc.editor || {}),
       nodePositions: editorNodePositions,
     },
     // Store V2 reference for conversion back
@@ -283,14 +277,6 @@ export default function EditorPage() {
     // Use saved editor positions if available, otherwise use calculated layout
     const savedPositions = normalizedSessionData.editor?.nodePositions;
     const calculatedPositions = calculateLayout(normalizedSessionData);
-    
-    // Debug: log what we're reading
-    console.log('Reading positions:', {
-      hasSavedPositions: !!savedPositions,
-      savedKeys: savedPositions ? Object.keys(savedPositions) : [],
-      nodeIds: Object.keys(normalizedSessionData.nodes),
-      firstNodePosition: savedPositions?.[Object.keys(normalizedSessionData.nodes)[0]],
-    });
     
     const nodes: Node[] = Object.entries(normalizedSessionData.nodes).map(([nodeId, node]) => {
       // Prioritize saved positions, fallback to calculated layout

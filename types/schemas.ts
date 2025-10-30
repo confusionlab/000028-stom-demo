@@ -625,6 +625,7 @@ export const sessionDocumentSchemaV2 = z.object({
   flowMap: flowMapSchemaV2,
   flowHistory: z.array(flowHistoryEntrySchemaV2),
   metadata: z.record(z.unknown()).optional(),
+  editor: editorStateSchema.optional().describe('Editor UI state (positions, viewport) - separate from flow data'),
 });
 
 // Export inferred types

@@ -3,7 +3,7 @@
   "version": 2,
   "schemaVersion": "2.0.0",
   "createdAt": "2025-10-30T01:20:00.000Z",
-  "updatedAt": "2025-10-30T05:30:59.755Z",
+  "updatedAt": "2025-10-30T06:40:35.218Z",
   "flowMap": {
     "version": "2.0.0",
     "hash": "hash-948d05e",
@@ -14,16 +14,16 @@
         "displayName": "intro",
         "blocks": [
           {
+            "type": "background",
             "key": "blk-74bb810f",
             "displayName": "background",
-            "type": "background",
             "image": "backgrounds/morning.webp"
           },
           {
-            "key": "blk-74bb8110",
-            "displayName": "heading",
             "type": "heading",
             "textColor": "white",
+            "key": "blk-74bb8110",
+            "displayName": "heading",
             "topText": "Morning",
             "mainText": "Good morning!"
           }
@@ -38,24 +38,24 @@
         "displayName": "residue",
         "blocks": [
           {
+            "type": "background",
             "key": "blk-7ea1786e",
             "displayName": "background",
-            "type": "background",
             "color": "#ffffff"
           },
           {
+            "type": "text-input",
             "key": "blk-7ea1786f",
             "displayName": "text-input",
-            "type": "text-input",
             "prompt": "How are you? Do you feel any residue of yesterday?",
             "inputType": "paragraph",
             "data": "yesterday_feeling",
             "dataFormat": "text"
           },
           {
+            "type": "ai-branch",
             "key": "blk-7ea17870",
             "displayName": "ai-branch",
-            "type": "ai-branch",
             "prompt": "is the user feeling good or bad?",
             "dataRead": "yesterday_feeling",
             "dataWrite": "yesterday_feeling_type",
@@ -85,9 +85,9 @@
         "displayName": "good_carry",
         "blocks": [
           {
+            "type": "text-input",
             "key": "blk-2bd12e7c",
             "displayName": "text-input",
-            "type": "text-input",
             "prompt": "How can you carry on that good thing and grow it further?",
             "inputType": "paragraph",
             "data": "good_carry_plan",
@@ -104,18 +104,18 @@
         "displayName": "bad_reset",
         "blocks": [
           {
+            "type": "text-input",
             "key": "blk-480f58f8",
             "displayName": "text-input",
-            "type": "text-input",
             "prompt": "If you woke up completely untethered by your past—completely fresh—what kind of day would you want to live?",
             "inputType": "paragraph",
             "data": "fresh_day",
             "dataFormat": "text"
           },
           {
+            "type": "text-input",
             "key": "blk-480f58f9",
             "displayName": "text-input",
-            "type": "text-input",
             "prompt": "What’s stopping you? Nothing.",
             "inputType": "paragraph",
             "data": "stopping_nothing",
@@ -132,23 +132,23 @@
         "displayName": "end_screen",
         "blocks": [
           {
+            "type": "background",
             "key": "blk-5ce7c9f3",
             "displayName": "background",
-            "type": "background",
             "image": "backgrounds/morning.webp"
           },
           {
-            "key": "blk-5ce7c9f4",
-            "displayName": "heading",
             "type": "heading",
             "textColor": "white",
+            "key": "blk-5ce7c9f4",
+            "displayName": "heading",
             "topText": "Morning",
             "mainText": "Have a day well spent."
           },
           {
+            "type": "text",
             "key": "blk-5ce7c9f5",
             "displayName": "text",
-            "type": "text",
             "content": "You’ve set your intention, prepared for challenges, and named your day.\n\nGo live it."
           }
         ],
@@ -169,24 +169,24 @@
   "editor": {
     "nodePositions": {
       "node-05fb666c": {
-        "x": 100,
-        "y": 80
+        "x": 644,
+        "y": -116
       },
       "node-4165a98b": {
-        "x": 100.87054882591644,
-        "y": 331.91852444995567
+        "x": 648.3099635238702,
+        "y": 97.46207418865066
       },
       "node-107874e7": {
-        "x": -126.38588509477279,
-        "y": 609.5111466997342
+        "x": 487.7315835137483,
+        "y": 346.9118491499163
       },
       "node-71062495": {
-        "x": 293.3773863029237,
-        "y": 596.0814755500443
+        "x": 813.3688665637205,
+        "y": 348.32116991240935
       },
       "node-15ac9850": {
-        "x": 100,
-        "y": 848
+        "x": 607.6922221538211,
+        "y": 554.0820012363912
       }
     }
   }
