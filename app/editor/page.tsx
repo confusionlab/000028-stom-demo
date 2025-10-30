@@ -522,7 +522,30 @@ export default function EditorPage() {
     
     setNodes((nds) => nds.filter((n) => n.id !== nodeId));
     setEdges((eds) => eds.filter((e) => e.source !== nodeId && e.target !== nodeId));
+    setSelectedNodeId(null); // Clear selection after deletion
   }, [sessionData, setNodes, setEdges]);
+
+  // Handle keyboard delete
+  React.useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Only handle Delete/Backspace when a node is selected
+      if (!selectedNodeId || !sessionData) return;
+      
+      // Don't trigger if user is typing in an input/textarea
+      const target = e.target as HTMLElement;
+      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) {
+        return;
+      }
+      
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        deleteNode(selectedNodeId);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedNodeId, sessionData, deleteNode]);
 
   const setStartNode = useCallback((nodeId: string) => {
     if (!sessionData) return;
@@ -682,6 +705,12 @@ export default function EditorPage() {
               } else if (nodes.length === 0) {
                 setSelectedNodeId(null);
               }
+            }}
+            onNodesDelete={(nodesToDelete) => {
+              // Intercept ReactFlow's delete and route through our deleteNode function
+              nodesToDelete.forEach((node) => {
+                deleteNode(node.id);
+              });
             }}
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}

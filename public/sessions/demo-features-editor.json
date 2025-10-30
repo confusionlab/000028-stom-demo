@@ -397,12 +397,6 @@
         "next": {
           "type": "end"
         }
-      },
-      "test": {
-        "blocks": [],
-        "next": {
-          "type": "end"
-        }
       }
     },
     "variables": {
@@ -442,7 +436,7 @@
     "pages": {},
     "metadata": {
       "created": 1704067200000,
-      "updated": 1761782681924,
+      "updated": 1761782992774,
       "currentNode": "intro",
       "callStack": [],
       "loopStates": {},
@@ -509,10 +503,6 @@
         "final_reflection": {
           "x": 1239.7964549980782,
           "y": 3197.9896083372105
-        },
-        "test": {
-          "x": 1560.3789864232285,
-          "y": 2609.1438572986017
         }
       }
     }
