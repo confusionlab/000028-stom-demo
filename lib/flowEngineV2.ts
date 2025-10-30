@@ -281,12 +281,21 @@ export class FlowEngineV2 {
       const dataFormat = (block as any).dataFormat as string | undefined;
       
       // Format the response based on dataFormat
+      // Note: userResponse may already be formatted by processBulletPointsData in Player.tsx
+      // If it's already an array or object, use it as-is. Otherwise, format it.
       let formattedValue: unknown = userResponse;
       
       if (block.type === 'text-input' && dataFormat) {
-        // Import formatting function dynamically to avoid circular deps
-        const { formatTextInput } = await import('./dataFormatting');
-        formattedValue = formatTextInput(userResponse, dataFormat as any);
+        // If userResponse is already a string, format it
+        // If it's already formatted (array/object), use it as-is
+        if (typeof userResponse === 'string') {
+          // Import formatting function dynamically to avoid circular deps
+          const { formatTextInput } = await import('./dataFormatting');
+          formattedValue = formatTextInput(userResponse, dataFormat as any);
+        } else {
+          // Already formatted (array or object), use as-is
+          formattedValue = userResponse;
+        }
       } else if (block.type === 'select-card-stack') {
         // For select-card-stack, userResponse is already formatted JSON string of selected cards
         // We need to parse it and format according to dataFormat
