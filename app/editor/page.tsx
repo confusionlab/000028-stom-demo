@@ -66,6 +66,21 @@ function convertV2ToV1ForEditor(sessionDoc: SessionDocument): SessionData {
   // Map start node key to ID
   const startNodeId = nodeKeyToIdMap.get(sessionDoc.flowMap.start) || sessionDoc.flowMap.start;
   
+  // Map editor positions from node keys to node IDs
+  const editorNodePositions: Record<string, { x: number; y: number }> = {};
+  if (sessionDoc.editor?.nodePositions) {
+    for (const [keyOrId, position] of Object.entries(sessionDoc.editor.nodePositions)) {
+      // If it's a node key, map it to node ID
+      const nodeId = nodeKeyToIdMap.get(keyOrId) || keyOrId;
+      editorNodePositions[nodeId] = position as { x: number; y: number };
+    }
+    // Debug: log the mapping
+    console.log('Position mapping:', {
+      original: Object.keys(sessionDoc.editor.nodePositions),
+      mapped: Object.keys(editorNodePositions),
+    });
+  }
+  
   return {
     startNode: startNodeId,
     nodes,
@@ -81,7 +96,10 @@ function convertV2ToV1ForEditor(sessionDoc: SessionDocument): SessionData {
         : {},
       renderedPositions: Array.isArray(sessionDoc.metadata?.renderedPositions) ? sessionDoc.metadata.renderedPositions : [],
     },
-    editor: (sessionDoc as any).editor, // Preserve editor state
+    editor: {
+      ...(sessionDoc.editor || {}),
+      nodePositions: editorNodePositions,
+    },
     // Store V2 reference for conversion back
     _v2FlowMap: sessionDoc.flowMap,
     _v2NodeKeyMap: Object.fromEntries(nodeKeyToIdMap),
@@ -265,6 +283,14 @@ export default function EditorPage() {
     // Use saved editor positions if available, otherwise use calculated layout
     const savedPositions = normalizedSessionData.editor?.nodePositions;
     const calculatedPositions = calculateLayout(normalizedSessionData);
+    
+    // Debug: log what we're reading
+    console.log('Reading positions:', {
+      hasSavedPositions: !!savedPositions,
+      savedKeys: savedPositions ? Object.keys(savedPositions) : [],
+      nodeIds: Object.keys(normalizedSessionData.nodes),
+      firstNodePosition: savedPositions?.[Object.keys(normalizedSessionData.nodes)[0]],
+    });
     
     const nodes: Node[] = Object.entries(normalizedSessionData.nodes).map(([nodeId, node]) => {
       // Prioritize saved positions, fallback to calculated layout
@@ -450,13 +476,33 @@ export default function EditorPage() {
   const saveEditorPositions = useCallback((nodePositions: Record<string, { x: number; y: number }>) => {
     if (!sessionData || !normalizedSessionData) return;
     
-    setSessionData({
-      ...sessionData,
-      editor: {
-        ...normalizedSessionData.editor,
-        nodePositions,
-      },
-    });
+    // For V2 format, convert node IDs back to node keys
+    if ('version' in sessionData && sessionData.version === 2) {
+      const nodeIdToKeyMap = (normalizedSessionData as any)._v2NodeIdToKeyMap || {};
+      const positionsByKey: Record<string, { x: number; y: number }> = {};
+      
+      for (const [nodeId, position] of Object.entries(nodePositions)) {
+        const nodeKey = nodeIdToKeyMap[nodeId] || nodeId;
+        positionsByKey[nodeKey] = position as { x: number; y: number };
+      }
+      
+      setSessionData({
+        ...sessionData,
+        editor: {
+          ...(sessionData as SessionDocument).editor,
+          nodePositions: positionsByKey,
+        },
+      });
+    } else {
+      // V1 format - use as-is
+      setSessionData({
+        ...sessionData,
+        editor: {
+          ...normalizedSessionData.editor,
+          nodePositions,
+        },
+      });
+    }
   }, [sessionData, normalizedSessionData]);
 
   // Update nodes when sessionData changes - use a ref to prevent loops
@@ -557,7 +603,36 @@ export default function EditorPage() {
       nodePositions[node.id] = { x: node.position.x, y: node.position.y };
     });
     
-    // Convert current ReactFlow state back to sessionData format
+    // For V2 format, we need to convert back to V2 structure
+    if ('version' in sessionData && sessionData.version === 2) {
+      const nodeIdToKeyMap = (normalizedSessionData as any)._v2NodeIdToKeyMap || {};
+      const v2FlowMap = (normalizedSessionData as any)._v2FlowMap;
+      
+      // Convert node positions from IDs to keys
+      const positionsByKey: Record<string, { x: number; y: number }> = {};
+      for (const [nodeId, position] of Object.entries(nodePositions)) {
+        const nodeKey = nodeIdToKeyMap[nodeId] || nodeId;
+        positionsByKey[nodeKey] = position as { x: number; y: number };
+      }
+      
+      // Reconstruct V2 format
+      const v2Session: SessionDocument = {
+        ...(sessionData as SessionDocument),
+        flowMap: v2FlowMap,
+        editor: {
+          ...((sessionData as SessionDocument).editor || {}),
+          nodePositions: positionsByKey,
+        },
+        updatedAt: new Date().toISOString(),
+      };
+      
+      const jsonString = JSON.stringify(v2Session, null, 2);
+      navigator.clipboard.writeText(jsonString);
+      alert("JSON copied to clipboard with editor positions!");
+      return;
+    }
+    
+    // V1 format - convert current ReactFlow state back to sessionData format
     const updatedSessionData: SessionData = {
       ...normalizedSessionData,
       startNode: normalizedSessionData.startNode,
@@ -578,7 +653,7 @@ export default function EditorPage() {
     const jsonString = JSON.stringify(updatedSessionData, null, 2);
     navigator.clipboard.writeText(jsonString);
     alert("JSON copied to clipboard with editor positions!");
-  }, [normalizedSessionData, nodes]);
+  }, [normalizedSessionData, nodes, sessionData]);
 
   // Load available session templates from /public/sessions via API
   useEffect(() => {
@@ -833,11 +908,10 @@ export default function EditorPage() {
     <div className="w-full h-screen flex">
       {/* Resizable Sidebar */}
       <ResizableSidebar
-        sessionData={normalizedSessionData}
+        sessionData={sessionData}
         selectedNodeId={selectedNodeId}
         onUpdateSessionData={(updated) => {
-          // If original was V2, we'd need to convert back, but for now just update
-          setSessionData(updated as any);
+          setSessionData(updated);
         }}
         onCopyJSON={copyAsJSON}
         onSetStartNode={setStartNode}
@@ -932,9 +1006,9 @@ function ResizableSidebar({
   onDeleteNode,
   onZoomToBlock,
 }: {
-  sessionData: SessionData | null;
+  sessionData: SessionData | SessionDocument | null;
   selectedNodeId: string | null;
-  onUpdateSessionData: (data: SessionData | null) => void;
+  onUpdateSessionData: (data: SessionData | SessionDocument | null) => void;
   onCopyJSON: () => void;
   onSetStartNode: (nodeId: string) => void;
   onDeleteNode: (nodeId: string) => void;

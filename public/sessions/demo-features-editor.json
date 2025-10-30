@@ -574,59 +574,59 @@
   },
   "editor": {
     "nodePositions": {
-      "intro": {
+      "node-05fb666c": {
         "x": 382,
         "y": 42
       },
-      "select_problem": {
+      "node-50fb1da4": {
         "x": 375.57188972004724,
         "y": 258
       },
-      "show_analysis": {
+      "node-2aa995de": {
         "x": 380,
         "y": 554
       },
-      "show_structured": {
+      "node-69f52bd3": {
         "x": 388,
         "y": 796
       },
-      "urgent_path": {
+      "node-0117d59d": {
         "x": 76.04154703761856,
         "y": 1277.8652453374514
       },
-      "moderate_path": {
+      "node-7b06c9e1": {
         "x": 420,
         "y": 1268
       },
-      "strategic_path": {
+      "node-418ed05c": {
         "x": 1204,
         "y": 1288
       },
-      "general_path": {
+      "node-587f651c": {
         "x": 724,
         "y": 1332
       },
-      "refinement_loop": {
+      "node-4ecccd18": {
         "x": 422.73445461090284,
         "y": 1659.8338118495258
       },
-      "analyze_vision": {
+      "node-5814ae3b": {
         "x": 402.34584381508773,
         "y": 1934.9788161143515
       },
-      "show_vision_feedback": {
+      "node-1935c346": {
         "x": 769.0119438819563,
         "y": 1793.9433119642433
       },
-      "create_plan_page": {
+      "node-1a8eb262": {
         "x": 1247.3554744974892,
         "y": 1742.9837368366143
       },
-      "update_plan_page": {
+      "node-613badef": {
         "x": 1234.671587635052,
         "y": 1947.564302524428
       },
-      "final_reflection": {
+      "node-566f1a94": {
         "x": 1209.3038139101775,
         "y": 2197.2431326120186
       }
