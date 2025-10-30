@@ -78,8 +78,34 @@ export const update = mutation({
     
     // For V2, flowHistory should be appended to, not replaced
     if (updates.flowHistory && existing.flowHistory) {
-      // Append new entries to existing history
-      updates.flowHistory = [...existing.flowHistory, ...updates.flowHistory];
+      // Deduplicate by instanceId AND historySeq to prevent duplicates
+      const existingInstanceIds = new Set(
+        existing.flowHistory.map((entry: any) => entry.instanceId).filter(Boolean)
+      );
+      const existingHistorySeqs = new Set(
+        existing.flowHistory.map((entry: any) => entry.historySeq).filter((seq: any) => seq != null)
+      );
+      
+      // Filter out entries that already exist by instanceId or historySeq
+      const newEntries = updates.flowHistory.filter(
+        (entry: any) => {
+          // Skip if entry has instanceId that already exists
+          if (entry.instanceId && existingInstanceIds.has(entry.instanceId)) {
+            return false;
+          }
+          // Skip if entry has historySeq that already exists
+          if (entry.historySeq != null && existingHistorySeqs.has(entry.historySeq)) {
+            return false;
+          }
+          return true;
+        }
+      );
+      
+      // Append only new entries to existing history
+      updates.flowHistory = [...existing.flowHistory, ...newEntries];
+    } else if (updates.flowHistory && !existing.flowHistory) {
+      // No existing history, just use the new one
+      updates.flowHistory = updates.flowHistory;
     }
     
     // Update metadata.updated timestamp

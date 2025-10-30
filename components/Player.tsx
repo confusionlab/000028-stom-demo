@@ -139,6 +139,7 @@ export default function Player({ data }: PlayerProps) {
   const [isCreatingSession, setIsCreatingSession] = useState(false);
   const convexSessionIdRef = useRef<string | null>(null);
   const isCreatingSessionRef = useRef(false); // Use ref for atomic check
+  const lastSavedHistorySeqRef = useRef<number | null>(null); // Track last saved historySeq to prevent duplicates
   
   // Reset Convex session ID when switching sessions to prevent saving to wrong session
   useEffect(() => {
@@ -147,12 +148,18 @@ export default function Player({ data }: PlayerProps) {
       // If it's a Convex ID, use it directly
       setConvexSessionId(sessionId);
       convexSessionIdRef.current = sessionId;
+      // Initialize lastSavedHistorySeq from the loaded session data
+      if (data.flowHistory && data.flowHistory.length > 0) {
+        const sorted = [...data.flowHistory].sort((a, b) => a.historySeq - b.historySeq);
+        lastSavedHistorySeqRef.current = sorted[sorted.length - 1]?.historySeq || null;
+      }
     } else {
       // For template sessions, reset to null to create a new session
       setConvexSessionId(null);
       convexSessionIdRef.current = null;
+      lastSavedHistorySeqRef.current = null;
     }
-  }, [sessionId]);
+  }, [sessionId, data.flowHistory]);
   
   // Sync ref with state
   useEffect(() => {
@@ -180,16 +187,39 @@ export default function Player({ data }: PlayerProps) {
       // Use ref to get current value (handles async updates)
       const currentConvexId = convexSessionIdRef.current || convexSessionId;
       
+      // Filter to only new entries that haven't been saved yet
+      let newHistoryEntries: any[] = [];
+      if (session.flowHistory && session.flowHistory.length > 0) {
+        if (lastSavedHistorySeqRef.current === null) {
+          // First save - send all entries
+          newHistoryEntries = session.flowHistory;
+        } else {
+          // Only send entries with historySeq greater than last saved
+          newHistoryEntries = session.flowHistory.filter(
+            entry => entry.historySeq > lastSavedHistorySeqRef.current!
+          );
+        }
+      }
+      
       if (currentConvexId) {
         // Try to update existing session
         try {
-          await updateSession({
-            id: currentConvexId as any,
-            flowMap: session.flowMap,
-            flowHistory: session.flowHistory,
-            version: 2,
-            metadata: cleanMetadata,
-          });
+          // Only update if there are new entries to save
+          if (newHistoryEntries.length > 0) {
+            await updateSession({
+              id: currentConvexId as any,
+              flowMap: session.flowMap,
+              flowHistory: newHistoryEntries, // Only send new entries
+              version: 2,
+              metadata: cleanMetadata,
+            });
+            
+            // Update last saved historySeq
+            if (newHistoryEntries.length > 0) {
+              const sorted = [...newHistoryEntries].sort((a, b) => a.historySeq - b.historySeq);
+              lastSavedHistorySeqRef.current = sorted[sorted.length - 1]?.historySeq || null;
+            }
+          }
           return; // Successfully updated, exit early
         } catch (updateError: any) {
           // If update fails because session doesn't exist, create a new one
@@ -217,13 +247,20 @@ export default function Player({ data }: PlayerProps) {
             userId: undefined,
             version: 2,
             flowMap: session.flowMap,
-            flowHistory: session.flowHistory,
+            flowHistory: session.flowHistory || [],
             metadata: cleanMetadata,
           });
           
           const newId = created as any;
           setConvexSessionId(newId);
           convexSessionIdRef.current = newId;
+          
+          // Track last saved historySeq after creating session
+          if (session.flowHistory && session.flowHistory.length > 0) {
+            const sorted = [...session.flowHistory].sort((a, b) => a.historySeq - b.historySeq);
+            lastSavedHistorySeqRef.current = sorted[sorted.length - 1]?.historySeq || null;
+          }
+          
           localStorage.setItem(`convex_session_${sessionId}`, newId);
           // Update URL to use the Convex ID
           window.history.replaceState({}, '', `/sessions/${newId}`);
