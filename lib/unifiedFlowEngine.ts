@@ -304,12 +304,18 @@ export function createUnifiedEngine(
   let finalSession = session;
   
   // Auto-migrate V1 to V2 if enabled
-  if (autoMigrate && !('version' in session || (session as any).version !== 2)) {
-    // Check if it's V1 format
+  if (autoMigrate) {
+    // Check if it's V1 format (has startNode/nodes but no flowMap)
     const isV1 = 'startNode' in session && 'nodes' in session && !('flowMap' in session);
-    if (isV1) {
+    // Check if it's already V2 format
+    const isV2 = 'version' in session && (session as any).version === 2;
+    
+    console.log('[UnifiedFlowEngine] Session check:', { isV1, isV2, hasStartNode: 'startNode' in session, hasFlowMap: 'flowMap' in session });
+    
+    if (isV1 && !isV2) {
       console.log('[UnifiedFlowEngine] Auto-migrating V1 session to V2');
       finalSession = migrateV1ToV2(session as SessionData) as UnifiedSession;
+      console.log('[UnifiedFlowEngine] Migration complete, V2 format:', 'version' in finalSession && (finalSession as any).version === 2);
     }
   }
   

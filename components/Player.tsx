@@ -11,6 +11,7 @@ import { api } from '@/convex/_generated/api';
 import { TextBlock, HeadingBlock, TextInputBlock, CardStackBlock, SelectCardStackBlock, BackgroundBlock } from './blocks';
 import DebugModal from './DebugModal';
 import EngineStatusModal from './EngineStatusModal';
+import FlowHistoryModal from './FlowHistoryModal';
 import PagesSidebar from './PagesSidebar';
 import { getContrastColor } from '../lib/contrast';
 import { Block, SessionData } from '../types/blocks';
@@ -52,7 +53,7 @@ export default function Player({ data }: PlayerProps) {
   // Initialize unified engine
   useEffect(() => {
     if (!flowEngineRef.current) {
-      flowEngineRef.current = createUnifiedEngine(
+      const engine = createUnifiedEngine(
         sessionData,
         processWithAIAction,
         (entry) => {
@@ -77,6 +78,15 @@ export default function Player({ data }: PlayerProps) {
         },
         true // Auto-migrate V1 to V2
       );
+      
+      flowEngineRef.current = engine;
+      
+      // If migration happened, update sessionData state
+      const migratedSession = engine.getSessionData();
+      if (engine.isV2Format() && migratedSession !== sessionData) {
+        console.log('[Player] Session was migrated to V2, updating state');
+        setSessionData(migratedSession);
+      }
     }
   }, [processWithAIAction]);
   
@@ -249,6 +259,7 @@ export default function Player({ data }: PlayerProps) {
   const [isAnimating, setIsAnimating] = useState(false);
   const [isDebugModalOpen, setIsDebugModalOpen] = useState(false);
   const [isEngineStatusOpen, setIsEngineStatusOpen] = useState(false);
+  const [isFlowHistoryOpen, setIsFlowHistoryOpen] = useState(false);
   const [currentBackground, setCurrentBackground] = useState<{ color?: string; image?: string }>({});
   const [isResumingLoading, setIsResumingLoading] = useState(false);
   const textBlocksRef = useRef<(HTMLDivElement | null)[]>([]);
@@ -844,6 +855,10 @@ export default function Player({ data }: PlayerProps) {
       }
       if (event.key === "2") {
         setIsEngineStatusOpen(true);
+        return;
+      }
+      if (event.key === "3") {
+        setIsFlowHistoryOpen(true);
         return;
       }
       
@@ -1557,6 +1572,20 @@ export default function Player({ data }: PlayerProps) {
             startNode: sessionData?.startNode,
           };
         })()}
+      />
+
+      {/* Flow History Modal */}
+      <FlowHistoryModal
+        isOpen={isFlowHistoryOpen}
+        onClose={() => setIsFlowHistoryOpen(false)}
+        flowHistory={
+          (() => {
+            if (!flowEngineRef.current?.isV2Format()) return [];
+            const sessionDoc = flowEngineRef.current.getSessionData() as SessionDocument;
+            console.log('[Player] FlowHistory count:', sessionDoc.flowHistory?.length || 0);
+            return sessionDoc.flowHistory || [];
+          })()
+        }
       />
     </div>
   );
