@@ -40,6 +40,7 @@ This document proposes a new JSON data model that separates the executable bluep
   - A monotonic `historySeq` for ordering (Lamport timestamp or ULID)
   - Timestamps and status
   - Data captured during execution (input values, AI prompts and responses, derived values)
+  - **`displaySnapshot`**: Required snapshot of what was displayed to the user (prompts, rendered content, responses). Stored per block instance to enable perfect restoration.
   - **Note**: History tracks individual blocks, not nodes. Nodes exist only in `flowMap` as containers.
 - For loops/conditions, multiple history entries can reference the same `blockKey` with different `instanceId`s.
 - History is append-only and tamper-evident (hash-chain optional).
@@ -197,6 +198,10 @@ This document proposes a new JSON data model that separates the executable bluep
     "responseId": "chatcmpl-abc123"
   },
   "error": null,
+  "displaySnapshot": {
+    "prompt": "Say hello to Alex",
+    "renderedContent": "Hello, Alex!"
+  },
   "prevHash": "sha256:prev-entry-hash...",
   "hash": "sha256:this-entry-hash..."
 }
@@ -208,6 +213,7 @@ This document proposes a new JSON data model that separates the executable bluep
 - **`retryOf` and `retryIndex`**: If this entry is a retry, link to the original `instanceId` and track attempt number.
 - **`decision`**: Stores expression string, normalized hash, evaluated result, and variable bindings for debugging/replay.
 - **`aiMetadata`**: All AI parameters needed for deterministic replay (model, temperature, seed, tokens).
+- **`displaySnapshot`**: **Required** snapshot of what was displayed to the user. Enables perfect restoration of the visible UI state. Contains block-specific display data (prompts, rendered content, etc.). Stored per block instance.
 - **`prevHash` and `hash`**: Tamper-evident chain (optional but recommended for production).
 
 ## TypeScript Types (reference)
@@ -322,6 +328,15 @@ type FlowHistoryEntry = {
     code?: string;
     stack?: string;
   } | null;
+  displaySnapshot: {              // REQUIRED: Snapshot of displayed content for perfect restoration
+    prompt?: string;              // Resolved prompt text (for input/AI blocks)
+    response?: string;            // User response (for input blocks, only when completed)
+    renderedContent?: string;     // Final rendered content (for text/heading blocks)
+    color?: string;               // Background color (for background blocks)
+    image?: string;               // Background image (for background blocks)
+    // Block-type-specific display data
+    [key: string]: unknown;
+  };
   prevHash?: string;            // hash of previous entry (tamper-evident chain)
   hash?: string;                // hash of this entry
 };
@@ -479,7 +494,7 @@ For efficient queries, maintain these indexes:
 
 ### Migration Path
 
-1. **Backward compatibility**: Readers support multiple format versions.
+1. **No backward compatibility required**: Breaking changes are acceptable. All sessions will be migrated to new format.
 2. **Forward compatibility**: Writers emit latest format; readers upgrade on read.
 3. **Explicit migrations**: Provide migration scripts for major version bumps.
 4. **Session snapshots**: Store `flowMap.hash` in session to detect map changes.
@@ -489,6 +504,7 @@ For efficient queries, maintain these indexes:
 - Major version bumps require explicit migration.
 - Map changes mid-session: refuse to append history if `flowMap.hash` mismatch unless migrating.
 - Block key changes: disallow (keys are immutable).
+- **Migration is breaking**: Old format sessions will be migrated to new format. No need to support reading old format.
 
 ## Migration Notes
 
@@ -513,12 +529,55 @@ For efficient queries, maintain these indexes:
 
 8. **Add block keys**: Auto-generate unique `key` property for each block (UUID, ULID, or sequential IDs). Keys are immutable once created.
 
+9. **Add `displaySnapshot` to history entries**: For existing sessions, generate `displaySnapshot` from `flowMap` block definitions + `data` values. For new sessions, capture during execution.
+
 ### During Playback
 
-- Append a `FlowHistoryEntry` whenever a block is executed and finalized.
+- **Execution flow**: `flowMap` → execute block → **write to `flowHistory` immediately** → display in Player UI
+- **Write-first approach**: History entries are written as blocks execute, not after everything completes.
+- **For input blocks**: 
+  1. Execute block → create history entry with `status: "in_progress"` + `displaySnapshot` with prompt
+  2. Write to `flowHistory` immediately
+  3. Display in Player UI (shows prompt, waiting for input)
+  4. User submits → update history entry to `status: "completed"` + add response to `displaySnapshot`
+  5. Continue to next block
+- **For non-input blocks**:
+  1. Execute block → create history entry with `status: "completed"` + full `displaySnapshot`
+  2. Write to `flowHistory` immediately
+  3. Display in Player UI
+  4. Continue to next block
 - Generate `historySeq` using ULID or Lamport timestamp.
 - Record all AI parameters and evaluated expressions for deterministic replay.
+- **Capture `displaySnapshot`** at the appropriate time:
+  - For `in_progress` blocks: Capture prompt/initial state immediately
+  - For `completed` blocks: Capture final state (prompt + response/content)
 - Update `flowHistory` atomically (transaction or append-only log).
+- **Player rendering**: Player displays blocks live as they execute AND writes to history simultaneously. Player can render from `displaySnapshot` in history entries for perfect restoration.
+
+### Resuming Execution
+
+- **Current execution state**: Find the last entry in `flowHistory` with `status: "in_progress"` - this is the active block waiting for input.
+- **Restoration**: 
+  1. Iterate through `flowHistory` entries in `historySeq` order
+  2. For each entry with `status: "completed"`, render using `displaySnapshot`
+  3. For entry with `status: "in_progress"`, render as active input block
+  4. Resume execution from that point using `flowMap` - continue executing blocks according to the flow-map's execution direction (nodes → blocks → transitions)
+- **No backward compatibility needed**: Migration can make breaking changes. Old sessions will be migrated to new format.
+
+### Player Execution Flow
+
+**During live execution:**
+1. **Engine executes block** from `flowMap`
+2. **Write to `flowHistory` immediately** (create/update history entry with `displaySnapshot`)
+3. **Player displays** the block (can use live state OR read from `flowHistory` entry)
+4. **For input blocks**: Wait for user input, then update history entry to `completed`
+
+**During restoration:**
+1. **Read `flowHistory`** entries in order
+2. **Render from `displaySnapshot`** (source of truth for perfect restoration)
+3. **Find last `in_progress` entry** → resume execution from that point using `flowMap`
+
+**Key insight**: `flowHistory` is written **as blocks execute** (write-first), not after everything completes. Player can display live state during execution, but restoration always uses `displaySnapshot` from `flowHistory`.
 
 ## Example (end-to-end)
 
@@ -596,7 +655,11 @@ For efficient queries, maintain these indexes:
         "source": "user",
         "createdAt": "2025-10-30T08:15:11.500Z"
       }
-    ]
+    ],
+    "displaySnapshot": {
+      "prompt": "Name?",
+      "response": "Alex"
+    }
   },
   {
     "instanceId": "i-02",
@@ -627,6 +690,10 @@ For efficient queries, maintain these indexes:
       "temperature": 0.7,
       "tokensUsed": 15,
       "responseId": "chatcmpl-abc123"
+    },
+    "displaySnapshot": {
+      "prompt": "Greet Alex",
+      "renderedContent": "Hello, Alex!"
     }
   }
 ]
@@ -672,6 +739,23 @@ For efficient queries, maintain these indexes:
 - **New `instanceId` per retry attempt** for immutability.
 - Link retries via `retryOf` and `retryIndex`.
 - Status transitions are immutable once finalized.
+
+### Perfect Restoration & Display Snapshots
+
+- **`displaySnapshot` is required** on every `FlowHistoryEntry` to enable perfect restoration.
+- **Stored per block instance**: Each history entry contains its own `displaySnapshot` with what was displayed to the user.
+- **Purpose**: When restoring a session, reconstruct the exact visible UI state by iterating through `flowHistory` and using each entry's `displaySnapshot`.
+- **Contents**: Block-type-specific display data:
+  - **Input blocks**: `prompt` (resolved prompt text), `response` (user's input, only when `status === "completed"`)
+  - **AI blocks**: `prompt` (resolved prompt), `renderedContent` (AI response)
+  - **Text/Heading blocks**: `renderedContent` (final rendered markdown/HTML)
+  - **Background blocks**: `color` and/or `image` (for background state restoration)
+  - **Other blocks**: Block-type-specific display data
+- **`in_progress` blocks**: When `status === "in_progress"`, `displaySnapshot` contains the prompt/initial state but no response yet. Used for active blocks waiting for input.
+- **Error blocks**: When `status === "error"`, `displaySnapshot` should contain error message or last known state for display.
+- **Why required**: Restoring from `flowMap` + `data` alone doesn't guarantee exact UI reconstruction. `displaySnapshot` captures the exact rendered state, including resolved prompts, interpolated variables, and final content.
+- **Usage**: `displaySnapshot` is the source of truth for restoration. Combine with `flowMap` block definition if needed for additional context.
+- **Block visibility**: Derived from block type (e.g., `background` = invisible). All blocks are stored in `flowHistory` regardless of visibility - visibility only affects UI rendering, not history tracking.
 
 ### Loop Scoping
 
