@@ -170,6 +170,44 @@ export default function Player({ data }: PlayerProps) {
     router.push('/');
   };
 
+  const [displayedItems, setDisplayedItems] = useState<Block[]>([]);
+  const [variables, setVariables] = useState<Record<string, VariableStatus>>(() => {
+    // Convert legacy variables to VariableStatus format
+    const converted: Record<string, VariableStatus> = {};
+    for (const [key, value] of Object.entries(sessionData.variables || {})) {
+      converted[key] = { value, status: 'ready' };
+    }
+    return converted;
+  });
+  const [pages, setPages] = useState<Record<string, any>>(sessionData.pages || {});
+  const [isWaitingForInput, setIsWaitingForInput] = useState(false);
+  const [currentInput, setCurrentInput] = useState("");
+  const [isAnimating, setIsAnimating] = useState(false);
+  const [isDebugModalOpen, setIsDebugModalOpen] = useState(false);
+  const [isEngineStatusOpen, setIsEngineStatusOpen] = useState(false);
+  const [currentBackground, setCurrentBackground] = useState<{ color?: string; image?: string }>({});
+  const [isResumingLoading, setIsResumingLoading] = useState(false);
+  const textBlocksRef = useRef<(HTMLDivElement | null)[]>([]);
+  const backgroundRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const singleLineInputRef = useRef<HTMLInputElement | null>(null);
+  const suppressEnterUntilRef = useRef<number>(0);
+  const dimmingLockUntilRef = useRef<number>(0);
+  const animatingCountRef = useRef(0);
+  const imageLayerARef = useRef<HTMLDivElement | null>(null);
+  const imageLayerBRef = useRef<HTMLDivElement | null>(null);
+  const activeImageLayerRef = useRef<'A' | 'B'>('A');
+  const hasInitializedImageRef = useRef(false);
+  const hasDisplayedFirstBlockRef = useRef(false);
+  const animatedIndicesRef = useRef<Set<number>>(new Set());
+  const pendingAdvanceRef = useRef(false);
+  const autoAdvanceOnEnterRef = useRef(false);
+  const waitingForVarsRef = useRef<Set<string>>(new Set());
+  const contentWaitingVarsRef = useRef<Set<string>>(new Set());
+
+  const lockDimming = React.useCallback((duration = 1200) => {
+    dimmingLockUntilRef.current = Date.now() + duration;
+  }, []);
+
   // Load next block from flow engine (one at a time)
   const loadNextBlocks = React.useCallback(async () => {
     console.log('[loadNextBlocks] Called', {
@@ -226,6 +264,9 @@ export default function Player({ data }: PlayerProps) {
         // Add blocks that affect the rendered experience (visible content or background markers)
         const shouldDisplayBlock = isBlockVisible(block) || block.type === 'background';
         if (shouldDisplayBlock) {
+          if (isBlockVisible(block)) {
+            lockDimming();
+          }
           // Update displayed items with single block
           setDisplayedItems(prev => {
             console.log('[loadNextBlocks] setDisplayedItems - current length:', prev.length, 'adding:', block.type);
@@ -310,6 +351,9 @@ export default function Player({ data }: PlayerProps) {
             const block = nextResult.blocks[0];
             const shouldDisplayBlock = isBlockVisible(block) || block.type === 'background';
             if (shouldDisplayBlock) {
+              if (isBlockVisible(block)) {
+                lockDimming();
+              }
               setDisplayedItems(prev => [...prev, block]);
             } else {
               console.log('[loadNextBlocks] Skipping invisible non-display block during node transition:', block.type);
@@ -363,7 +407,7 @@ export default function Player({ data }: PlayerProps) {
       console.error('Flow execution error:', error);
       isLoadingRef.current = false;
     }
-  }, []);
+  }, [lockDimming]);
 
   // Advance until the next visible block (skips only invisible markers in one atomic run)
   const advanceOneVisible = React.useCallback(async () => {
@@ -388,6 +432,9 @@ export default function Player({ data }: PlayerProps) {
 
           // Only add blocks that influence the presentation (visible content or background markers)
           if (shouldDisplayBlock) {
+            if (visible) {
+              lockDimming();
+            }
             setDisplayedItems(prev => [...prev, block]);
           }
           
@@ -430,7 +477,7 @@ export default function Player({ data }: PlayerProps) {
     } finally {
       isLoadingRef.current = false;
     }
-  }, []);
+  }, [lockDimming]);
 
   // Track if we've scrolled for resume to prevent scroll-to-top
   const hasScrolledForResumeRef = useRef(false);
@@ -541,40 +588,6 @@ export default function Player({ data }: PlayerProps) {
     // Only run once on mount - remove sessionData and loadNextBlocks from deps
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const [displayedItems, setDisplayedItems] = useState<Block[]>([]);
-  const [variables, setVariables] = useState<Record<string, VariableStatus>>(() => {
-    // Convert legacy variables to VariableStatus format
-    const converted: Record<string, VariableStatus> = {};
-    for (const [key, value] of Object.entries(sessionData.variables || {})) {
-      converted[key] = { value, status: 'ready' };
-    }
-    return converted;
-  });
-  const [pages, setPages] = useState<Record<string, any>>(sessionData.pages || {});
-  const [isWaitingForInput, setIsWaitingForInput] = useState(false);
-  const [currentInput, setCurrentInput] = useState("");
-  const [isAnimating, setIsAnimating] = useState(false);
-  const [isDebugModalOpen, setIsDebugModalOpen] = useState(false);
-  const [isEngineStatusOpen, setIsEngineStatusOpen] = useState(false);
-  const [currentBackground, setCurrentBackground] = useState<{ color?: string; image?: string }>({});
-  const [isResumingLoading, setIsResumingLoading] = useState(false);
-  const textBlocksRef = useRef<(HTMLDivElement | null)[]>([]);
-  const backgroundRefs = useRef<(HTMLDivElement | null)[]>([]);
-  const singleLineInputRef = useRef<HTMLInputElement | null>(null);
-  const suppressEnterUntilRef = useRef<number>(0);
-  const dimmingLockUntilRef = useRef<number>(0);
-  const animatingCountRef = useRef(0);
-  const imageLayerARef = useRef<HTMLDivElement | null>(null);
-  const imageLayerBRef = useRef<HTMLDivElement | null>(null);
-  const activeImageLayerRef = useRef<'A' | 'B'>('A');
-  const hasInitializedImageRef = useRef(false);
-  const hasDisplayedFirstBlockRef = useRef(false);
-  const animatedIndicesRef = useRef<Set<number>>(new Set());
-  const pendingAdvanceRef = useRef(false);
-  const autoAdvanceOnEnterRef = useRef(false);
-  const waitingForVarsRef = useRef<Set<string>>(new Set());
-  const contentWaitingVarsRef = useRef<Set<string>>(new Set());
 
   // Helper function to convert engine state variables to VariableStatus format
   const convertEngineVariables = (engineVariables: Record<string, VariableStatus>): Record<string, VariableStatus> => {
