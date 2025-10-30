@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import { SessionData, FlowNode, Block, Transition } from "@/types/schemas";
 import { validateBlock, validateSessionData, formatValidationError, safeValidateSessionData } from "@/types/validation";
+import VariablesModal from "./VariablesModal";
 
 interface Props {
   sessionData: SessionData | null;
@@ -24,12 +25,149 @@ export default function FlowEditorSidebar(props: Props) {
   } = props;
 
   const [localError, setLocalError] = useState<string | null>(null);
-  const [variablesExpanded, setVariablesExpanded] = useState(true);
+  const [isVariablesModalOpen, setIsVariablesModalOpen] = useState(false);
   const [draggedBlockIndex, setDraggedBlockIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [clipboardBlocks, setClipboardBlocks] = useState<{ blocks: Block[]; action: 'copy' | 'cut' } | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; blockIndex: number } | null>(null);
   const [selectedBlockIndices, setSelectedBlockIndices] = useState<Set<number>>(new Set());
+
+  // Extract all variables with their write and read blocks (V2 format only)
+  const blockVariables = useMemo(() => {
+    if (!sessionData) return [];
+    
+    // V2 format: extract from flowMap.nodes
+    const varsMap = new Map<string, {
+      name: string;
+      writeBlock: { nodeId: string; blockIndex: number; blockType: string; blockDisplayName?: string } | null;
+      readBlocks: Array<{ nodeId: string; blockIndex: number; blockType: string; blockDisplayName?: string }>;
+    }>();
+    
+    // Get nodes from V2 format
+    let nodesToScan: Record<string, any> = {};
+    if ('flowMap' in sessionData && (sessionData as any).flowMap?.nodes) {
+      // V2 format
+      nodesToScan = (sessionData as any).flowMap.nodes;
+    } else if ('nodes' in sessionData && sessionData.nodes) {
+      // V1 format (legacy - should not happen with V2-only)
+      nodesToScan = sessionData.nodes;
+    } else {
+      return [];
+    }
+    
+    Object.entries(nodesToScan).forEach(([nodeId, node]) => {
+      const blocks = node.blocks || [];
+      blocks.forEach((block: any, blockIndex: number) => {
+        // Blocks that write variables
+        if (block.type === 'text-input' && block.data) {
+          if (!varsMap.has(block.data)) {
+            varsMap.set(block.data, {
+              name: block.data,
+              writeBlock: { nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName },
+              readBlocks: [],
+            });
+          } else {
+            varsMap.get(block.data)!.writeBlock = { nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName };
+          }
+        }
+        
+        if ((block.type === 'card-stack' || block.type === 'select-card-stack') && block.data) {
+          if (!varsMap.has(block.data)) {
+            varsMap.set(block.data, {
+              name: block.data,
+              writeBlock: { nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName },
+              readBlocks: [],
+            });
+          } else {
+            varsMap.get(block.data)!.writeBlock = { nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName };
+          }
+        }
+        
+        if ((block.type === 'ai-process' || block.type === 'ai-branch') && block.dataWrite) {
+          if (!varsMap.has(block.dataWrite)) {
+            varsMap.set(block.dataWrite, {
+              name: block.dataWrite,
+              writeBlock: { nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName },
+              readBlocks: [],
+            });
+          } else {
+            varsMap.get(block.dataWrite)!.writeBlock = { nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName };
+          }
+        }
+        
+        // Blocks that read variables
+        // Text blocks with data field read (display) variables
+        if (block.type === 'text' && block.data) {
+          if (!varsMap.has(block.data)) {
+            varsMap.set(block.data, {
+              name: block.data,
+              writeBlock: null,
+              readBlocks: [{ nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName }],
+            });
+          } else {
+            const existing = varsMap.get(block.data)!;
+            if (!existing.readBlocks.some(r => r.nodeId === nodeId && r.blockIndex === blockIndex)) {
+              existing.readBlocks.push({ nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName });
+            }
+          }
+        }
+        
+        if ((block.type === 'ai-process' || block.type === 'ai-branch') && block.dataRead) {
+          if (!varsMap.has(block.dataRead)) {
+            varsMap.set(block.dataRead, {
+              name: block.dataRead,
+              writeBlock: null,
+              readBlocks: [{ nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName }],
+            });
+          } else {
+            const existing = varsMap.get(block.dataRead)!;
+            if (!existing.readBlocks.some(r => r.nodeId === nodeId && r.blockIndex === blockIndex)) {
+              existing.readBlocks.push({ nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName });
+            }
+          }
+        }
+        
+        // Check for variable references in prompts/content (for read tracking)
+        const checkStringForVars = (str: string) => {
+          if (!str) return;
+          const matches = str.match(/\$\{([^}]+)\}/g) || [];
+          matches.forEach(match => {
+            const varName = match.slice(2, -1).trim();
+            if (!varsMap.has(varName)) {
+              varsMap.set(varName, {
+                name: varName,
+                writeBlock: null,
+                readBlocks: [{ nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName }],
+              });
+            } else {
+              const existing = varsMap.get(varName)!;
+              // Only add if not already in readBlocks
+              if (!existing.readBlocks.some(r => r.nodeId === nodeId && r.blockIndex === blockIndex)) {
+                existing.readBlocks.push({ nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName });
+              }
+            }
+          });
+        };
+        
+        if (block.prompt) checkStringForVars(block.prompt);
+        if (block.content) checkStringForVars(block.content);
+        if (block.topText) checkStringForVars(block.topText);
+        if (block.bottomText) checkStringForVars(block.bottomText);
+        
+        // Check conditions for variable references
+        if (node.next?.type === 'conditional') {
+          node.next.conditions?.forEach((cond: any) => {
+            if (cond.check) checkStringForVars(cond.check);
+          });
+        }
+        if (node.next?.type === 'loop' && node.next.exitCondition) {
+          checkStringForVars(node.next.exitCondition);
+        }
+      });
+    });
+    
+    return Array.from(varsMap.values());
+  }, [sessionData]);
 
   // Color scheme for different block types (matching FlowEditorNode)
   const getBlockTypeColor = (blockType: Block["type"]) => {
@@ -309,110 +447,6 @@ export default function FlowEditorSidebar(props: Props) {
     updateNode({ next: transition });
   };
 
-  const updateVariable = (key: string, value: any) => {
-    if (!sessionData) return;
-    const updated: SessionData = {
-      ...sessionData,
-      variables: { ...sessionData.variables, [key]: value },
-      metadata: { ...sessionData.metadata, updated: Date.now() },
-    };
-    const result = safeValidateSessionData(updated);
-    if (result.success) {
-      onUpdateSessionData(result.data);
-      setLocalError(null);
-    } else {
-      setLocalError(formatValidationError(result.error));
-    }
-  };
-
-  const deleteVariable = (key: string) => {
-    if (!sessionData) return;
-    const vars = { ...sessionData.variables };
-    delete vars[key];
-    onUpdateSessionData({ ...sessionData, variables: vars, metadata: { ...sessionData.metadata, updated: Date.now() } });
-  };
-
-  const addVariable = () => {
-    if (!sessionData) return;
-    const baseName = "var";
-    let i = 1;
-    let name = `${baseName}_${i}`;
-    while (sessionData.variables.hasOwnProperty(name)) {
-      i++;
-      name = `${baseName}_${i}`;
-    }
-    updateVariable(name, "");
-  };
-
-  const renameVariable = (oldKey: string, newKey: string) => {
-    if (!sessionData) return;
-    const trimmed = newKey.trim();
-    if (!trimmed || trimmed === oldKey) return;
-    if (sessionData.variables.hasOwnProperty(trimmed)) {
-      setLocalError(`Variable "${trimmed}" already exists.`);
-      return;
-    }
-
-    // Update variables map
-    const newVariables = { ...sessionData.variables } as Record<string, any>;
-    newVariables[trimmed] = newVariables[oldKey];
-    delete newVariables[oldKey];
-
-    // Update references across all nodes/blocks
-    const updatedNodes: SessionData["nodes"] = {} as any;
-    Object.entries(sessionData.nodes).forEach(([nodeId, node]) => {
-      const updatedBlocks = node.blocks.map((b) => {
-        const copy: any = { ...b };
-        const replaceField = (field: string) => {
-          if (copy[field] === oldKey) copy[field] = trimmed;
-        };
-        replaceField('data');
-        replaceField('dataWrite');
-        replaceField('dataRead');
-        // Best-effort: update variable placeholders in prompt/content strings
-        const replaceInString = (s?: string) => (typeof s === 'string' ? s.replaceAll(`\${${oldKey}}`, `\${${trimmed}}`) : s);
-        if (typeof copy.prompt === 'string') copy.prompt = replaceInString(copy.prompt);
-        if (typeof copy.content === 'string') copy.content = replaceInString(copy.content);
-        if (typeof copy.topText === 'string') copy.topText = replaceInString(copy.topText);
-        if (typeof copy.bottomText === 'string') copy.bottomText = replaceInString(copy.bottomText);
-        return copy as typeof b;
-      });
-
-      // Update transitions that may reference vars inside check strings
-      const updatedNext: Transition = (() => {
-        const t = node.next;
-        if (t.type === 'conditional') {
-          return {
-            type: 'conditional',
-            conditions: t.conditions.map(c => ({
-              check: typeof c.check === 'string' ? c.check.replaceAll(`\${${oldKey}}`, `\${${trimmed}}`) : c.check,
-              target: c.target,
-            })),
-            default: t.default,
-          } as Transition;
-        }
-        return t;
-      })();
-
-      updatedNodes[nodeId] = { ...node, blocks: updatedBlocks, next: updatedNext } as any;
-    });
-
-    const updated: SessionData = {
-      ...sessionData,
-      variables: newVariables as any,
-      nodes: updatedNodes,
-      metadata: { ...sessionData.metadata, updated: Date.now() },
-    };
-
-    const result = safeValidateSessionData(updated);
-    if (result.success) {
-      onUpdateSessionData(result.data);
-      setLocalError(null);
-    } else {
-      setLocalError(formatValidationError(result.error));
-    }
-  };
-
   return (
     <div className="w-full h-full border-r bg-white overflow-y-auto p-4 space-y-4" onClick={closeContextMenu}>
       <div className="flex items-center justify-between">
@@ -448,48 +482,12 @@ export default function FlowEditorSidebar(props: Props) {
           <div className="border-t" />
 
           <div className="space-y-2">
-            <div 
-              className="flex items-center justify-between cursor-pointer hover:bg-gray-50 px-2 py-1 rounded"
-              onClick={() => setVariablesExpanded(!variablesExpanded)}
+            <button
+              onClick={() => setIsVariablesModalOpen(true)}
+              className="w-full px-3 py-2 bg-gray-100 hover:bg-gray-200 rounded text-sm font-medium text-gray-700"
             >
-              <div className="text-sm font-medium">Variables</div>
-              <span className="text-xs text-gray-500">{variablesExpanded ? '▼' : '▶'}</span>
-            </div>
-            {variablesExpanded && (
-              <div className="space-y-2">
-                {Object.entries(sessionData.variables).map(([k, v]) => (
-                  <div key={k} className="flex items-center gap-2">
-                    <input
-                      className="flex-1 border rounded px-2 py-1"
-                      defaultValue={k}
-                      onBlur={(e) => renameVariable(k, e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          (e.target as HTMLInputElement).blur();
-                        }
-                      }}
-                      placeholder="variable name"
-                    />
-                    <input
-                      className="flex-1 border rounded px-2 py-1"
-                      value={typeof v === 'string' ? v : JSON.stringify(v)}
-                      onChange={(e) => {
-                        let newVal: any = e.target.value;
-                        try {
-                          // try JSON parse for arrays/objects
-                          if (e.target.value.startsWith('{') || e.target.value.startsWith('[')) {
-                            newVal = JSON.parse(e.target.value);
-                          }
-                        } catch {}
-                        updateVariable(k, newVal);
-                      }}
-                    />
-                    <button onClick={() => deleteVariable(k)} className="px-2 py-1 text-sm bg-red-100 text-red-600 rounded">Delete</button>
-                  </div>
-                ))}
-                <button onClick={addVariable} className="px-2 py-1 bg-gray-100 rounded">+ Add variable</button>
-              </div>
-            )}
+              View Variables ({blockVariables.length})
+            </button>
           </div>
 
           <div className="border-t" />
@@ -849,6 +847,13 @@ export default function FlowEditorSidebar(props: Props) {
           )}
         </div>
       )}
+
+      {/* Variables Modal */}
+      <VariablesModal
+        isOpen={isVariablesModalOpen}
+        onClose={() => setIsVariablesModalOpen(false)}
+        variables={blockVariables}
+      />
     </div>
   );
 }
