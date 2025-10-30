@@ -43,15 +43,7 @@
             "topText": "Challenge",
             "bottomText": "Select one",
             "selectType": "single-select"
-          }
-        ],
-        "next": {
-          "type": "jump",
-          "target": "describe_problem"
-        }
-      },
-      "describe_problem": {
-        "blocks": [
+          },
           {
             "type": "text",
             "content": "Great choice! Now let's dig deeper into your challenge."
@@ -436,7 +428,7 @@
     "pages": {},
     "metadata": {
       "created": 1704067200000,
-      "updated": 1761782992774,
+      "updated": 1761783862600,
       "currentNode": "intro",
       "callStack": [],
       "loopStates": {},
@@ -449,20 +441,16 @@
           "y": 80
         },
         "select_problem": {
-          "x": 130.17653546277745,
-          "y": 347.87419760528775
-        },
-        "describe_problem": {
-          "x": 119.59971953682418,
-          "y": 600.0529809242538
+          "x": 101.80441889993097,
+          "y": 316.29078355451185
         },
         "show_analysis": {
-          "x": 114.02106356154945,
-          "y": 886.4540119601915
+          "x": 97.12548410222689,
+          "y": 800.0701741819988
         },
         "show_structured": {
-          "x": 622,
-          "y": 1352
+          "x": 440,
+          "y": 1240
         },
         "urgent_path": {
           "x": 100,

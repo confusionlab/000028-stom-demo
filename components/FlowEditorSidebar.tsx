@@ -27,8 +27,9 @@ export default function FlowEditorSidebar(props: Props) {
   const [variablesExpanded, setVariablesExpanded] = useState(true);
   const [draggedBlockIndex, setDraggedBlockIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
-  const [clipboardBlock, setClipboardBlock] = useState<{ block: Block; action: 'copy' | 'cut' } | null>(null);
+  const [clipboardBlocks, setClipboardBlocks] = useState<{ blocks: Block[]; action: 'copy' | 'cut' } | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; blockIndex: number } | null>(null);
+  const [selectedBlockIndices, setSelectedBlockIndices] = useState<Set<number>>(new Set());
 
   // Color scheme for different block types (matching FlowEditorNode)
   const getBlockTypeColor = (blockType: Block["type"]) => {
@@ -50,6 +51,11 @@ export default function FlowEditorSidebar(props: Props) {
     if (!sessionData || !selectedNodeId) return null;
     return sessionData.nodes[selectedNodeId] || null;
   }, [sessionData, selectedNodeId]);
+
+  // Clear block selection when node changes
+  React.useEffect(() => {
+    setSelectedBlockIndices(new Set());
+  }, [selectedNodeId]);
 
   const updateNode = (updates: Partial<FlowNode>) => {
     if (!sessionData || !selectedNodeId) return;
@@ -178,45 +184,126 @@ export default function FlowEditorSidebar(props: Props) {
     setDragOverIndex(null);
   };
 
+  const handleBlockClick = (e: React.MouseEvent, blockIndex: number) => {
+    if (e.shiftKey) {
+      // Multi-select mode
+      setSelectedBlockIndices((prev) => {
+        const newSet = new Set(prev);
+        if (newSet.has(blockIndex)) {
+          newSet.delete(blockIndex);
+        } else {
+          newSet.add(blockIndex);
+        }
+        return newSet;
+      });
+    } else {
+      // Single click - select only this block
+      setSelectedBlockIndices(new Set([blockIndex]));
+    }
+  };
+
   const handleBlockContextMenu = (e: React.MouseEvent, blockIndex: number) => {
     e.preventDefault();
     setContextMenu({ x: e.clientX, y: e.clientY, blockIndex });
-  };
-
-  const copyBlock = (blockIndex: number) => {
-    if (!selectedNode) return;
-    const block = selectedNode.blocks[blockIndex];
-    setClipboardBlock({ block: { ...block }, action: 'copy' });
-    setContextMenu(null);
-  };
-
-  const cutBlock = (blockIndex: number) => {
-    if (!selectedNode) return;
-    const block = selectedNode.blocks[blockIndex];
-    setClipboardBlock({ block: { ...block }, action: 'cut' });
-    if (clipboardBlock?.action === 'cut') {
-      removeBlock(blockIndex);
+    // If right-clicked block isn't selected, select only it
+    if (!selectedBlockIndices.has(blockIndex)) {
+      setSelectedBlockIndices(new Set([blockIndex]));
     }
-    setContextMenu(null);
   };
 
-  const pasteBlock = (targetBlockIndex: number) => {
-    if (!selectedNode || !clipboardBlock) return;
+  const copyBlocks = React.useCallback((blockIndices?: number[]) => {
+    if (!selectedNode) return;
+    const indicesToCopy = blockIndices || Array.from(selectedBlockIndices);
+    if (indicesToCopy.length === 0) return;
+    
+    const blocks = indicesToCopy
+      .sort((a, b) => a - b)
+      .map(idx => ({ ...selectedNode.blocks[idx] }));
+    
+    setClipboardBlocks({ blocks, action: 'copy' });
+    setContextMenu(null);
+  }, [selectedNode, selectedBlockIndices]);
+
+  const cutBlocks = React.useCallback((blockIndices?: number[]) => {
+    if (!selectedNode) return;
+    const indicesToCut = blockIndices || Array.from(selectedBlockIndices);
+    if (indicesToCut.length === 0) return;
+    
+    const blocks = indicesToCut
+      .sort((a, b) => a - b)
+      .map(idx => ({ ...selectedNode.blocks[idx] }));
+    
+    setClipboardBlocks({ blocks, action: 'cut' });
+    
+    // Remove all blocks at once to avoid index shifting issues
+    const sortedIndices = [...indicesToCut].sort((a, b) => a - b);
+    const remainingBlocks = selectedNode.blocks.filter((_, idx) => !sortedIndices.includes(idx));
+    updateNode({ blocks: remainingBlocks });
+    
+    setSelectedBlockIndices(new Set());
+    setContextMenu(null);
+  }, [selectedNode, selectedBlockIndices, updateNode]);
+
+  const pasteBlocks = React.useCallback((targetBlockIndex: number) => {
+    if (!selectedNode || !clipboardBlocks) return;
     const blocks = [...selectedNode.blocks];
     const insertIndex = targetBlockIndex + 1; // Insert after the target block
-    blocks.splice(insertIndex, 0, { ...clipboardBlock.block });
     
-    if (clipboardBlock.action === 'cut') {
-      setClipboardBlock(null); // Clear clipboard after paste
-    }
+    // Insert all clipboard blocks
+    clipboardBlocks.blocks.forEach((block, idx) => {
+      blocks.splice(insertIndex + idx, 0, { ...block });
+    });
     
     updateNode({ blocks });
+    
+    if (clipboardBlocks.action === 'cut') {
+      setClipboardBlocks(null); // Clear clipboard after paste
+      setSelectedBlockIndices(new Set());
+    } else {
+      // Select the newly pasted blocks
+      const pastedIndices = clipboardBlocks.blocks.map((_, idx) => insertIndex + idx);
+      setSelectedBlockIndices(new Set(pastedIndices));
+    }
+    
     setContextMenu(null);
-  };
+  }, [selectedNode, clipboardBlocks, updateNode]);
 
   const closeContextMenu = () => {
     setContextMenu(null);
   };
+
+  // Keyboard shortcuts for copy/cut/paste
+  React.useEffect(() => {
+    if (!selectedNode) return;
+    
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Don't trigger if user is typing in an input/textarea
+      const target = e.target as HTMLElement;
+      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) {
+        return;
+      }
+      
+      if ((e.metaKey || e.ctrlKey) && e.key === 'c' && selectedBlockIndices.size > 0) {
+        e.preventDefault();
+        copyBlocks();
+      } else if ((e.metaKey || e.ctrlKey) && e.key === 'x' && selectedBlockIndices.size > 0) {
+        e.preventDefault();
+        cutBlocks();
+      } else if ((e.metaKey || e.ctrlKey) && e.key === 'v' && clipboardBlocks) {
+        e.preventDefault();
+        // Paste after the last selected block, or at the end if none selected
+        if (selectedBlockIndices.size > 0) {
+          const maxIndex = Math.max(...Array.from(selectedBlockIndices));
+          pasteBlocks(maxIndex);
+        } else if (selectedNode.blocks.length > 0) {
+          pasteBlocks(selectedNode.blocks.length - 1);
+        }
+      }
+    };
+    
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedNode, selectedBlockIndices, clipboardBlocks, copyBlocks, cutBlocks, pasteBlocks]);
 
   const setTransition = (transition: Transition) => {
     updateNode({ next: transition });
@@ -365,7 +452,11 @@ export default function FlowEditorSidebar(props: Props) {
                           onDrop={(e) => handleDrop(e, i)}
                         >
                           <div
-                            className={`flex items-center justify-between px-2 py-1 rounded ${blockColor.bg} cursor-move select-none ${isDragging ? 'ring-2 ring-blue-500' : ''}`}
+                            className={`flex items-center justify-between px-2 py-1 rounded ${blockColor.bg} cursor-move select-none ${
+                              isDragging ? 'ring-2 ring-blue-500' : ''
+                            } ${
+                              selectedBlockIndices.has(i) ? 'ring-2 ring-blue-400 bg-blue-100' : ''
+                            }`}
                             draggable
                             onDragStart={(e) => {
                               handleDragStart(i);
@@ -374,6 +465,7 @@ export default function FlowEditorSidebar(props: Props) {
                             }}
                             onDragEnd={handleDragEnd}
                             onContextMenu={(e) => handleBlockContextMenu(e, i)}
+                            onClick={(e) => handleBlockClick(e, i)}
                           >
                             <span className={`text-xs uppercase font-medium ${blockColor.text}`}>{b.type}</span>
                             <button
@@ -640,24 +732,44 @@ export default function FlowEditorSidebar(props: Props) {
           style={{ left: contextMenu.x, top: contextMenu.y }}
           onClick={(e) => e.stopPropagation()}
         >
-          <button
-            className="w-full px-3 py-1 text-left text-sm hover:bg-gray-100"
-            onClick={() => copyBlock(contextMenu.blockIndex)}
-          >
-            Copy
-          </button>
-          <button
-            className="w-full px-3 py-1 text-left text-sm hover:bg-gray-100"
-            onClick={() => cutBlock(contextMenu.blockIndex)}
-          >
-            Cut
-          </button>
-          {clipboardBlock && (
+          {selectedBlockIndices.size > 0 && (
+            <>
+              <button
+                className="w-full px-3 py-1 text-left text-sm hover:bg-gray-100"
+                onClick={() => copyBlocks()}
+              >
+                Copy ({selectedBlockIndices.size} block{selectedBlockIndices.size > 1 ? 's' : ''})
+              </button>
+              <button
+                className="w-full px-3 py-1 text-left text-sm hover:bg-gray-100"
+                onClick={() => cutBlocks()}
+              >
+                Cut ({selectedBlockIndices.size} block{selectedBlockIndices.size > 1 ? 's' : ''})
+              </button>
+            </>
+          )}
+          {selectedBlockIndices.size === 0 && (
+            <>
+              <button
+                className="w-full px-3 py-1 text-left text-sm hover:bg-gray-100"
+                onClick={() => copyBlocks([contextMenu.blockIndex])}
+              >
+                Copy
+              </button>
+              <button
+                className="w-full px-3 py-1 text-left text-sm hover:bg-gray-100"
+                onClick={() => cutBlocks([contextMenu.blockIndex])}
+              >
+                Cut
+              </button>
+            </>
+          )}
+          {clipboardBlocks && clipboardBlocks.blocks.length > 0 && (
             <button
               className="w-full px-3 py-1 text-left text-sm hover:bg-gray-100"
-              onClick={() => pasteBlock(contextMenu.blockIndex)}
+              onClick={() => pasteBlocks(contextMenu.blockIndex)}
             >
-              Paste after
+              Paste after ({clipboardBlocks.blocks.length} block{clipboardBlocks.blocks.length > 1 ? 's' : ''})
             </button>
           )}
         </div>
