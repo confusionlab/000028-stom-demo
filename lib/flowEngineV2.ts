@@ -11,8 +11,9 @@
 import { SessionDocument, FlowMap, FlowHistoryEntry, BlockDef, NodeDef, BlockType, DataItem } from '../types/schemas';
 import { generateInstanceId, generateHistorySeq, generateLoopContextId } from './idGenerator';
 import { evaluateCondition } from './conditionEvaluator';
-import { interpolateVariables } from './variableInterpolation';
+import { interpolateVariablesV2 } from './variableInterpolationV2';
 import { requiresUserInput as blockRequiresInput } from './blockMetadata';
+import { DataAccessContext, extractActiveLoopContexts } from './dataAccess';
 import { asyncAIService, VariableStatus, AITask } from './asyncAIService';
 
 export interface FlowEngineV2State {
@@ -292,28 +293,55 @@ export class FlowEngineV2 {
   private createDisplaySnapshot(block: BlockDef, inProgress: boolean): Record<string, unknown> {
     const snapshot: Record<string, unknown> = {};
     const variables = this.state.variables;
+    const flowHistory = this.sessionDocument.flowHistory;
+    
+    // Build data access context
+    const context: DataAccessContext = {
+      currentBlockKey: block.key,
+      activeLoopContexts: extractActiveLoopContexts(flowHistory),
+    };
     
     switch (block.type) {
       case 'text-input':
-        snapshot.prompt = interpolateVariables(block.prompt || '', variables);
+        snapshot.prompt = interpolateVariablesV2(block.prompt || '', {
+          variables,
+          flowHistory,
+          context,
+          currentBlockKey: block.key,
+        });
         if (!inProgress) {
           // Completed - include response if available
           if ('data' in block && block.data) {
-            snapshot.response = variables[block.data as string] || '';
+            snapshot.response = variables[block.data as string]?.value || '';
           }
         }
         break;
         
       case 'heading':
-        snapshot.topText = interpolateVariables(block.topText || '', variables);
-        snapshot.renderedContent = interpolateVariables(block.mainText || '', variables);
+        snapshot.topText = interpolateVariablesV2(block.topText || '', {
+          variables,
+          flowHistory,
+          context,
+          currentBlockKey: block.key,
+        });
+        snapshot.renderedContent = interpolateVariablesV2(block.mainText || '', {
+          variables,
+          flowHistory,
+          context,
+          currentBlockKey: block.key,
+        });
         break;
         
       case 'text':
         if (block.content) {
-          snapshot.renderedContent = interpolateVariables(block.content, variables);
+          snapshot.renderedContent = interpolateVariablesV2(block.content, {
+            variables,
+            flowHistory,
+            context,
+            currentBlockKey: block.key,
+          });
         } else if (block.data) {
-          snapshot.renderedContent = variables[block.data] || '';
+          snapshot.renderedContent = variables[block.data]?.value || '';
         }
         break;
         
@@ -324,19 +352,29 @@ export class FlowEngineV2 {
         
       case 'ai-process':
       case 'ai-branch':
-        snapshot.prompt = interpolateVariables(block.prompt || '', variables);
+        snapshot.prompt = interpolateVariablesV2(block.prompt || '', {
+          variables,
+          flowHistory,
+          context,
+          currentBlockKey: block.key,
+        });
         if (!inProgress && 'dataWrite' in block) {
-          snapshot.response = variables[block.dataWrite as string] || '';
+          snapshot.response = variables[block.dataWrite as string]?.value || '';
         }
         break;
         
       case 'card-stack':
       case 'select-card-stack':
         if (block.data) {
-          snapshot.data = variables[block.data] || [];
+          snapshot.data = variables[block.data]?.value || [];
         }
         if ('prompt' in block && block.prompt) {
-          snapshot.prompt = interpolateVariables(block.prompt, variables);
+          snapshot.prompt = interpolateVariablesV2(block.prompt, {
+            variables,
+            flowHistory,
+            context,
+            currentBlockKey: block.key,
+          });
         }
         break;
         
