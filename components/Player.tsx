@@ -1328,6 +1328,7 @@ export default function Player({ data }: PlayerProps) {
           <SelectCardStackBlock 
             prompt={item.prompt}
             data={item.data} 
+            cards={(item as any).cards}
             variables={variables} 
             topText={item.topText} 
             bottomText={item.bottomText}

@@ -18,7 +18,8 @@ interface CardData {
 
 interface SelectCardStackBlockProps {
   prompt?: string;
-  data?: string;
+  data?: string; // Variable name (legacy)
+  cards?: CardData[]; // Inline cards (new)
   variables?: Record<string, VariableStatus>;
   topText?: string;
   bottomText?: string;
@@ -30,6 +31,7 @@ interface SelectCardStackBlockProps {
 export default function SelectCardStackBlock({ 
   prompt,
   data, 
+  cards: inlineCards,
   variables, 
   topText, 
   bottomText, 
@@ -71,6 +73,12 @@ export default function SelectCardStackBlock({
   const selectedCardsRef = useRef<(HTMLDivElement | null)[]>([]);
 
   const getCardData = (): CardData[] => {
+    // Prioritize inline cards if provided
+    if (inlineCards && Array.isArray(inlineCards) && inlineCards.length > 0) {
+      return inlineCards;
+    }
+    
+    // Fall back to reading from variables
     if (data && variables) {
       const variableStatus = variables[data];
       if (!variableStatus || variableStatus.status !== 'ready') {

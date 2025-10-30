@@ -38,7 +38,28 @@
         {
           "type": "select-card-stack",
           "prompt": "Select the main problem or challenge you're facing right now:",
-          "data": "problem_options",
+          "cards": [
+            {
+              "textContent": "Time Management",
+              "textTop": "Challenge"
+            },
+            {
+              "textContent": "Team Collaboration",
+              "textTop": "Challenge"
+            },
+            {
+              "textContent": "Decision Making",
+              "textTop": "Challenge"
+            },
+            {
+              "textContent": "Resource Constraints",
+              "textTop": "Challenge"
+            },
+            {
+              "textContent": "Innovation & Growth",
+              "textTop": "Challenge"
+            }
+          ],
           "dataWrite": "selected_problem",
           "topText": "Challenge",
           "bottomText": "Select one",
@@ -200,7 +221,28 @@
         {
           "type": "select-card-stack",
           "prompt": "Which approach resonates most with you?",
-          "data": "approach_options",
+          "cards": [
+            {
+              "textContent": "Break it into smaller steps",
+              "textTop": "Approach"
+            },
+            {
+              "textContent": "Seek expert advice",
+              "textTop": "Approach"
+            },
+            {
+              "textContent": "Experiment and iterate",
+              "textTop": "Approach"
+            },
+            {
+              "textContent": "Collaborate with others",
+              "textTop": "Approach"
+            },
+            {
+              "textContent": "Research and analyze",
+              "textTop": "Approach"
+            }
+          ],
           "dataWrite": "selected_approach",
           "topText": "Approach",
           "bottomText": "Choose your style",
