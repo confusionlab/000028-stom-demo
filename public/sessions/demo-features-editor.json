@@ -62,15 +62,7 @@
             "inputType": "paragraph",
             "data": "problem_description",
             "dataFormat": "text"
-          }
-        ],
-        "next": {
-          "type": "jump",
-          "target": "analyze_problem"
-        }
-      },
-      "analyze_problem": {
-        "blocks": [
+          },
           {
             "type": "ai-process",
             "prompt": "Analyze the following problem description and identify: 1) The core issue, 2) Potential underlying causes (list 2-3), 3) One encouraging insight. Format as a brief structured response.",
@@ -101,25 +93,13 @@
             "inputType": "bullet-points",
             "data": "obstacles",
             "dataFormat": "array"
-          }
-        ],
-        "next": {
-          "type": "jump",
-          "target": "ai_classify"
-        }
-      },
-      "ai_classify": {
-        "blocks": [
+          },
           {
             "type": "ai-process",
             "prompt": "Based on the user's problem description and obstacles, generate a structured analysis with: 1) A one-sentence summary of the problem, 2) Three actionable solution approaches, 3) One key insight. Return as JSON with keys: summary, solutions (array), insight.",
             "dataRead": "problem_description",
             "dataWrite": "structured_analysis",
             "outputType": "json"
-          },
-          {
-            "type": "text",
-            "content": "Processing your problem with AI analysis..."
           }
         ],
         "next": {
@@ -417,6 +397,12 @@
         "next": {
           "type": "end"
         }
+      },
+      "test": {
+        "blocks": [],
+        "next": {
+          "type": "end"
+        }
       }
     },
     "variables": {
@@ -456,7 +442,7 @@
     "pages": {},
     "metadata": {
       "created": 1704067200000,
-      "updated": 1761777838863,
+      "updated": 1761782681924,
       "currentNode": "intro",
       "callStack": [],
       "loopStates": {},
@@ -469,24 +455,16 @@
           "y": 80
         },
         "select_problem": {
-          "x": 100,
-          "y": 348
+          "x": 130.17653546277745,
+          "y": 347.87419760528775
         },
         "describe_problem": {
-          "x": 100,
-          "y": 616
-        },
-        "analyze_problem": {
-          "x": 100,
-          "y": 866
+          "x": 119.59971953682418,
+          "y": 600.0529809242538
         },
         "show_analysis": {
-          "x": 100,
-          "y": 1116
-        },
-        "ai_classify": {
-          "x": 100,
-          "y": 1384
+          "x": 114.02106356154945,
+          "y": 886.4540119601915
         },
         "show_structured": {
           "x": 622,
@@ -501,7 +479,7 @@
           "y": 1946
         },
         "strategic_path": {
-          "x": 1204,
+          "x": 1202,
           "y": 1578
         },
         "general_path": {
@@ -531,6 +509,10 @@
         "final_reflection": {
           "x": 1239.7964549980782,
           "y": 3197.9896083372105
+        },
+        "test": {
+          "x": 1560.3789864232285,
+          "y": 2609.1438572986017
         }
       }
     }

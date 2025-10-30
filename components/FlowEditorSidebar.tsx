@@ -27,6 +27,8 @@ export default function FlowEditorSidebar(props: Props) {
   const [variablesExpanded, setVariablesExpanded] = useState(true);
   const [draggedBlockIndex, setDraggedBlockIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
+  const [clipboardBlock, setClipboardBlock] = useState<{ block: Block; action: 'copy' | 'cut' } | null>(null);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; blockIndex: number } | null>(null);
 
   // Color scheme for different block types (matching FlowEditorNode)
   const getBlockTypeColor = (blockType: Block["type"]) => {
@@ -176,6 +178,46 @@ export default function FlowEditorSidebar(props: Props) {
     setDragOverIndex(null);
   };
 
+  const handleBlockContextMenu = (e: React.MouseEvent, blockIndex: number) => {
+    e.preventDefault();
+    setContextMenu({ x: e.clientX, y: e.clientY, blockIndex });
+  };
+
+  const copyBlock = (blockIndex: number) => {
+    if (!selectedNode) return;
+    const block = selectedNode.blocks[blockIndex];
+    setClipboardBlock({ block: { ...block }, action: 'copy' });
+    setContextMenu(null);
+  };
+
+  const cutBlock = (blockIndex: number) => {
+    if (!selectedNode) return;
+    const block = selectedNode.blocks[blockIndex];
+    setClipboardBlock({ block: { ...block }, action: 'cut' });
+    if (clipboardBlock?.action === 'cut') {
+      removeBlock(blockIndex);
+    }
+    setContextMenu(null);
+  };
+
+  const pasteBlock = (targetBlockIndex: number) => {
+    if (!selectedNode || !clipboardBlock) return;
+    const blocks = [...selectedNode.blocks];
+    const insertIndex = targetBlockIndex + 1; // Insert after the target block
+    blocks.splice(insertIndex, 0, { ...clipboardBlock.block });
+    
+    if (clipboardBlock.action === 'cut') {
+      setClipboardBlock(null); // Clear clipboard after paste
+    }
+    
+    updateNode({ blocks });
+    setContextMenu(null);
+  };
+
+  const closeContextMenu = () => {
+    setContextMenu(null);
+  };
+
   const setTransition = (transition: Transition) => {
     updateNode({ next: transition });
   };
@@ -216,7 +258,7 @@ export default function FlowEditorSidebar(props: Props) {
   };
 
   return (
-    <div className="w-full h-full border-r bg-white overflow-y-auto p-4 space-y-4">
+    <div className="w-full h-full border-r bg-white overflow-y-auto p-4 space-y-4" onClick={closeContextMenu}>
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold">Editor</h2>
         <button
@@ -331,6 +373,7 @@ export default function FlowEditorSidebar(props: Props) {
                               e.dataTransfer.setData("text/plain", String(i));
                             }}
                             onDragEnd={handleDragEnd}
+                            onContextMenu={(e) => handleBlockContextMenu(e, i)}
                           >
                             <span className={`text-xs uppercase font-medium ${blockColor.text}`}>{b.type}</span>
                             <button
@@ -586,6 +629,36 @@ export default function FlowEditorSidebar(props: Props) {
                 </div>
               </div>
             </div>
+          )}
+        </div>
+      )}
+
+      {/* Context Menu */}
+      {contextMenu && (
+        <div
+          className="fixed bg-white border border-gray-300 rounded shadow-lg py-1 z-50"
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            className="w-full px-3 py-1 text-left text-sm hover:bg-gray-100"
+            onClick={() => copyBlock(contextMenu.blockIndex)}
+          >
+            Copy
+          </button>
+          <button
+            className="w-full px-3 py-1 text-left text-sm hover:bg-gray-100"
+            onClick={() => cutBlock(contextMenu.blockIndex)}
+          >
+            Cut
+          </button>
+          {clipboardBlock && (
+            <button
+              className="w-full px-3 py-1 text-left text-sm hover:bg-gray-100"
+              onClick={() => pasteBlock(contextMenu.blockIndex)}
+            >
+              Paste after
+            </button>
           )}
         </div>
       )}
