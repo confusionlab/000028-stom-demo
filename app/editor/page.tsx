@@ -26,16 +26,19 @@ import { validateSessionData } from "@/types/validation";
 /**
  * Convert V2 SessionDocument to V1 SessionData format for editor compatibility
  * BUT: Keep node keys in transitions (don't convert to displayNames)
+ * We'll map them when creating edges
  */
 function convertV2ToV1ForEditor(sessionDoc: SessionDocument): SessionData {
   // Map node keys to IDs (use displayName if available, otherwise use key)
   const nodes: Record<string, any> = {};
   const nodeKeyToIdMap = new Map<string, string>();
+  const nodeIdToKeyMap = new Map<string, string>(); // Reverse mapping for edge creation
   
   // First pass: create mapping from keys to IDs
   for (const [nodeKey, nodeDef] of Object.entries(sessionDoc.flowMap.nodes)) {
     const nodeId = nodeDef.displayName || nodeKey;
     nodeKeyToIdMap.set(nodeKey, nodeId);
+    nodeIdToKeyMap.set(nodeId, nodeKey);
   }
   
   // Second pass: convert nodes but KEEP node keys in transitions
@@ -82,6 +85,7 @@ function convertV2ToV1ForEditor(sessionDoc: SessionDocument): SessionData {
     // Store V2 reference for conversion back
     _v2FlowMap: sessionDoc.flowMap,
     _v2NodeKeyMap: Object.fromEntries(nodeKeyToIdMap),
+    _v2NodeIdToKeyMap: Object.fromEntries(nodeIdToKeyMap), // Reverse mapping for edges
   };
 }
 
@@ -285,25 +289,46 @@ export default function EditorPage() {
   const initialEdges = useMemo(() => {
     if (!normalizedSessionData) return [];
     
+    // Get reverse mapping (node key -> node ID) for V2 format
+    // _v2NodeIdToKeyMap maps: nodeId -> nodeKey
+    // We need: nodeKey -> nodeId
+    const nodeKeyToIdMap = (normalizedSessionData as any)._v2NodeIdToKeyMap
+      ? Object.fromEntries(
+          Object.entries((normalizedSessionData as any)._v2NodeIdToKeyMap).map(([id, key]) => [key, id])
+        )
+      : null;
+    
     const edges: Edge[] = [];
     
     Object.entries(normalizedSessionData.nodes).forEach(([nodeId, node]) => {
       const transition = node.next;
       
+      // Helper to convert node key to node ID (for V2 format)
+      const targetToNodeId = (target: string): string => {
+        if (nodeKeyToIdMap && nodeKeyToIdMap[target]) {
+          // Target is a node key, convert to node ID
+          return nodeKeyToIdMap[target];
+        }
+        // If not found in mapping, check if it's already a node ID (for V1 format)
+        return normalizedSessionData.nodes[target] ? target : target;
+      };
+      
       if (transition.type === "jump") {
+        const targetId = targetToNodeId(transition.target);
         edges.push({
-          id: `edge-${nodeId}-${transition.target}`,
+          id: `edge-${nodeId}-${targetId}`,
           source: nodeId,
-          target: transition.target,
+          target: targetId,
           type: "custom",
           animated: true,
         });
       } else if (transition.type === "conditional") {
         transition.conditions.forEach((condition, idx) => {
+          const targetId = targetToNodeId(condition.target);
           edges.push({
-            id: `edge-${nodeId}-${condition.target}-${idx}`,
+            id: `edge-${nodeId}-${targetId}-${idx}`,
             source: nodeId,
-            target: condition.target,
+            target: targetId,
             type: "custom",
             label: condition.check,
             style: { stroke: "#f59e0b" },
@@ -311,10 +336,11 @@ export default function EditorPage() {
           });
         });
         if (transition.default) {
+          const targetId = targetToNodeId(transition.default);
           edges.push({
-            id: `edge-${nodeId}-${transition.default}-default`,
+            id: `edge-${nodeId}-${targetId}-default`,
             source: nodeId,
-            target: transition.default,
+            target: targetId,
             type: "custom",
             label: "default",
             style: { stroke: "#6b7280", strokeDasharray: "5,5" },
@@ -322,19 +348,21 @@ export default function EditorPage() {
           });
         }
       } else if (transition.type === "loop") {
+        const targetId = targetToNodeId(transition.target);
+        const exitId = targetToNodeId(transition.onExit);
         edges.push({
-          id: `edge-${nodeId}-${transition.target}-loop`,
+          id: `edge-${nodeId}-${targetId}-loop`,
           source: nodeId,
-          target: transition.target,
+          target: targetId,
           type: "custom",
           label: "loop",
           style: { stroke: "#8b5cf6" },
           animated: true,
         });
         edges.push({
-          id: `edge-${nodeId}-${transition.onExit}-exit`,
+          id: `edge-${nodeId}-${exitId}-exit`,
           source: nodeId,
-          target: transition.onExit,
+          target: exitId,
           type: "custom",
           label: "exit",
           style: { stroke: "#10b981", strokeDasharray: "5,5" },
@@ -356,7 +384,7 @@ export default function EditorPage() {
     });
     
     return edges;
-  }, [sessionData]);
+  }, [normalizedSessionData]);
 
   const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
