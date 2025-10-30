@@ -28,6 +28,42 @@ interface PlayerProps {
   data: SessionDocument;
 }
 
+/**
+ * Extract variables from flowHistory (V2 format)
+ * Creates a VariableStatus map from all data items in history entries
+ */
+function extractVariablesFromHistory(sessionDoc: SessionDocument): Record<string, VariableStatus> {
+  const variables: Record<string, VariableStatus> = {};
+  
+  // Iterate through flowHistory entries in chronological order
+  for (const entry of sessionDoc.flowHistory) {
+    // Process each data item in the entry
+    for (const dataItem of entry.data) {
+      const varName = dataItem.name;
+      
+      // If variable is already set, skip (keep latest value)
+      if (variables[varName]) {
+        continue;
+      }
+      
+      // Determine status based on entry status
+      let status: 'pending' | 'ready' | 'error' = 'ready';
+      if (entry.status === 'in_progress') {
+        status = 'pending';
+      } else if (entry.status === 'error') {
+        status = 'error';
+      }
+      
+      variables[varName] = {
+        status,
+        value: dataItem.value,
+      };
+    }
+  }
+  
+  return variables;
+}
+
 export default function Player({ data }: PlayerProps) {
   // Get session ID from URL
   const params = useParams();
@@ -108,6 +144,14 @@ export default function Player({ data }: PlayerProps) {
   // Auto-save function using Convex mutations (always silent)
   const saveSessionProgress = async (session: SessionDocument) => {
     try {
+      // Extract only V2-allowed metadata fields (filter out V1 fields like callStack, currentNode, etc.)
+      const cleanMetadata = {
+        title: typeof session.metadata?.title === 'string' ? session.metadata.title : undefined,
+        description: typeof session.metadata?.description === 'string' ? session.metadata.description : undefined,
+        created: typeof session.metadata?.created === 'number' ? session.metadata.created : Date.now(),
+        updated: Date.now(),
+      };
+      
       // Use ref to get current value (handles async updates)
       const currentConvexId = convexSessionIdRef.current || convexSessionId;
       
@@ -119,13 +163,7 @@ export default function Player({ data }: PlayerProps) {
             flowMap: session.flowMap,
             flowHistory: session.flowHistory,
             version: 2,
-            metadata: {
-              ...session.metadata,
-              created: session.metadata?.createdAt && typeof session.metadata.createdAt === 'string'
-                ? new Date(session.metadata.createdAt).getTime()
-                : Date.now(),
-              updated: Date.now(),
-            },
+            metadata: cleanMetadata,
           });
           return; // Successfully updated, exit early
         } catch (updateError: any) {
@@ -155,13 +193,7 @@ export default function Player({ data }: PlayerProps) {
             version: 2,
             flowMap: session.flowMap,
             flowHistory: session.flowHistory,
-            metadata: {
-              ...session.metadata,
-              created: session.metadata?.createdAt && typeof session.metadata.createdAt === 'string'
-                ? new Date(session.metadata.createdAt).getTime()
-                : Date.now(),
-              updated: Date.now(),
-            },
+            metadata: cleanMetadata,
           });
           
           const newId = created as any;
@@ -249,22 +281,6 @@ export default function Player({ data }: PlayerProps) {
       waiting: result.waiting,
       waitingOn: result.waitingOn,
     };
-  };
-
-  // Helper to extract variables from flowHistory
-  const extractVariablesFromHistory = (sessionDoc: SessionDocument): Record<string, VariableStatus> => {
-    const vars: Record<string, VariableStatus> = {};
-    for (const entry of sessionDoc.flowHistory) {
-      for (const dataItem of entry.data) {
-        if (dataItem.source === 'user' || dataItem.source === 'ai') {
-          vars[dataItem.name] = {
-            value: dataItem.value,
-            status: 'ready',
-          };
-        }
-      }
-    }
-    return vars;
   };
 
   const lockDimming = React.useCallback((duration = 1200) => {

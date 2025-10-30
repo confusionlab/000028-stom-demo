@@ -44,19 +44,16 @@ export default function Home() {
     loadTemplates();
   }, []);
   
-  // Transform Convex sessions to match expected format
+  // Transform Convex sessions to match expected format (V2 only)
   const saved = savedSessions?.map((session: any) => {
-    // Handle both old format (startNode/nodes) and new format (flow)
-    const nodes = session.flow?.nodes || session.nodes || {};
-    const currentNode = session.metadata?.currentNode;
+    // V2 format: resumability is determined by checking flowHistory for in_progress entries
+    const hasInProgress = session.flowHistory?.some((entry: any) => entry.status === 'in_progress') || false;
     
     return {
       id: session._id,
       name: session.metadata?.title || `Session ${session._id}`,
       updated: session.metadata?.updated || session.metadata?.created,
-      isResumable: !!currentNode && 
-                   nodes[currentNode] && 
-                   nodes[currentNode].next?.type !== 'end',
+      isResumable: hasInProgress,
       isTemplate: false,
     };
   }) || [];

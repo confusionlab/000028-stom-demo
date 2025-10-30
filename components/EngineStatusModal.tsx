@@ -12,7 +12,6 @@ interface EngineStatusModalProps {
     loopStates?: Record<string, { iterations: number; targetNode: string }>;
     variables?: Record<string, { status: string; value: any }>;
     waitingOn?: string[];
-    renderedPositions?: Array<{ nodeId: string; blockIndex: number }>;
     nodes?: Record<string, any>;
     startNode?: string;
   };
@@ -161,9 +160,6 @@ export default function EngineStatusModal({ isOpen, onClose, status }: EngineSta
                       } else if (next.type === 'end') {
                         transitions = [{ to: 'end', condition: 'end' }];
                       }
-                    } else if ((node as any).transitions) {
-                      // V1 format fallback
-                      transitions = (node as any).transitions || [];
                     }
                     
                     const blockCount = (node?.blocks || []).length;
@@ -230,22 +226,6 @@ export default function EngineStatusModal({ isOpen, onClose, status }: EngineSta
                     );
                   })}
                 </ol>
-              </div>
-            </section>
-
-            <section className="rounded-lg border border-gray-200 dark:border-gray-700 p-4">
-              <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">Rendered Positions</h3>
-              <div className="text-xs text-gray-600 dark:text-gray-300">Total: {(status.renderedPositions || []).length}</div>
-              <div className="mt-2 max-h-40 overflow-auto text-sm">
-                {(status.renderedPositions || []).length > 0 ? (
-                  <ul className="list-disc pl-5 space-y-1 text-gray-800 dark:text-gray-200">
-                    {(status.renderedPositions || []).map((p, i) => (
-                      <li key={`${p.nodeId}-${p.blockIndex}-${i}`}>{p.nodeId} — block {p.blockIndex}</li>
-                    ))}
-                  </ul>
-                ) : (
-                  <div className="text-gray-400">(none)</div>
-                )}
               </div>
             </section>
           </div>
