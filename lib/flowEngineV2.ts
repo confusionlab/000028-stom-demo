@@ -32,17 +32,38 @@ export interface FlowEngineV2Result {
   waitingOn?: string[];
 }
 
+export type AIActionType = (args: {
+  prompt: string;
+  inputData: string;
+  variables: any;
+  outputType: string;
+}) => Promise<{ success: boolean; data?: any; error?: string }>;
+
 export class FlowEngineV2 {
   private sessionDocument: SessionDocument;
   private flowMap: FlowMap;
   private state: FlowEngineV2State;
   private aiSubscriptions: Map<string, () => void> = new Map();
   private onHistoryEntryAdded?: (entry: FlowHistoryEntry) => void;
+  private onHistoryEntryUpdated?: (entry: FlowHistoryEntry) => void;
+  private aiAction?: AIActionType;
 
-  constructor(sessionDocument: SessionDocument, onHistoryEntryAdded?: (entry: FlowHistoryEntry) => void) {
+  constructor(
+    sessionDocument: SessionDocument,
+    onHistoryEntryAdded?: (entry: FlowHistoryEntry) => void,
+    onHistoryEntryUpdated?: (entry: FlowHistoryEntry) => void,
+    aiAction?: AIActionType
+  ) {
     this.sessionDocument = sessionDocument;
     this.flowMap = sessionDocument.flowMap;
     this.onHistoryEntryAdded = onHistoryEntryAdded;
+    this.onHistoryEntryUpdated = onHistoryEntryUpdated;
+    this.aiAction = aiAction;
+    
+    // Initialize asyncAIService if aiAction provided
+    if (aiAction) {
+      asyncAIService.init(aiAction);
+    }
     
     // Initialize state from flowHistory (find last in_progress or resume from last completed)
     const lastEntry = this.findLastEntry();
@@ -267,6 +288,9 @@ export class FlowEngineV2 {
     const historySeq = generateHistorySeq();
     const now = new Date().toISOString();
     
+    // Get loop context if in a loop
+    const loopState = this.getCurrentLoopState();
+    
     // Create display snapshot
     const displaySnapshot = this.createDisplaySnapshot(block, status === 'in_progress');
     
@@ -280,6 +304,8 @@ export class FlowEngineV2 {
       type: block.type as BlockType,
       startedAt: now,
       status,
+      loopContextId: loopState?.loopContextId,
+      iteration: loopState ? loopState.iterations : undefined,
       data: dataItems,
       displaySnapshot,
     };
@@ -414,6 +440,13 @@ export class FlowEngineV2 {
    * Execute block logic (non-input blocks)
    */
   private async executeBlockLogic(block: BlockDef, historyEntry: FlowHistoryEntry): Promise<void> {
+    // Set loop context if in a loop
+    const loopState = this.getCurrentLoopState();
+    if (loopState) {
+      historyEntry.loopContextId = loopState.loopContextId;
+      historyEntry.iteration = loopState.iterations;
+    }
+    
     switch (block.type) {
       case 'ai-process':
         await this.processAIBlock(block, historyEntry);
@@ -428,22 +461,127 @@ export class FlowEngineV2 {
   }
 
   /**
+   * Get current loop state (if we're in a loop)
+   */
+  private getCurrentLoopState(): { loopContextId: string; iterations: number } | null {
+    // Find the most recent loop state (innermost)
+    const loopKeys = Object.keys(this.state.loopStates);
+    if (loopKeys.length === 0) return null;
+    
+    // Get the last loop state (most recent)
+    const lastKey = loopKeys[loopKeys.length - 1];
+    const loopState = this.state.loopStates[lastKey];
+    
+    return {
+      loopContextId: loopState.loopContextId,
+      iterations: loopState.iterations,
+    };
+  }
+
+  /**
    * Process AI block
    */
   private async processAIBlock(block: BlockDef, historyEntry: FlowHistoryEntry): Promise<void> {
     if (block.type !== 'ai-process') return;
     
-    const inputData = this.state.variables[block.dataRead];
-    if (!inputData || inputData.status !== 'ready') {
+    const inputDataStatus = this.state.variables[block.dataRead];
+    if (!inputDataStatus || inputDataStatus.status !== 'ready') {
       throw new Error(`Variable ${block.dataRead} not ready for AI processing`);
     }
 
     // Set output variable as pending
     this.setVariablePending(block.dataWrite);
     
-    // TODO: Integrate with asyncAIService
-    // For now, this is a placeholder
-    // The actual AI processing should update the history entry when complete
+    // Interpolate prompt with variables
+    const flowHistory = this.sessionDocument.flowHistory;
+    const context: DataAccessContext = {
+      currentBlockKey: block.key,
+      activeLoopContexts: extractActiveLoopContexts(flowHistory),
+    };
+    
+    const prompt = interpolateVariablesV2(block.prompt, {
+      variables: this.convertVariablesToLegacy(this.state.variables),
+      flowHistory,
+      context,
+      currentBlockKey: block.key,
+    });
+    
+    // Create AI task
+    const aiTask: AITask = {
+      prompt,
+      dataRead: block.dataRead,
+      dataWrite: block.dataWrite,
+      outputType: block.outputType || 'text',
+    };
+    
+    // Update history entry with AI metadata
+    historyEntry.aiMetadata = {
+      model: 'gpt-4', // TODO: Get from config
+      temperature: 0.7, // TODO: Get from config
+      // seed, tokensUsed, responseId will be updated when AI completes
+    };
+    
+    // Subscribe to variable updates (only once per variable)
+    if (!this.aiSubscriptions.has(block.dataWrite)) {
+      const unsubscribe = asyncAIService.subscribeToVariable(block.dataWrite, (status) => {
+        if (status.status === 'ready') {
+          this.setVariableReady(block.dataWrite, status.value);
+          
+          // Update history entry
+          const entry = this.findHistoryEntryByInstanceId(historyEntry.instanceId);
+          if (entry) {
+            entry.status = 'completed';
+            entry.endedAt = new Date().toISOString();
+            entry.displaySnapshot.response = status.value;
+            
+            // Add data item
+            entry.data.push({
+              name: block.dataWrite,
+              value: status.value,
+              type: this.inferDataType(status.value),
+              source: 'ai',
+              createdAt: new Date().toISOString(),
+            });
+            
+            // Update AI metadata if available
+            if (status.aiTask) {
+              // TODO: Extract metadata from AI response
+              // entry.aiMetadata.tokensUsed = ...
+              // entry.aiMetadata.responseId = ...
+            }
+            
+            // Notify update
+            if (this.onHistoryEntryUpdated) {
+              this.onHistoryEntryUpdated(entry);
+            }
+          }
+        } else if (status.status === 'error') {
+          this.setVariableError(block.dataWrite, String(status.value));
+          
+          // Update history entry
+          const entry = this.findHistoryEntryByInstanceId(historyEntry.instanceId);
+          if (entry) {
+            entry.status = 'error';
+            entry.endedAt = new Date().toISOString();
+            entry.error = {
+              message: String(status.value),
+            };
+            
+            if (this.onHistoryEntryUpdated) {
+              this.onHistoryEntryUpdated(entry);
+            }
+          }
+        } else if (status.status === 'pending') {
+          this.setVariablePending(block.dataWrite, status.aiTask);
+        }
+      });
+      
+      this.aiSubscriptions.set(block.dataWrite, unsubscribe);
+    }
+    
+    // Queue AI task
+    const legacyVariables = this.convertVariablesToLegacy(this.state.variables);
+    await asyncAIService.queueAITask(aiTask, legacyVariables);
   }
 
   /**
@@ -452,8 +590,100 @@ export class FlowEngineV2 {
   private async processAIBranchBlock(block: BlockDef, historyEntry: FlowHistoryEntry): Promise<void> {
     if (block.type !== 'ai-branch') return;
     
-    // Similar to processAIBlock
-    // TODO: Implement AI branch logic
+    const inputDataStatus = this.state.variables[block.dataRead];
+    if (!inputDataStatus || inputDataStatus.status !== 'ready') {
+      throw new Error(`Variable ${block.dataRead} not ready for AI branch processing`);
+    }
+
+    // Set output variable as pending
+    this.setVariablePending(block.dataWrite);
+    
+    // Interpolate prompt with variables
+    const flowHistory = this.sessionDocument.flowHistory;
+    const context: DataAccessContext = {
+      currentBlockKey: block.key,
+      activeLoopContexts: extractActiveLoopContexts(flowHistory),
+    };
+    
+    const prompt = interpolateVariablesV2(block.prompt, {
+      variables: this.convertVariablesToLegacy(this.state.variables),
+      flowHistory,
+      context,
+      currentBlockKey: block.key,
+    });
+    
+    // Create AI task (classification)
+    const aiTask: AITask = {
+      prompt,
+      dataRead: block.dataRead,
+      dataWrite: block.dataWrite,
+      outputType: 'json', // AI branch uses classification
+    };
+    
+    // Update history entry with AI metadata
+    historyEntry.aiMetadata = {
+      model: 'gpt-4', // TODO: Get from config
+      temperature: 0.3, // Lower temperature for classification
+    };
+    
+    // Subscribe to variable updates
+    if (!this.aiSubscriptions.has(block.dataWrite)) {
+      const unsubscribe = asyncAIService.subscribeToVariable(block.dataWrite, (status) => {
+        if (status.status === 'ready') {
+          this.setVariableReady(block.dataWrite, status.value);
+          
+          // Update history entry
+          const entry = this.findHistoryEntryByInstanceId(historyEntry.instanceId);
+          if (entry) {
+            entry.status = 'completed';
+            entry.endedAt = new Date().toISOString();
+            entry.displaySnapshot.response = status.value;
+            
+            // Add data item
+            entry.data.push({
+              name: block.dataWrite,
+              value: status.value,
+              type: this.inferDataType(status.value),
+              source: 'ai',
+              createdAt: new Date().toISOString(),
+            });
+            
+            // Record decision for deterministic replay
+            entry.decision = {
+              result: true, // Classification succeeded
+              branch: String(status.value), // The classification result
+            };
+            
+            if (this.onHistoryEntryUpdated) {
+              this.onHistoryEntryUpdated(entry);
+            }
+          }
+        } else if (status.status === 'error') {
+          this.setVariableError(block.dataWrite, String(status.value));
+          
+          const entry = this.findHistoryEntryByInstanceId(historyEntry.instanceId);
+          if (entry) {
+            entry.status = 'error';
+            entry.endedAt = new Date().toISOString();
+            entry.error = {
+              message: String(status.value),
+            };
+            
+            if (this.onHistoryEntryUpdated) {
+              this.onHistoryEntryUpdated(entry);
+            }
+          }
+        } else if (status.status === 'pending') {
+          this.setVariablePending(block.dataWrite, status.aiTask);
+        }
+      });
+      
+      this.aiSubscriptions.set(block.dataWrite, unsubscribe);
+    }
+    
+    // Queue AI task
+    const legacyVariables = this.convertVariablesToLegacy(this.state.variables);
+    await asyncAIService.queueAITask(aiTask, legacyVariables);
   }
 
   /**
@@ -581,12 +811,31 @@ export class FlowEngineV2 {
     };
   }
 
+  private setVariableError(key: string, error: string): void {
+    this.state.variables[key] = {
+      value: error,
+      status: 'error',
+    };
+  }
+
+  private convertVariablesToLegacy(variables: Record<string, VariableStatus>): Record<string, any> {
+    const legacy: Record<string, any> = {};
+    for (const [key, status] of Object.entries(variables)) {
+      legacy[key] = status.value;
+    }
+    return legacy;
+  }
+
   private findBlockByKey(blockKey: string): BlockDef | null {
     for (const node of Object.values(this.flowMap.nodes)) {
       const block = node.blocks.find(b => b.key === blockKey);
       if (block) return block;
     }
     return null;
+  }
+
+  private findHistoryEntryByInstanceId(instanceId: string): FlowHistoryEntry | null {
+    return this.sessionDocument.flowHistory.find(e => e.instanceId === instanceId) || null;
   }
 
   private findLastInProgressEntry(blockKey: string): FlowHistoryEntry | null {

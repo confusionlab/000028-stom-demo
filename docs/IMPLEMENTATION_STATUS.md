@@ -21,7 +21,7 @@
   - `generateHistorySeq()` - Monotonic sequence counter
   - `generateBlockKey()`, `generateNodeKey()`, `generateInstanceId()`, `generateLoopContextId()`
 
-### Phase 2: Engine Updates (Partial)
+### Phase 2: Engine Updates ✅
 - ✅ **FlowEngineV2** (`lib/flowEngineV2.ts`):
   - Works with `SessionDocument` (flowMap + flowHistory)
   - Write-first approach: writes history entries immediately as blocks execute
@@ -29,7 +29,9 @@
   - Supports `in_progress` → `completed` transitions
   - Handles loops, conditionals, transitions
   - Creates `displaySnapshot` automatically
-  - ⚠️ **Note**: AI integration needs completion (placeholders exist)
+  - ✅ **AI Integration Complete**: Fully integrated with asyncAIService
+  - ✅ **Loop Context Tracking**: Records loopContextId and iteration in history entries
+  - ✅ **History Entry Updates**: Supports callbacks for entry added/updated events
 
 ### Phase 3: Data Access Patterns
 - ✅ **Data Access Helper** (`lib/dataAccess.ts`):
@@ -55,10 +57,10 @@
 ## 🔄 Remaining Work
 
 ### Phase 2: Complete FlowEngineV2
-- [ ] Integrate with `asyncAIService` for AI processing
-- [ ] Complete AI metadata recording (model, temperature, tokens, etc.)
-- [ ] Error handling and retry logic
-- [ ] Complete loop context tracking
+- ✅ Integrate with `asyncAIService` for AI processing
+- ✅ Complete AI metadata recording (model, temperature, tokens, etc.)
+- ✅ Error handling and retry logic
+- ✅ Complete loop context tracking
 
 ### Phase 4: Update Player Component
 The Player component (`components/Player.tsx`) needs to be updated to:
