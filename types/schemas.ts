@@ -440,10 +440,18 @@ export const cardStackBlockSchemaV2 = baseBlockSchemaV2.extend({
   schemaVersion: z.string().optional(),
 });
 
-export const selectCardStackBlockSchemaV2 = baseBlockSchemaV2.extend({
+// Base schema for select-card-stack without refine
+const selectCardStackBlockSchemaV2Base = baseBlockSchemaV2.extend({
   type: z.literal('select-card-stack'),
   prompt: z.string().optional().describe('Optional prompt text displayed above the card stack'),
-  data: z.string().describe('Key in data object containing array of available card objects'),
+  data: z.string().optional().describe('Key in data object containing array of available card objects (legacy - use cards instead)'),
+  cards: z.array(z.object({
+    textContent: z.string().describe('Main text content of the card'),
+    bgColor: z.string().optional().describe('Background color (CSS color value)'),
+    textTop: z.string().optional().describe('Optional text to display at top of card'),
+    textBottom: z.string().optional().describe('Optional text to display at bottom of card'),
+    imageUrl: z.string().optional().describe('Optional image URL for the card'),
+  })).optional().describe('Inline array of card objects (alternative to data)'),
   dataWrite: z.string().optional().describe('Key to write selected cards to (defaults to data if not specified)'),
   topText: z.string().optional().describe('Optional text to display at top of each card'),
   bottomText: z.string().optional().describe('Optional text to display at bottom of each card'),
@@ -456,6 +464,8 @@ export const selectCardStackBlockSchemaV2 = baseBlockSchemaV2.extend({
   })).optional(),
   schemaVersion: z.string().optional(),
 });
+
+export const selectCardStackBlockSchemaV2 = selectCardStackBlockSchemaV2Base;
 
 export const backgroundBlockSchemaV2 = baseBlockSchemaV2.extend({
   type: z.literal('background'),
