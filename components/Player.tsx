@@ -891,6 +891,26 @@ export default function Player({ data }: PlayerProps) {
                     console.error('[Player] Error calling setVariable:', error);
                   }
                   
+                  // Update variables state immediately after setting
+                  const engineState = flowEngineRef.current.getSessionData();
+                  if (flowEngineRef.current.isV2Format()) {
+                    const sessionDoc = engineState as SessionDocument;
+                    const vars: Record<string, VariableStatus> = {};
+                    for (const entry of sessionDoc.flowHistory) {
+                      for (const dataItem of entry.data) {
+                        if (dataItem.source === 'user' || dataItem.source === 'ai') {
+                          vars[dataItem.name] = {
+                            value: dataItem.value,
+                            status: 'ready',
+                          };
+                        }
+                      }
+                    }
+                    setVariables(vars);
+                  } else {
+                    setVariables(convertEngineVariables((flowEngineRef.current as any).state?.variables || {}));
+                  }
+                  
                   // Debug: Check if variable was set correctly
                   const variableStatus = flowEngineRef.current.getVariableStatus(lastItem.data);
                   console.log('[Player] Variable status after setting:', variableStatus);
