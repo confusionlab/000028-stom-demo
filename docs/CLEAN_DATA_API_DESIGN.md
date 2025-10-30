@@ -24,7 +24,7 @@ export type DataFormat =
   | 'json'           // JSON data (arbitrary structure)
   | 'cards'          // Array of card objects (specific type)
 
-export type DataType = 
+export type BlockDataType = 
   | 'text'           // Plain string
   | 'array'          // Array of strings
   | 'object'         // Complex object

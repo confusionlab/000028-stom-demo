@@ -21,10 +21,10 @@ export const dataFormatSchema = z.enum([
 export type DataFormat = z.infer<typeof dataFormatSchema>;
 
 /**
- * Data Type Schema (for reading)
- * Specifies expected type when reading variables
+ * Block Data Type Schema (for reading)
+ * Specifies expected type when reading variables in blocks
  */
-export const dataTypeSchema = z.enum([
+export const blockDataTypeSchema = z.enum([
   'text',
   'array',
   'object',
@@ -32,7 +32,7 @@ export const dataTypeSchema = z.enum([
   'cards',
 ]);
 
-export type DataType = z.infer<typeof dataTypeSchema>;
+export type BlockDataType = z.infer<typeof blockDataTypeSchema>;
 
 /**
  * AI Response Configuration Schema for structured outputs
@@ -79,7 +79,7 @@ export const textBlockSchema = baseBlockSchema.extend({
   type: z.literal('text'),
   content: z.string().optional().describe('Static markdown content to display (use either content or dataRead, not both)'),
   dataRead: z.string().optional().describe('Variable name to read and display instead of static content'),
-  dataType: dataTypeSchema.optional().describe('Expected data type (optional, inferred if not specified)'),
+  dataType: blockDataTypeSchema.optional().describe('Expected data type (optional, inferred if not specified)'),
 });
 
 /**
@@ -444,7 +444,7 @@ export const textBlockSchemaV2 = baseBlockSchemaV2.extend({
   type: z.literal('text'),
   content: z.string().optional().describe('Static markdown content to display (use either content or dataRead, not both)'),
   dataRead: z.string().optional().describe('Variable name to read and display instead of static content'),
-  dataType: dataTypeSchema.optional().describe('Expected data type (optional, inferred if not specified)'),
+  dataType: blockDataTypeSchema.optional().describe('Expected data type (optional, inferred if not specified)'),
   dataDefs: z.array(dataDefSchema).optional(),
   exports: z.array(z.object({
     internal: z.string(),
