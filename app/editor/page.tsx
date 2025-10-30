@@ -25,9 +25,10 @@ import { validateSessionData } from "@/types/validation";
 
 /**
  * Convert V2 SessionDocument to V1 SessionData format for editor compatibility
+ * BUT: Keep node keys in transitions (don't convert to displayNames)
  */
 function convertV2ToV1ForEditor(sessionDoc: SessionDocument): SessionData {
-  // Map node keys back to displayNames (or use keys as IDs)
+  // Map node keys to IDs (use displayName if available, otherwise use key)
   const nodes: Record<string, any> = {};
   const nodeKeyToIdMap = new Map<string, string>();
   
@@ -37,7 +38,7 @@ function convertV2ToV1ForEditor(sessionDoc: SessionDocument): SessionData {
     nodeKeyToIdMap.set(nodeKey, nodeId);
   }
   
-  // Second pass: convert nodes and update transitions
+  // Second pass: convert nodes but KEEP node keys in transitions
   for (const [nodeKey, nodeDef] of Object.entries(sessionDoc.flowMap.nodes)) {
     const nodeId = nodeKeyToIdMap.get(nodeKey)!;
     
@@ -47,26 +48,15 @@ function convertV2ToV1ForEditor(sessionDoc: SessionDocument): SessionData {
       return blockRest;
     });
     
-    // Update transition targets to use displayNames/IDs
+    // Keep transitions as-is (use node keys, not displayNames)
+    // This allows the editor to work with node keys directly
     let next: any = { ...nodeDef.next };
-    if (next.type === 'jump') {
-      next.target = nodeKeyToIdMap.get(next.target) || next.target;
-    } else if (next.type === 'conditional') {
-      next.conditions = next.conditions.map((c: any) => ({
-        ...c,
-        target: nodeKeyToIdMap.get(c.target) || c.target,
-      }));
-      if (next.default) {
-        next.default = nodeKeyToIdMap.get(next.default) || next.default;
-      }
-    } else if (next.type === 'loop') {
-      next.target = nodeKeyToIdMap.get(next.target) || next.target;
-      next.onExit = nodeKeyToIdMap.get(next.onExit) || next.onExit;
-    }
     
     nodes[nodeId] = {
       blocks,
       next,
+      // Store the original node key for reference
+      _nodeKey: nodeKey,
     };
   }
   
@@ -89,6 +79,9 @@ function convertV2ToV1ForEditor(sessionDoc: SessionDocument): SessionData {
       renderedPositions: Array.isArray(sessionDoc.metadata?.renderedPositions) ? sessionDoc.metadata.renderedPositions : [],
     },
     editor: (sessionDoc as any).editor, // Preserve editor state
+    // Store V2 reference for conversion back
+    _v2FlowMap: sessionDoc.flowMap,
+    _v2NodeKeyMap: Object.fromEntries(nodeKeyToIdMap),
   };
 }
 

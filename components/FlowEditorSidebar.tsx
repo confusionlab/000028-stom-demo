@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { SessionData, FlowNode, Block, Transition } from "@/types/schemas";
+import { SessionData, SessionDocument, FlowNode, Block, Transition } from "@/types/schemas";
 import { validateBlock, validateSessionData, formatValidationError, safeValidateSessionData } from "@/types/validation";
 import VariablesModal from "./VariablesModal";
 
@@ -224,8 +224,50 @@ export default function FlowEditorSidebar(props: Props) {
     return colors[blockType] || { bg: "bg-gray-50", text: "text-gray-700", border: "border-gray-300" };
   };
 
+  // Get available nodes for dropdown (V2 format)
+  const availableNodes = useMemo(() => {
+    if (!sessionData) return [];
+    
+    if ('flowMap' in sessionData && (sessionData as any).flowMap?.nodes) {
+      // V2 format: return node keys with displayNames
+      return Object.entries((sessionData as any).flowMap.nodes).map(([nodeKey, nodeDef]: [string, any]) => ({
+        key: nodeKey,
+        displayName: nodeDef.displayName || nodeKey,
+      }));
+    } else if ('nodes' in sessionData && sessionData.nodes) {
+      // V1 format: return node IDs
+      return Object.keys(sessionData.nodes).map(nodeId => ({
+        key: nodeId,
+        displayName: nodeId,
+      }));
+    }
+    return [];
+  }, [sessionData]);
+
   const selectedNode: FlowNode | null = useMemo(() => {
     if (!sessionData || !selectedNodeId) return null;
+    
+    // Handle V2 format
+    if ('flowMap' in sessionData && (sessionData as any).flowMap?.nodes) {
+      const flowMap = (sessionData as any).flowMap;
+      // Find node by key or displayName
+      const nodeDef = flowMap.nodes[selectedNodeId] || 
+        Object.values(flowMap.nodes).find((n: any) => n.displayName === selectedNodeId || n.key === selectedNodeId);
+      if (!nodeDef) return null;
+      
+      // Convert V2 node to V1 format for editor compatibility
+      const blocks = (nodeDef as any).blocks.map((block: any) => {
+        const { key, displayName, dataDefs, exports, schemaVersion, ...blockRest } = block;
+        return blockRest;
+      });
+      
+      return {
+        blocks,
+        next: nodeDef.next,
+      } as FlowNode;
+    }
+    
+    // V1 format
     return sessionData.nodes[selectedNodeId] || null;
   }, [sessionData, selectedNodeId]);
 
@@ -236,6 +278,44 @@ export default function FlowEditorSidebar(props: Props) {
 
   const updateNode = (updates: Partial<FlowNode>) => {
     if (!sessionData || !selectedNodeId) return;
+    
+    // Handle V2 format
+    if ('flowMap' in sessionData && (sessionData as any).flowMap?.nodes) {
+      const flowMap = (sessionData as any).flowMap;
+      const nodeDef = flowMap.nodes[selectedNodeId] || 
+        Object.values(flowMap.nodes).find((n: any) => n.displayName === selectedNodeId || n.key === selectedNodeId);
+      if (!nodeDef) return;
+      
+      const nodeKey = (nodeDef as any).key || selectedNodeId;
+      const updatedFlowMap = {
+        ...flowMap,
+        nodes: {
+          ...flowMap.nodes,
+          [nodeKey]: {
+            ...nodeDef,
+            ...updates,
+          },
+        },
+      };
+      
+      const updated: SessionDocument = {
+        ...(sessionData as SessionDocument),
+        flowMap: updatedFlowMap,
+        updatedAt: new Date().toISOString(),
+      };
+      
+      // Validate and update
+      const result = safeValidateSessionData(updated);
+      if (result.success) {
+        onUpdateSessionData(result.data);
+        setLocalError(null);
+      } else {
+        setLocalError(formatValidationError(result.error));
+      }
+      return;
+    }
+    
+    // V1 format
     const updated: SessionData = {
       ...sessionData,
       nodes: {
@@ -508,12 +588,30 @@ export default function FlowEditorSidebar(props: Props) {
           <div className="space-y-2">
             <div className="text-sm font-medium">Start Node</div>
             <select
-              value={sessionData.startNode}
-              onChange={(e) => onSetStartNode(e.target.value)}
+              value={('flowMap' in sessionData && (sessionData as any).flowMap?.start) ? (sessionData as any).flowMap.start : sessionData.startNode}
+              onChange={(e) => {
+                if ('flowMap' in sessionData && (sessionData as any).flowMap?.nodes) {
+                  // V2 format: update flowMap.start
+                  const updated: SessionDocument = {
+                    ...(sessionData as SessionDocument),
+                    flowMap: {
+                      ...(sessionData as any).flowMap,
+                      start: e.target.value,
+                    },
+                    updatedAt: new Date().toISOString(),
+                  };
+                  onUpdateSessionData(updated);
+                } else {
+                  // V1 format
+                  onSetStartNode(e.target.value);
+                }
+              }}
               className="w-full border rounded px-2 py-1"
             >
-              {Object.keys(sessionData.nodes).map((id) => (
-                <option key={id} value={id}>{id}</option>
+              {availableNodes.map((node) => (
+                <option key={node.key} value={node.key}>
+                  {node.displayName} ({node.key})
+                </option>
               ))}
             </select>
           </div>
@@ -902,12 +1000,20 @@ export default function FlowEditorSidebar(props: Props) {
                   </select>
 
                   {selectedNode.next.type === 'jump' && (
-                    <input
+                    <select
                       className="w-full border rounded px-2 py-1"
                       value={selectedNode.next.target}
-                      onChange={(e)=>setTransition({ type: 'jump', target: e.target.value })}
-                      placeholder="target node id"
-                    />
+                      onChange={(e) => {
+                        setTransition({ type: 'jump', target: e.target.value });
+                      }}
+                    >
+                      <option value="">Select target node...</option>
+                      {availableNodes.map((node) => (
+                        <option key={node.key} value={node.key}>
+                          {node.displayName} ({node.key})
+                        </option>
+                      ))}
+                    </select>
                   )}
 
                   {selectedNode.next.type === 'conditional' && (() => {
@@ -921,11 +1027,18 @@ export default function FlowEditorSidebar(props: Props) {
                               conds[idx] = { ...conds[idx], check: e.target.value };
                               setTransition({ type: 'conditional', conditions: conds, default: conditionalNext.default });
                             }} placeholder="condition (e.g. ${var} === 'x')"/>
-                            <input className="flex-1 border rounded px-2 py-1" value={c.target} onChange={(e)=>{
+                            <select className="flex-1 border rounded px-2 py-1" value={c.target} onChange={(e)=>{
                               const conds = conditionalNext.conditions.slice();
                               conds[idx] = { ...conds[idx], target: e.target.value };
                               setTransition({ type: 'conditional', conditions: conds, default: conditionalNext.default });
-                            }} placeholder="target node id"/>
+                            }}>
+                              <option value="">Select target...</option>
+                              {availableNodes.map((node) => (
+                                <option key={node.key} value={node.key}>
+                                  {node.displayName} ({node.key})
+                                </option>
+                              ))}
+                            </select>
                             <button onClick={()=>{
                               const conds = conditionalNext.conditions.filter((_,i)=>i!==idx);
                               setTransition({ type: 'conditional', conditions: conds, default: conditionalNext.default });
@@ -933,7 +1046,14 @@ export default function FlowEditorSidebar(props: Props) {
                           </div>
                         ))}
                         <button onClick={()=>setTransition({ type: 'conditional', conditions: [...conditionalNext.conditions, { check: "", target: "" }], default: conditionalNext.default })} className="px-2 py-1 bg-gray-100 rounded">+ Add condition</button>
-                        <input className="w-full border rounded px-2 py-1" value={conditionalNext.default || ''} onChange={(e)=>setTransition({ type: 'conditional', conditions: conditionalNext.conditions, default: e.target.value || undefined })} placeholder="default target (optional)"/>
+                        <select className="w-full border rounded px-2 py-1" value={conditionalNext.default || ''} onChange={(e)=>setTransition({ type: 'conditional', conditions: conditionalNext.conditions, default: e.target.value || undefined })}>
+                          <option value="">Select default target (optional)...</option>
+                          {availableNodes.map((node) => (
+                            <option key={node.key} value={node.key}>
+                              {node.displayName} ({node.key})
+                            </option>
+                          ))}
+                        </select>
                       </div>
                     );
                   })()}
@@ -942,10 +1062,24 @@ export default function FlowEditorSidebar(props: Props) {
                     const loopNext = selectedNode.next;
                     return (
                       <div className="space-y-2">
-                        <input className="w-full border rounded px-2 py-1" value={loopNext.target} onChange={(e)=>setTransition({ type: 'loop', target: e.target.value, maxIterations: loopNext.maxIterations, exitCondition: loopNext.exitCondition, onExit: loopNext.onExit })} placeholder="loop target node id"/>
+                        <select className="w-full border rounded px-2 py-1" value={loopNext.target} onChange={(e)=>setTransition({ type: 'loop', target: e.target.value, maxIterations: loopNext.maxIterations, exitCondition: loopNext.exitCondition, onExit: loopNext.onExit })}>
+                          <option value="">Select loop target...</option>
+                          {availableNodes.map((node) => (
+                            <option key={node.key} value={node.key}>
+                              {node.displayName} ({node.key})
+                            </option>
+                          ))}
+                        </select>
                         <input className="w-full border rounded px-2 py-1" value={loopNext.maxIterations.toString()} onChange={(e)=>setTransition({ type: 'loop', target: loopNext.target, maxIterations: Number(e.target.value) || 1, exitCondition: loopNext.exitCondition, onExit: loopNext.onExit })} placeholder="max iterations"/>
                         <input className="w-full border rounded px-2 py-1" value={loopNext.exitCondition} onChange={(e)=>setTransition({ type: 'loop', target: loopNext.target, maxIterations: loopNext.maxIterations, exitCondition: e.target.value, onExit: loopNext.onExit })} placeholder="exit condition (e.g. ${var} === 'yes')"/>
-                        <input className="w-full border rounded px-2 py-1" value={loopNext.onExit} onChange={(e)=>setTransition({ type: 'loop', target: loopNext.target, maxIterations: loopNext.maxIterations, exitCondition: loopNext.exitCondition, onExit: e.target.value })} placeholder="onExit node id"/>
+                        <select className="w-full border rounded px-2 py-1" value={loopNext.onExit} onChange={(e)=>setTransition({ type: 'loop', target: loopNext.target, maxIterations: loopNext.maxIterations, exitCondition: loopNext.exitCondition, onExit: e.target.value })}>
+                          <option value="">Select onExit target...</option>
+                          {availableNodes.map((node) => (
+                            <option key={node.key} value={node.key}>
+                              {node.displayName} ({node.key})
+                            </option>
+                          ))}
+                        </select>
                       </div>
                     );
                   })()}
