@@ -22,29 +22,17 @@ export default function Home() {
   useEffect(() => {
     const loadTemplates = async () => {
       try {
-        // Try to load template sessions from public/sessions/
-        const knownTemplates = ['frustration', 'fear', 'demo-features', 'demo-features-editor']; // Add more as needed
-        
-        const loadedTemplates = [];
-        for (const templateId of knownTemplates) {
-          try {
-            const response = await fetch(`/sessions/${templateId}.json`);
-            if (response.ok) {
-              const data = await response.json();
-              loadedTemplates.push({
-                id: templateId,
-                name: data.metadata?.title || templateId,
-                description: data.metadata?.description || '',
-                isTemplate: true,
-                isResumable: false,
-                updated: data.metadata?.created || Date.now(),
-              });
-            }
-          } catch (err) {
-            // Template not found, skip
-          }
-        }
-        
+        const response = await fetch('/api/sessions');
+        if (!response.ok) throw new Error('Failed to fetch templates');
+        const json = await response.json();
+        const loadedTemplates = (json.templates || []).map((t: any) => ({
+          id: t.id as string,
+          name: (t.name as string) || t.id,
+          description: (t.description as string) || '',
+          isTemplate: true,
+          isResumable: false,
+          updated: t.created || Date.now(),
+        }));
         setTemplates(loadedTemplates);
       } catch (error) {
         console.error("Error loading templates:", error);

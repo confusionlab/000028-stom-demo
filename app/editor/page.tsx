@@ -34,6 +34,8 @@ export default function EditorPage() {
   const [sessionData, setSessionData] = useState<SessionData | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [templates, setTemplates] = useState<Array<{ id: string; filename: string; name: string }>>([]);
+  const [loadingTemplates, setLoadingTemplates] = useState<boolean>(true);
 
   // Calculate chronological layout based on flow graph
   const calculateLayout = useCallback((data: SessionData) => {
@@ -448,6 +450,28 @@ export default function EditorPage() {
     alert("JSON copied to clipboard with editor positions!");
   }, [sessionData, nodes]);
 
+  // Load available session templates from /public/sessions via API
+  useEffect(() => {
+    const loadTemplates = async () => {
+      try {
+        const response = await fetch('/api/sessions');
+        if (!response.ok) throw new Error('Failed to fetch templates');
+        const json = await response.json();
+        const mapped = (json.templates || []).map((t: any) => ({
+          id: t.id as string,
+          filename: t.filename as string,
+          name: (t.name as string) || (t.id as string),
+        }));
+        setTemplates(mapped);
+      } catch (e) {
+        console.error(e);
+      } finally {
+        setLoadingTemplates(false);
+      }
+    };
+    loadTemplates();
+  }, []);
+
   const addNewNode = useCallback(() => {
     if (!sessionData) return;
     
@@ -733,32 +757,23 @@ export default function EditorPage() {
             <div className="text-center">
               <h1 className="text-2xl font-bold mb-4">Flow Editor</h1>
               <p className="text-gray-600 mb-4">Load a session file to start editing</p>
-              <div className="space-y-2">
-                <button
-                  onClick={() => loadSessionFromFile("demo-features.json")}
-                  className="block w-full px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
-                >
-                  Load demo-features.json
-                </button>
-                <button
-                  onClick={() => loadSessionFromFile("demo-features-editor.json")}
-                  className="block w-full px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
-                >
-                  Load demo-features-editor.json
-                </button>
-                <button
-                  onClick={() => loadSessionFromFile("fear.json")}
-                  className="block w-full px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
-                >
-                  Load fear.json
-                </button>
-                <button
-                  onClick={() => loadSessionFromFile("frustration.json")}
-                  className="block w-full px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
-                >
-                  Load frustration.json
-                </button>
-              </div>
+              {loadingTemplates ? (
+                <div className="text-gray-500">Loading templates...</div>
+              ) : templates.length === 0 ? (
+                <div className="text-gray-500">No templates found in public/sessions</div>
+              ) : (
+                <div className="space-y-2 max-w-md mx-auto">
+                  {templates.map((t) => (
+                    <button
+                      key={t.filename}
+                      onClick={() => loadSessionFromFile(t.filename)}
+                      className="block w-full px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600 text-left"
+                    >
+                      {t.name} <span className="opacity-70">({t.filename})</span>
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}
