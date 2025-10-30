@@ -1,41 +1,65 @@
 {
-    "startNode": "intro",
+  "id": "demo-features-editor",
+  "version": 2,
+  "schemaVersion": "2.0.0",
+  "createdAt": "2024-01-01T00:00:00.000Z",
+  "updatedAt": "2025-10-30T00:24:22.600Z",
+  "flowMap": {
+    "version": "2.0.0",
+    "hash": "hash-74d2f816",
+    "start": "node-05fb666c",
     "nodes": {
-      "intro": {
+      "node-05fb666c": {
+        "key": "node-05fb666c",
+        "displayName": "intro",
         "blocks": [
           {
+            "key": "blk-74bb810f",
+            "displayName": "background",
             "type": "background",
             "image": "backgrounds/morning.webp"
           },
           {
+            "key": "blk-74bb8110",
+            "displayName": "heading",
             "type": "heading",
             "textColor": "white",
             "topText": "Feature Demo Session",
             "mainText": "Problem Solving Workshop"
           },
           {
+            "key": "blk-74bb8111",
+            "displayName": "text",
             "type": "text",
             "content": "Welcome! This session showcases all the powerful features of our interactive storytelling platform.\n\nLet's dive in and explore what's possible!"
           }
         ],
         "next": {
           "type": "jump",
-          "target": "select_problem"
+          "target": "node-50fb1da4"
         }
       },
-      "select_problem": {
+      "node-50fb1da4": {
+        "key": "node-50fb1da4",
+        "displayName": "select_problem",
         "blocks": [
           {
+            "key": "blk-0155c0ff",
+            "displayName": "background",
             "type": "background",
             "color": "#f0f4f8"
           },
           {
+            "key": "blk-0155c100",
+            "displayName": "heading",
             "type": "heading",
             "textColor": "black",
             "topText": "Step 1",
             "mainText": "Choose Your Challenge"
           },
           {
+            "key": "blk-0155c101",
+            "displayName": "select-card-stack",
             "type": "select-card-stack",
             "prompt": "Select the main problem or challenge you're facing right now:",
             "data": "problem_options",
@@ -45,10 +69,14 @@
             "selectType": "single-select"
           },
           {
+            "key": "blk-0155c102",
+            "displayName": "text",
             "type": "text",
             "content": "Great choice! Now let's dig deeper into your challenge."
           },
           {
+            "key": "blk-0155c103",
+            "displayName": "text-input",
             "type": "text-input",
             "prompt": "Describe your problem in detail. What makes it challenging?",
             "inputType": "paragraph",
@@ -56,6 +84,8 @@
             "dataFormat": "text"
           },
           {
+            "key": "blk-0155c104",
+            "displayName": "ai-process",
             "type": "ai-process",
             "prompt": "Analyze the following problem description and identify: 1) The core issue, 2) Potential underlying causes (list 2-3), 3) One encouraging insight. Format as a brief structured response.",
             "dataRead": "problem_description",
@@ -65,21 +95,29 @@
         ],
         "next": {
           "type": "jump",
-          "target": "show_analysis"
+          "target": "node-2aa995de"
         }
       },
-      "show_analysis": {
+      "node-2aa995de": {
+        "key": "node-2aa995de",
+        "displayName": "show_analysis",
         "blocks": [
           {
+            "key": "blk-269b9c01",
+            "displayName": "heading",
             "type": "heading",
             "topText": "AI Analysis",
             "mainText": "Let's Break It Down"
           },
           {
+            "key": "blk-269b9c02",
+            "displayName": "text",
             "type": "text",
             "data": "problem_analysis"
           },
           {
+            "key": "blk-269b9c03",
+            "displayName": "text-input",
             "type": "text-input",
             "prompt": "List the specific obstacles or blockers you're facing (one per line):",
             "inputType": "bullet-points",
@@ -87,6 +125,8 @@
             "dataFormat": "array"
           },
           {
+            "key": "blk-269b9c04",
+            "displayName": "ai-process",
             "type": "ai-process",
             "prompt": "Based on the user's problem description and obstacles, generate a structured analysis with: 1) A one-sentence summary of the problem, 2) Three actionable solution approaches, 3) One key insight. Return as JSON with keys: summary, solutions (array), insight.",
             "dataRead": "problem_description",
@@ -96,17 +136,23 @@
         ],
         "next": {
           "type": "jump",
-          "target": "show_structured"
+          "target": "node-69f52bd3"
         }
       },
-      "show_structured": {
+      "node-69f52bd3": {
+        "key": "node-69f52bd3",
+        "displayName": "show_structured",
         "blocks": [
           {
+            "key": "blk-3ea6774a",
+            "displayName": "heading",
             "type": "heading",
             "topText": "Structured Analysis",
             "mainText": "AI Insights"
           },
           {
+            "key": "blk-3ea67749",
+            "displayName": "ai-process",
             "type": "ai-process",
             "prompt": "Extract and format the following JSON analysis into a readable summary. The JSON has keys: summary, solutions (array), insight. Format as: 'SUMMARY: [summary]\\n\\nSOLUTIONS:\\n1. [solution1]\\n2. [solution2]\\n3. [solution3]\\n\\nKEY INSIGHT: [insight]'",
             "dataRead": "structured_analysis",
@@ -114,14 +160,20 @@
             "outputType": "text"
           },
           {
+            "key": "blk-3ea67748",
+            "displayName": "text",
             "type": "text",
             "data": "formatted_analysis"
           },
           {
+            "key": "blk-3ea67747",
+            "displayName": "text",
             "type": "text",
             "data": "formatted_analysis"
           },
           {
+            "key": "blk-3ea67746",
+            "displayName": "ai-branch",
             "type": "ai-branch",
             "prompt": "Classify the user's problem by its nature and urgency. Consider the description:",
             "dataRead": "problem_description",
@@ -138,37 +190,47 @@
           "conditions": [
             {
               "check": "${problem_type} === 'urgent_critical'",
-              "target": "urgent_path"
+              "target": "node-0117d59d"
             },
             {
               "check": "${problem_type} === 'moderate_complex'",
-              "target": "moderate_path"
+              "target": "node-7b06c9e1"
             },
             {
               "check": "${problem_type} === 'long_term_strategic'",
-              "target": "strategic_path"
+              "target": "node-418ed05c"
             }
           ],
-          "default": "general_path"
+          "default": "node-587f651c"
         }
       },
-      "urgent_path": {
+      "node-0117d59d": {
+        "key": "node-0117d59d",
+        "displayName": "urgent_path",
         "blocks": [
           {
+            "key": "blk-1a78dcba",
+            "displayName": "background",
             "type": "background",
             "color": "#fff5f5"
           },
           {
+            "key": "blk-1a78dcb9",
+            "displayName": "heading",
             "type": "heading",
             "textColor": "black",
             "topText": "Urgent Path",
             "mainText": "Quick Action Mode"
           },
           {
+            "key": "blk-1a78dcb8",
+            "displayName": "text",
             "type": "text",
             "content": "Your problem has been classified as **urgent and critical**. Let's focus on immediate action steps."
           },
           {
+            "key": "blk-1a78dcb7",
+            "displayName": "text-input",
             "type": "text-input",
             "prompt": "What's the most immediate thing you can do in the next 24 hours to address this?",
             "inputType": "paragraph",
@@ -178,26 +240,36 @@
         ],
         "next": {
           "type": "jump",
-          "target": "refinement_loop"
+          "target": "node-4ecccd18"
         }
       },
-      "moderate_path": {
+      "node-7b06c9e1": {
+        "key": "node-7b06c9e1",
+        "displayName": "moderate_path",
         "blocks": [
           {
+            "key": "blk-2b8424bc",
+            "displayName": "background",
             "type": "background",
             "color": "#fffbf0"
           },
           {
+            "key": "blk-2b8424bb",
+            "displayName": "heading",
             "type": "heading",
             "textColor": "black",
             "topText": "Moderate Path",
             "mainText": "Structured Approach"
           },
           {
+            "key": "blk-2b8424ba",
+            "displayName": "text",
             "type": "text",
             "content": "Your problem is **moderate and complex**. We'll break it down into manageable steps."
           },
           {
+            "key": "blk-2b8424b9",
+            "displayName": "select-card-stack",
             "type": "select-card-stack",
             "prompt": "Which approach resonates most with you?",
             "data": "approach_options",
@@ -210,26 +282,36 @@
         ],
         "next": {
           "type": "jump",
-          "target": "refinement_loop"
+          "target": "node-4ecccd18"
         }
       },
-      "strategic_path": {
+      "node-418ed05c": {
+        "key": "node-418ed05c",
+        "displayName": "strategic_path",
         "blocks": [
           {
+            "key": "blk-191c23b9",
+            "displayName": "background",
             "type": "background",
             "color": "#f0fdf4"
           },
           {
+            "key": "blk-191c23b8",
+            "displayName": "heading",
             "type": "heading",
             "textColor": "black",
             "topText": "Strategic Path",
             "mainText": "Long-term Vision"
           },
           {
+            "key": "blk-191c23b7",
+            "displayName": "text",
             "type": "text",
             "content": "Your challenge is **long-term and strategic**. Let's build a comprehensive plan."
           },
           {
+            "key": "blk-191c23b6",
+            "displayName": "text-input",
             "type": "text-input",
             "prompt": "What's your vision for resolving this problem in 3-6 months?",
             "inputType": "paragraph",
@@ -239,28 +321,38 @@
         ],
         "next": {
           "type": "jump",
-          "target": "create_plan_page"
+          "target": "node-1a8eb262"
         }
       },
-      "general_path": {
+      "node-587f651c": {
+        "key": "node-587f651c",
+        "displayName": "general_path",
         "blocks": [
           {
+            "key": "blk-363a93bf",
+            "displayName": "text",
             "type": "text",
             "content": "Let's continue with a general approach to problem-solving."
           }
         ],
         "next": {
           "type": "jump",
-          "target": "refinement_loop"
+          "target": "node-4ecccd18"
         }
       },
-      "refinement_loop": {
+      "node-4ecccd18": {
+        "key": "node-4ecccd18",
+        "displayName": "refinement_loop",
         "blocks": [
           {
+            "key": "blk-31321345",
+            "displayName": "text",
             "type": "text",
             "content": "Let's refine your understanding through a few questions."
           },
           {
+            "key": "blk-31321344",
+            "displayName": "text-input",
             "type": "text-input",
             "prompt": "What would success look like? What outcome are you seeking?",
             "inputType": "paragraph",
@@ -270,12 +362,16 @@
         ],
         "next": {
           "type": "jump",
-          "target": "analyze_vision"
+          "target": "node-5814ae3b"
         }
       },
-      "analyze_vision": {
+      "node-5814ae3b": {
+        "key": "node-5814ae3b",
+        "displayName": "analyze_vision",
         "blocks": [
           {
+            "key": "blk-5a5deee2",
+            "displayName": "ai-process",
             "type": "ai-process",
             "prompt": "Is this success vision specific, measurable, and actionable? Rate clarity 1-10. If score is 7 or above, respond with 'READY'. If below 7, provide one suggestion for improvement. Format: 'Score: X/10. [Suggestion or READY]'",
             "dataRead": "success_vision",
@@ -285,16 +381,22 @@
         ],
         "next": {
           "type": "jump",
-          "target": "show_vision_feedback"
+          "target": "node-1935c346"
         }
       },
-      "show_vision_feedback": {
+      "node-1935c346": {
+        "key": "node-1935c346",
+        "displayName": "show_vision_feedback",
         "blocks": [
           {
+            "key": "blk-5d2dfbdd",
+            "displayName": "text",
             "type": "text",
             "data": "vision_feedback"
           },
           {
+            "key": "blk-5d2dfbde",
+            "displayName": "text-input",
             "type": "text-input",
             "prompt": "Are you satisfied with this clarity? Type 'yes' to continue or 'no' to refine further.",
             "inputType": "paragraph",
@@ -304,15 +406,19 @@
         ],
         "next": {
           "type": "loop",
-          "target": "refinement_loop",
+          "target": "node-4ecccd18",
           "maxIterations": 3,
           "exitCondition": "${satisfied_with_vision} === 'yes'",
-          "onExit": "create_plan_page"
+          "onExit": "node-1a8eb262"
         }
       },
-      "create_plan_page": {
+      "node-1a8eb262": {
+        "key": "node-1a8eb262",
+        "displayName": "create_plan_page",
         "blocks": [
           {
+            "key": "blk-4e54587b",
+            "displayName": "page",
             "type": "page",
             "pageId": "action_plan",
             "action": "create",
@@ -321,10 +427,14 @@
             "aiEditable": true
           },
           {
+            "key": "blk-4e54587a",
+            "displayName": "text",
             "type": "text",
             "content": "I've created a page for your action plan. Let's add some concrete steps."
           },
           {
+            "key": "blk-4e545879",
+            "displayName": "text-input",
             "type": "text-input",
             "prompt": "List your top 3 action steps (one per line):",
             "inputType": "bullet-points",
@@ -334,12 +444,16 @@
         ],
         "next": {
           "type": "jump",
-          "target": "update_plan_page"
+          "target": "node-613badef"
         }
       },
-      "update_plan_page": {
+      "node-613badef": {
+        "key": "node-613badef",
+        "displayName": "update_plan_page",
         "blocks": [
           {
+            "key": "blk-0107f3d2",
+            "displayName": "page",
             "type": "page",
             "pageId": "action_plan",
             "action": "update",
@@ -347,11 +461,15 @@
             "aiEditable": true
           },
           {
+            "key": "blk-0107f3d3",
+            "displayName": "heading",
             "type": "heading",
             "topText": "Your Plan",
             "mainText": "Visualized"
           },
           {
+            "key": "blk-0107f3d4",
+            "displayName": "card-stack",
             "type": "card-stack",
             "data": "action_steps",
             "topText": "Action",
@@ -360,26 +478,36 @@
         ],
         "next": {
           "type": "jump",
-          "target": "final_reflection"
+          "target": "node-566f1a94"
         }
       },
-      "final_reflection": {
+      "node-566f1a94": {
+        "key": "node-566f1a94",
+        "displayName": "final_reflection",
         "blocks": [
           {
+            "key": "blk-7712cb37",
+            "displayName": "background",
             "type": "background",
             "image": "backgrounds/morning.webp"
           },
           {
+            "key": "blk-7712cb38",
+            "displayName": "heading",
             "type": "heading",
             "textColor": "white",
             "topText": "Conclusion",
             "mainText": "You're All Set!"
           },
           {
+            "key": "blk-7712cb39",
+            "displayName": "text",
             "type": "text",
             "content": "Great work! You've completed the full demo session.\n\n**Features showcased:**\n- Branching flows with conditional logic\n- AI processing and analysis\n- AI-based classification\n- Loops with exit conditions\n- Dynamic variable interpolation\n- Card selection (single & multi-select)\n- Multiple text input types\n- Background customization\n- Page creation and editing\n- Custom AI prompts\n\nYou now have a clear action plan to move forward!"
           },
           {
+            "key": "blk-7712cb3a",
+            "displayName": "page",
             "type": "page",
             "pageId": "action_plan",
             "action": "display",
@@ -390,108 +518,75 @@
           "type": "end"
         }
       }
-    },
-    "variables": {
-      "selected_problem": "",
-      "problem_description": "",
-      "problem_analysis": "",
-      "obstacles": [],
-      "structured_analysis": {},
-      "formatted_analysis": "",
-      "problem_type": "",
-      "immediate_action": "",
-      "selected_approach": [],
-      "strategic_vision": "",
-      "success_vision": "",
-      "vision_feedback": "",
-      "satisfied_with_vision": "",
-      "action_steps": [],
-      "problem_options": [
-        "Time management issues",
-        "Career uncertainty",
-        "Relationship challenges",
-        "Health and wellness goals",
-        "Financial planning",
-        "Creative blocks",
-        "Learning and skill development",
-        "Decision making paralysis"
-      ],
-      "approach_options": [
-        "Divide and conquer",
-        "Seek expert advice",
-        "Experiment and iterate",
-        "Set clear milestones",
-        "Build a support system",
-        "Track progress daily"
-      ]
-    },
-    "pages": {},
-    "metadata": {
-      "created": 1704067200000,
-      "updated": 1761783862600,
-      "currentNode": "intro",
-      "callStack": [],
-      "loopStates": {},
-      "renderedPositions": []
-    },
-    "editor": {
-      "nodePositions": {
-        "intro": {
-          "x": 100,
-          "y": 80
-        },
-        "select_problem": {
-          "x": 101.80441889993097,
-          "y": 316.29078355451185
-        },
-        "show_analysis": {
-          "x": 97.12548410222689,
-          "y": 800.0701741819988
-        },
-        "show_structured": {
-          "x": 440,
-          "y": 1240
-        },
-        "urgent_path": {
-          "x": 100,
-          "y": 1946
-        },
-        "moderate_path": {
-          "x": 420,
-          "y": 1946
-        },
-        "strategic_path": {
-          "x": 1202,
-          "y": 1578
-        },
-        "general_path": {
-          "x": 722,
-          "y": 1990
-        },
-        "refinement_loop": {
-          "x": 432,
-          "y": 2424
-        },
-        "analyze_vision": {
-          "x": 427.4780913223859,
-          "y": 2762.4063622587123
-        },
-        "show_vision_feedback": {
-          "x": 826.4621856756044,
-          "y": 2565.776706332434
-        },
-        "create_plan_page": {
-          "x": 1243.3881416678466,
-          "y": 2534.86246834247
-        },
-        "update_plan_page": {
-          "x": 1238.4566016650144,
-          "y": 2858.6589233405484
-        },
-        "final_reflection": {
-          "x": 1239.7964549980782,
-          "y": 3197.9896083372105
-        }
+    }
+  },
+  "flowHistory": [],
+  "metadata": {
+    "created": 1704067200000,
+    "updated": 1761783862600,
+    "currentNode": "intro",
+    "callStack": [],
+    "loopStates": {},
+    "renderedPositions": []
+  },
+  "editor": {
+    "nodePositions": {
+      "intro": {
+        "x": 100,
+        "y": 80
+      },
+      "select_problem": {
+        "x": 101.80441889993097,
+        "y": 316.29078355451185
+      },
+      "show_analysis": {
+        "x": 97.12548410222689,
+        "y": 800.0701741819988
+      },
+      "show_structured": {
+        "x": 440,
+        "y": 1240
+      },
+      "urgent_path": {
+        "x": 100,
+        "y": 1946
+      },
+      "moderate_path": {
+        "x": 420,
+        "y": 1946
+      },
+      "strategic_path": {
+        "x": 1202,
+        "y": 1578
+      },
+      "general_path": {
+        "x": 722,
+        "y": 1990
+      },
+      "refinement_loop": {
+        "x": 432,
+        "y": 2424
+      },
+      "analyze_vision": {
+        "x": 427.4780913223859,
+        "y": 2762.4063622587123
+      },
+      "show_vision_feedback": {
+        "x": 826.4621856756044,
+        "y": 2565.776706332434
+      },
+      "create_plan_page": {
+        "x": 1243.3881416678466,
+        "y": 2534.86246834247
+      },
+      "update_plan_page": {
+        "x": 1238.4566016650144,
+        "y": 2858.6589233405484
+      },
+      "final_reflection": {
+        "x": 1239.7964549980782,
+        "y": 3197.9896083372105
       }
     }
   }
+}
