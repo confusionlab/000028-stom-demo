@@ -19,8 +19,77 @@ import "reactflow/dist/style.css";
 import FlowEditorNode from "../../components/FlowEditorNode";
 import FlowEditorSidebar from "../../components/FlowEditorSidebar";
 import CustomEdge from "../../components/CustomEdge";
-import { SessionData, Transition } from "@/types/schemas";
+import { SessionData, SessionDocument, Transition } from "@/types/schemas";
 import { validateSessionData } from "@/types/validation";
+
+/**
+ * Convert V2 SessionDocument to V1 SessionData format for editor compatibility
+ */
+function convertV2ToV1ForEditor(sessionDoc: SessionDocument): SessionData {
+  // Map node keys back to displayNames (or use keys as IDs)
+  const nodes: Record<string, any> = {};
+  const nodeKeyToIdMap = new Map<string, string>();
+  
+  // First pass: create mapping from keys to IDs
+  for (const [nodeKey, nodeDef] of Object.entries(sessionDoc.flowMap.nodes)) {
+    const nodeId = nodeDef.displayName || nodeKey;
+    nodeKeyToIdMap.set(nodeKey, nodeId);
+  }
+  
+  // Second pass: convert nodes and update transitions
+  for (const [nodeKey, nodeDef] of Object.entries(sessionDoc.flowMap.nodes)) {
+    const nodeId = nodeKeyToIdMap.get(nodeKey)!;
+    
+    // Convert blocks back to V1 format (remove key, displayName)
+    const blocks = nodeDef.blocks.map(block => {
+      const { key, displayName, dataDefs, exports, schemaVersion, ...blockRest } = block as any;
+      return blockRest;
+    });
+    
+    // Update transition targets to use displayNames/IDs
+    let next: any = { ...nodeDef.next };
+    if (next.type === 'jump') {
+      next.target = nodeKeyToIdMap.get(next.target) || next.target;
+    } else if (next.type === 'conditional') {
+      next.conditions = next.conditions.map((c: any) => ({
+        ...c,
+        target: nodeKeyToIdMap.get(c.target) || c.target,
+      }));
+      if (next.default) {
+        next.default = nodeKeyToIdMap.get(next.default) || next.default;
+      }
+    } else if (next.type === 'loop') {
+      next.target = nodeKeyToIdMap.get(next.target) || next.target;
+      next.onExit = nodeKeyToIdMap.get(next.onExit) || next.onExit;
+    }
+    
+    nodes[nodeId] = {
+      blocks,
+      next,
+    };
+  }
+  
+  // Map start node key to ID
+  const startNodeId = nodeKeyToIdMap.get(sessionDoc.flowMap.start) || sessionDoc.flowMap.start;
+  
+  return {
+    startNode: startNodeId,
+    nodes,
+    variables: {}, // V2 doesn't have variables at root level
+    pages: {}, // V2 doesn't have pages at root level
+    metadata: {
+      ...sessionDoc.metadata,
+      created: new Date(sessionDoc.createdAt).getTime(),
+      updated: sessionDoc.updatedAt ? new Date(sessionDoc.updatedAt).getTime() : Date.now(),
+      callStack: Array.isArray(sessionDoc.metadata?.callStack) ? sessionDoc.metadata.callStack : [],
+      loopStates: (sessionDoc.metadata?.loopStates && typeof sessionDoc.metadata.loopStates === 'object' && !Array.isArray(sessionDoc.metadata.loopStates)) 
+        ? sessionDoc.metadata.loopStates as Record<string, { iterations: number; targetNode: string }>
+        : {},
+      renderedPositions: Array.isArray(sessionDoc.metadata?.renderedPositions) ? sessionDoc.metadata.renderedPositions : [],
+    },
+    editor: (sessionDoc as any).editor, // Preserve editor state
+  };
+}
 
 const nodeTypes: NodeTypes = {
   flowNode: FlowEditorNode,
@@ -31,11 +100,23 @@ const edgeTypes: EdgeTypes = {
 };
 
 export default function EditorPage() {
-  const [sessionData, setSessionData] = useState<SessionData | null>(null);
+  const [sessionData, setSessionData] = useState<SessionData | SessionDocument | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [templates, setTemplates] = useState<Array<{ id: string; filename: string; name: string }>>([]);
   const [loadingTemplates, setLoadingTemplates] = useState<boolean>(true);
+
+  // Normalize session data to V1 format for editing (convert V2 if needed)
+  const normalizedSessionData = useMemo(() => {
+    if (!sessionData) return null;
+    
+    // Check if it's V2 format
+    if ('version' in sessionData && sessionData.version === 2) {
+      return convertV2ToV1ForEditor(sessionData as SessionDocument);
+    }
+    
+    return sessionData as SessionData;
+  }, [sessionData]);
 
   // Calculate chronological layout based on flow graph
   const calculateLayout = useCallback((data: SessionData) => {
@@ -180,13 +261,13 @@ export default function EditorPage() {
 
   // Initialize nodes and edges from sessionData
   const initialNodes = useMemo(() => {
-    if (!sessionData) return [];
+    if (!normalizedSessionData) return [];
     
     // Use saved editor positions if available, otherwise use calculated layout
-    const savedPositions = sessionData.editor?.nodePositions;
-    const calculatedPositions = calculateLayout(sessionData);
+    const savedPositions = normalizedSessionData.editor?.nodePositions;
+    const calculatedPositions = calculateLayout(normalizedSessionData);
     
-    const nodes: Node[] = Object.entries(sessionData.nodes).map(([nodeId, node]) => {
+    const nodes: Node[] = Object.entries(normalizedSessionData.nodes).map(([nodeId, node]) => {
       // Prioritize saved positions, fallback to calculated layout
       const pos = savedPositions?.[nodeId] || calculatedPositions[nodeId] || { x: 100, y: 100 };
       
@@ -197,21 +278,21 @@ export default function EditorPage() {
         data: {
           nodeId,
           node,
-          isStart: nodeId === sessionData.startNode,
+          isStart: nodeId === normalizedSessionData.startNode,
           onRename: (oldId: string, newId: string) => renameNodeRef.current?.(oldId, newId),
         },
       };
     });
     
     return nodes;
-  }, [sessionData, calculateLayout]);
+  }, [normalizedSessionData, calculateLayout]);
 
   const initialEdges = useMemo(() => {
-    if (!sessionData) return [];
+    if (!normalizedSessionData) return [];
     
     const edges: Edge[] = [];
     
-    Object.entries(sessionData.nodes).forEach(([nodeId, node]) => {
+    Object.entries(normalizedSessionData.nodes).forEach(([nodeId, node]) => {
       const transition = node.next;
       
       if (transition.type === "jump") {
@@ -289,14 +370,14 @@ export default function EditorPage() {
   const renameNodeRef = React.useRef<(oldId: string, newId: string) => void | undefined>(undefined);
 
   const handleNodeUpdate = useCallback((nodeId: string, updates: Partial<SessionData["nodes"][string]>) => {
-    if (!sessionData) return;
+    if (!sessionData || !normalizedSessionData) return;
     
     setSessionData({
       ...sessionData,
       nodes: {
-        ...sessionData.nodes,
+        ...normalizedSessionData.nodes,
         [nodeId]: {
-          ...sessionData.nodes[nodeId],
+          ...normalizedSessionData.nodes[nodeId],
           ...updates,
         },
       },
@@ -323,24 +404,24 @@ export default function EditorPage() {
 
   // Save node positions to editor state when nodes change
   const saveEditorPositions = useCallback((nodePositions: Record<string, { x: number; y: number }>) => {
-    if (!sessionData) return;
+    if (!sessionData || !normalizedSessionData) return;
     
     setSessionData({
       ...sessionData,
       editor: {
-        ...sessionData.editor,
+        ...normalizedSessionData.editor,
         nodePositions,
       },
     });
-  }, [sessionData]);
+  }, [sessionData, normalizedSessionData]);
 
   // Update nodes when sessionData changes - use a ref to prevent loops
   const lastSessionDataRef = React.useRef<string | null>(null);
   useEffect(() => {
-    if (!sessionData || initialNodes.length === 0) return;
+    if (!sessionData || !normalizedSessionData || initialNodes.length === 0) return;
     
     // Use a simple identifier to prevent unnecessary updates
-    const sessionKey = `${sessionData.startNode}-${Object.keys(sessionData.nodes).length}-${JSON.stringify(sessionData.metadata?.updated || 0)}`;
+    const sessionKey = `${normalizedSessionData.startNode}-${Object.keys(normalizedSessionData.nodes).length}-${JSON.stringify(normalizedSessionData.metadata?.updated || 0)}`;
     if (lastSessionDataRef.current === sessionKey) return;
     
     lastSessionDataRef.current = sessionKey;
@@ -372,9 +453,9 @@ export default function EditorPage() {
 
   const onConnect = useCallback(
     (params: Connection) => {
-      if (!sessionData || !params.source || !params.target) return;
+      if (!sessionData || !normalizedSessionData || !params.source || !params.target) return;
       
-      const sourceNode = sessionData.nodes[params.source];
+      const sourceNode = normalizedSessionData.nodes[params.source];
       if (!sourceNode) return;
       
       // Update the transition to a jump
@@ -424,7 +505,7 @@ export default function EditorPage() {
   }, []);
 
   const copyAsJSON = useCallback(() => {
-    if (!sessionData) return;
+    if (!sessionData || !normalizedSessionData) return;
     
     // Collect current node positions from ReactFlow
     const nodePositions: Record<string, { x: number; y: number }> = {};
@@ -434,26 +515,26 @@ export default function EditorPage() {
     
     // Convert current ReactFlow state back to sessionData format
     const updatedSessionData: SessionData = {
-      ...sessionData,
-      startNode: sessionData.startNode,
-      nodes: { ...sessionData.nodes },
-      variables: { ...sessionData.variables },
-      pages: { ...sessionData.pages },
+      ...normalizedSessionData,
+      startNode: normalizedSessionData.startNode,
+      nodes: { ...normalizedSessionData.nodes },
+      variables: { ...normalizedSessionData.variables },
+      pages: { ...normalizedSessionData.pages },
       metadata: {
-        ...sessionData.metadata,
+        ...normalizedSessionData.metadata,
         updated: Date.now(),
       },
       // Include current editor state (positions)
       editor: {
         nodePositions,
-        ...sessionData.editor,
+        ...normalizedSessionData.editor,
       },
     };
     
     const jsonString = JSON.stringify(updatedSessionData, null, 2);
     navigator.clipboard.writeText(jsonString);
     alert("JSON copied to clipboard with editor positions!");
-  }, [sessionData, nodes]);
+  }, [normalizedSessionData, nodes]);
 
   // Load available session templates from /public/sessions via API
   useEffect(() => {
@@ -478,20 +559,24 @@ export default function EditorPage() {
   }, []);
 
   const addNewNode = useCallback(() => {
-    if (!sessionData) return;
+    if (!sessionData || !normalizedSessionData) return;
     
     const newNodeId = `node_${Date.now()}`;
     const newNodes = {
-      ...sessionData.nodes,
+      ...normalizedSessionData.nodes,
       [newNodeId]: {
         blocks: [],
         next: { type: "end" as const },
       },
     };
     
-    const updatedData = {
-      ...sessionData,
+    const updatedData: SessionData = {
+      startNode: normalizedSessionData.startNode,
       nodes: newNodes,
+      variables: normalizedSessionData.variables,
+      pages: normalizedSessionData.pages,
+      metadata: normalizedSessionData.metadata,
+      editor: normalizedSessionData.editor,
     };
     
     setSessionData(updatedData);
@@ -517,16 +602,16 @@ export default function EditorPage() {
   }, [sessionData, setNodes, calculateLayout]);
 
   const deleteNode = useCallback((nodeId: string) => {
-    if (!sessionData) return;
+    if (!sessionData || !normalizedSessionData) return;
     
     // Don't allow deleting if it's the start node or referenced by others
-    if (sessionData.startNode === nodeId) {
+    if (normalizedSessionData.startNode === nodeId) {
       alert("Cannot delete the start node");
       return;
     }
     
     // Check if node is referenced by other nodes
-    const isReferenced = Object.values(sessionData.nodes).some((node) => {
+    const isReferenced = Object.values(normalizedSessionData.nodes).some((node) => {
       const transition = node.next;
       if (transition.type === "jump" && transition.target === nodeId) return true;
       if (transition.type === "conditional" && 
@@ -541,7 +626,7 @@ export default function EditorPage() {
       return;
     }
     
-    const newNodes = { ...sessionData.nodes };
+    const newNodes = { ...normalizedSessionData.nodes };
     delete newNodes[nodeId];
     
     setSessionData({
@@ -591,10 +676,10 @@ export default function EditorPage() {
   }, [sessionData, setNodes]);
 
   const renameNode = useCallback((oldId: string, newId: string) => {
-    if (!sessionData || oldId === newId) return;
+    if (!sessionData || !normalizedSessionData || oldId === newId) return;
     
     // Check if new ID already exists
-    if (sessionData.nodes[newId]) {
+    if (normalizedSessionData.nodes[newId]) {
       alert(`Node "${newId}" already exists. Please choose a different name.`);
       return;
     }
@@ -606,7 +691,7 @@ export default function EditorPage() {
     }
 
     // Create new nodes object with renamed node
-    const newNodes = { ...sessionData.nodes };
+    const newNodes = { ...normalizedSessionData.nodes };
     const nodeData = newNodes[oldId];
     delete newNodes[oldId];
     newNodes[newId] = nodeData;
@@ -632,10 +717,10 @@ export default function EditorPage() {
     });
 
     // Update startNode if it was renamed
-    const updatedStartNode = sessionData.startNode === oldId ? newId : sessionData.startNode;
+    const updatedStartNode = normalizedSessionData.startNode === oldId ? newId : normalizedSessionData.startNode;
 
     // Update editor positions
-    const editorPositions = { ...sessionData.editor?.nodePositions };
+    const editorPositions = { ...normalizedSessionData.editor?.nodePositions };
     if (editorPositions[oldId]) {
       editorPositions[newId] = editorPositions[oldId];
       delete editorPositions[oldId];
@@ -647,7 +732,7 @@ export default function EditorPage() {
       startNode: updatedStartNode,
       nodes: newNodes,
       editor: {
-        ...sessionData.editor,
+        ...normalizedSessionData.editor,
         nodePositions: editorPositions,
       },
     };
@@ -704,9 +789,12 @@ export default function EditorPage() {
     <div className="w-full h-screen flex">
       {/* Resizable Sidebar */}
       <ResizableSidebar
-        sessionData={sessionData}
+        sessionData={normalizedSessionData}
         selectedNodeId={selectedNodeId}
-        onUpdateSessionData={setSessionData}
+        onUpdateSessionData={(updated) => {
+          // If original was V2, we'd need to convert back, but for now just update
+          setSessionData(updated as any);
+        }}
         onCopyJSON={copyAsJSON}
         onSetStartNode={setStartNode}
         onDeleteNode={deleteNode}
