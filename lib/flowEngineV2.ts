@@ -245,20 +245,37 @@ export class FlowEngineV2 {
     
     // Add data item for user response
     const block = this.findBlockByKey(blockKey);
-    if (block && 'data' in block) {
-      lastEntry.data.push({
-        name: block.data as string,
-        value: userResponse,
-        type: 'string',
-        source: 'user',
-        createdAt: new Date().toISOString(),
-      });
+    if (block) {
+      // For select-card-stack blocks, prefer dataWrite over data
+      // For other blocks (like text-input), use data
+      let writeKey: string | null = null;
       
-      // Update runtime variables
-      this.state.variables[block.data as string] = {
-        value: userResponse,
-        status: 'ready',
-      };
+      if (block.type === 'select-card-stack' && 'dataWrite' in block) {
+        const dataWrite = (block as any).dataWrite;
+        if (dataWrite && typeof dataWrite === 'string' && dataWrite.trim() !== '') {
+          writeKey = dataWrite;
+        } else if ('data' in block && (block as any).data && typeof (block as any).data === 'string' && (block as any).data.trim() !== '') {
+          writeKey = (block as any).data;
+        }
+      } else if ('data' in block && (block as any).data && typeof (block as any).data === 'string' && (block as any).data.trim() !== '') {
+        writeKey = (block as any).data;
+      }
+      
+      if (writeKey) {
+        lastEntry.data.push({
+          name: writeKey,
+          value: userResponse,
+          type: 'string',
+          source: 'user',
+          createdAt: new Date().toISOString(),
+        });
+        
+        // Update runtime variables
+        this.state.variables[writeKey] = {
+          value: userResponse,
+          status: 'ready',
+        };
+      }
     }
 
     // Find the node containing this block and move to next

@@ -6,6 +6,35 @@
 import { z } from 'zod';
 
 /**
+ * Data Format Types
+ * Defines how data is structured and stored
+ */
+export const dataFormatSchema = z.enum([
+  'text',        // Plain string
+  'array',       // Array of strings
+  'kv',          // Key-value pairs: [{ key: string, value?: string }]
+  'object',      // Complex object (e.g., card objects)
+  'json',        // JSON data (arbitrary structure)
+  'cards',       // Array of card objects (specific type)
+]);
+
+export type DataFormat = z.infer<typeof dataFormatSchema>;
+
+/**
+ * Data Type Schema (for reading)
+ * Specifies expected type when reading variables
+ */
+export const dataTypeSchema = z.enum([
+  'text',
+  'array',
+  'object',
+  'json',
+  'cards',
+]);
+
+export type DataType = z.infer<typeof dataTypeSchema>;
+
+/**
  * AI Response Configuration Schema for structured outputs
  */
 export const aiResponseConfigSchema = z.object({
@@ -48,8 +77,9 @@ export const headingBlockSchema = baseBlockSchema.extend({
  */
 export const textBlockSchema = baseBlockSchema.extend({
   type: z.literal('text'),
-  content: z.string().optional().describe('Static markdown content to display (use either content or data, not both)'),
-  data: z.string().optional().describe('Key in data object to display instead of static content'),
+  content: z.string().optional().describe('Static markdown content to display (use either content or dataRead, not both)'),
+  dataRead: z.string().optional().describe('Variable name to read and display instead of static content'),
+  dataType: dataTypeSchema.optional().describe('Expected data type (optional, inferred if not specified)'),
 });
 
 /**
@@ -59,8 +89,8 @@ export const textInputBlockSchema = baseBlockSchema.extend({
   type: z.literal('text-input'),
   prompt: z.string().describe('Question or prompt displayed to the user'),
   inputType: z.enum(['bullet-points', 'paragraph']).describe('Type of input field'),
-  data: z.string().describe('Key in data object where user input will be stored'),
-  dataFormat: z.enum(['text', 'array', 'kv']).optional().describe('Format to store data: text (plain text), array (array of lines), kv (key-value pairs)'),
+  dataWrite: z.string().describe('Variable name where user input will be stored'),
+  dataFormat: dataFormatSchema.default('text').describe('Format to store data: text (plain text), array (array of lines), kv (key-value pairs), object (complex object), json (arbitrary JSON)'),
 });
 
 /**
@@ -68,7 +98,8 @@ export const textInputBlockSchema = baseBlockSchema.extend({
  */
 export const cardStackBlockSchema = baseBlockSchema.extend({
   type: z.literal('card-stack'),
-  data: z.string().describe('Key in data object containing array of card objects'),
+  dataRead: z.string().describe('Variable name containing array of card objects'),
+  dataType: z.literal('cards').default('cards').describe('Expected data type: array of card objects'),
   topText: z.string().optional().describe('Optional text to display at top of each card'),
   bottomText: z.string().optional().describe('Optional text to display at bottom of each card'),
 });
@@ -79,15 +110,16 @@ export const cardStackBlockSchema = baseBlockSchema.extend({
 export const selectCardStackBlockSchema = baseBlockSchema.extend({
   type: z.literal('select-card-stack'),
   prompt: z.string().optional().describe('Optional prompt text displayed above the card stack'),
-  data: z.string().optional().describe('Variable name containing array of available card objects (alternative to inline cards)'),
+  dataRead: z.string().optional().describe('Variable name containing array of available card objects (alternative to inline cards)'),
   cards: z.array(z.object({
     textContent: z.string().describe('Main text content of the card'),
     bgColor: z.string().optional().describe('Background color (CSS color value)'),
     textTop: z.string().optional().describe('Optional text to display at top of card'),
     textBottom: z.string().optional().describe('Optional text to display at bottom of card'),
     imageUrl: z.string().optional().describe('Optional image URL for the card'),
-  })).optional().describe('Inline array of card objects (alternative to data variable)'),
-  dataWrite: z.string().optional().describe('Key to write selected cards to (defaults to data if not specified)'),
+  })).optional().describe('Inline array of card objects (alternative to dataRead variable)'),
+  dataWrite: z.string().describe('Variable name where selected cards will be stored'),
+  dataFormat: dataFormatSchema.default('text').describe('Format to store selection: text (just textContent), array (array of textContent strings), cards (full card objects)'),
   topText: z.string().optional().describe('Optional text to display at top of each card'),
   bottomText: z.string().optional().describe('Optional text to display at bottom of each card'),
   selectType: z.enum(['single-select', 'multi-select']).optional().describe('Selection mode: single-select (submit immediately) or multi-select (requires Enter/Cmd+Enter)'),
@@ -410,8 +442,9 @@ export const headingBlockSchemaV2 = baseBlockSchemaV2.extend({
 
 export const textBlockSchemaV2 = baseBlockSchemaV2.extend({
   type: z.literal('text'),
-  content: z.string().optional().describe('Static markdown content to display (use either content or data, not both)'),
-  data: z.string().optional().describe('Key in data object to display instead of static content'),
+  content: z.string().optional().describe('Static markdown content to display (use either content or dataRead, not both)'),
+  dataRead: z.string().optional().describe('Variable name to read and display instead of static content'),
+  dataType: dataTypeSchema.optional().describe('Expected data type (optional, inferred if not specified)'),
   dataDefs: z.array(dataDefSchema).optional(),
   exports: z.array(z.object({
     internal: z.string(),
@@ -424,8 +457,8 @@ export const textInputBlockSchemaV2 = baseBlockSchemaV2.extend({
   type: z.literal('text-input'),
   prompt: z.string().describe('Question or prompt displayed to the user'),
   inputType: z.enum(['bullet-points', 'paragraph']).describe('Type of input field'),
-  data: z.string().describe('Key in data object where user input will be stored'),
-  dataFormat: z.enum(['text', 'array', 'kv']).optional().describe('Format to store data: text (plain text), array (array of lines), kv (key-value pairs)'),
+  dataWrite: z.string().describe('Variable name where user input will be stored'),
+  dataFormat: dataFormatSchema.default('text').describe('Format to store data: text (plain text), array (array of lines), kv (key-value pairs), object (complex object), json (arbitrary JSON)'),
   dataDefs: z.array(dataDefSchema).optional(),
   exports: z.array(z.object({
     internal: z.string(),
@@ -436,7 +469,8 @@ export const textInputBlockSchemaV2 = baseBlockSchemaV2.extend({
 
 export const cardStackBlockSchemaV2 = baseBlockSchemaV2.extend({
   type: z.literal('card-stack'),
-  data: z.string().describe('Key in data object containing array of card objects'),
+  dataRead: z.string().describe('Variable name containing array of card objects'),
+  dataType: z.literal('cards').default('cards').describe('Expected data type: array of card objects'),
   topText: z.string().optional().describe('Optional text to display at top of each card'),
   bottomText: z.string().optional().describe('Optional text to display at bottom of each card'),
   dataDefs: z.array(dataDefSchema).optional(),
@@ -451,15 +485,16 @@ export const cardStackBlockSchemaV2 = baseBlockSchemaV2.extend({
 const selectCardStackBlockSchemaV2Base = baseBlockSchemaV2.extend({
   type: z.literal('select-card-stack'),
   prompt: z.string().optional().describe('Optional prompt text displayed above the card stack'),
-  data: z.string().optional().describe('Variable name containing array of available card objects (alternative to inline cards)'),
+  dataRead: z.string().optional().describe('Variable name containing array of available card objects (alternative to inline cards)'),
   cards: z.array(z.object({
     textContent: z.string().describe('Main text content of the card'),
     bgColor: z.string().optional().describe('Background color (CSS color value)'),
     textTop: z.string().optional().describe('Optional text to display at top of card'),
     textBottom: z.string().optional().describe('Optional text to display at bottom of card'),
     imageUrl: z.string().optional().describe('Optional image URL for the card'),
-  })).optional().describe('Inline array of card objects (alternative to data variable)'),
-  dataWrite: z.string().optional().describe('Key to write selected cards to (defaults to data if not specified)'),
+  })).optional().describe('Inline array of card objects (alternative to dataRead variable)'),
+  dataWrite: z.string().describe('Variable name where selected cards will be stored'),
+  dataFormat: dataFormatSchema.default('text').describe('Format to store selection: text (just textContent), array (array of textContent strings), cards (full card objects)'),
   topText: z.string().optional().describe('Optional text to display at top of each card'),
   bottomText: z.string().optional().describe('Optional text to display at bottom of each card'),
   selectType: z.enum(['single-select', 'multi-select']).optional().describe('Selection mode: single-select (submit immediately) or multi-select (requires Enter/Cmd+Enter)'),
