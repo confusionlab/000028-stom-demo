@@ -35,8 +35,9 @@ export default function FlowEditorSidebar(props: Props) {
   const [selectedBlockIndices, setSelectedBlockIndices] = useState<Set<number>>(new Set());
 
   // Extract all variables with their write and read blocks (V2 format only)
+  // Only compute when modal is open or when sessionData changes significantly
   const blockVariables = useMemo(() => {
-    if (!sessionData) return [];
+    if (!sessionData || !isVariablesModalOpen) return [];
     
     // V2 format: extract from flowMap.nodes
     const varsMap = new Map<string, {
@@ -56,6 +57,9 @@ export default function FlowEditorSidebar(props: Props) {
     } else {
       return [];
     }
+    
+    // Cache regex for performance
+    const varRegex = /\$\{([^}]+)\}/g;
     
     Object.entries(nodesToScan).forEach(([nodeId, node]) => {
       const blocks = node.blocks || [];
@@ -130,11 +134,18 @@ export default function FlowEditorSidebar(props: Props) {
         }
         
         // Check for variable references in prompts/content (for read tracking)
+        // Only check strings that are likely to contain variables
         const checkStringForVars = (str: string) => {
-          if (!str) return;
-          const matches = str.match(/\$\{([^}]+)\}/g) || [];
+          if (!str || typeof str !== 'string' || str.length > 10000) return; // Skip very long strings
+          // Use cached regex with reset
+          varRegex.lastIndex = 0;
+          const matches = str.match(varRegex);
+          if (!matches) return;
+          
           matches.forEach(match => {
             const varName = match.slice(2, -1).trim();
+            if (!varName) return; // Skip empty variable names
+            
             if (!varsMap.has(varName)) {
               varsMap.set(varName, {
                 name: varName,
@@ -169,6 +180,32 @@ export default function FlowEditorSidebar(props: Props) {
     });
     
     return Array.from(varsMap.values());
+  }, [sessionData, isVariablesModalOpen]);
+
+  // Quick count calculation for button display (much faster)
+  const variableCount = useMemo(() => {
+    if (!sessionData) return 0;
+    
+    let nodesToScan: Record<string, any> = {};
+    if ('flowMap' in sessionData && (sessionData as any).flowMap?.nodes) {
+      nodesToScan = (sessionData as any).flowMap.nodes;
+    } else if ('nodes' in sessionData && sessionData.nodes) {
+      nodesToScan = sessionData.nodes;
+    } else {
+      return 0;
+    }
+    
+    const varsSet = new Set<string>();
+    Object.values(nodesToScan).forEach((node: any) => {
+      const blocks = node.blocks || [];
+      blocks.forEach((block: any) => {
+        if (block.data) varsSet.add(block.data);
+        if (block.dataWrite) varsSet.add(block.dataWrite);
+        if (block.dataRead) varsSet.add(block.dataRead);
+      });
+    });
+    
+    return varsSet.size;
   }, [sessionData]);
 
   // Color scheme for different block types (matching FlowEditorNode)
@@ -488,7 +525,7 @@ export default function FlowEditorSidebar(props: Props) {
               onClick={() => setIsVariablesModalOpen(true)}
               className="w-full px-3 py-2 bg-gray-100 hover:bg-gray-200 rounded text-sm font-medium text-gray-700"
             >
-              View Variables ({blockVariables.length})
+              View Variables {variableCount > 0 ? `(${variableCount})` : ''}
             </button>
           </div>
 
