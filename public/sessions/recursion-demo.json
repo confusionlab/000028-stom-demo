@@ -1,0 +1,230 @@
+{
+  "id": "recursion-demo",
+  "version": 2,
+  "schemaVersion": "2.0.0",
+  "createdAt": "2025-10-31T00:00:00.000Z",
+  "updatedAt": "2025-10-31T00:00:00.000Z",
+  "flowMap": {
+    "version": "1.0.0",
+    "hash": "hash-recursion-demo-v1",
+    "start": "node-intro",
+    "nodes": {
+      "node-intro": {
+        "key": "node-intro",
+        "displayName": "Introduction",
+        "blocks": [
+          {
+            "type": "background",
+            "key": "blk-intro-bg",
+            "displayName": "Intro Background",
+            "image": "backgrounds/morning.webp"
+          },
+          {
+            "type": "heading",
+            "key": "blk-intro-heading",
+            "displayName": "Welcome Heading",
+            "textColor": "white",
+            "topText": "Recursion Demo",
+            "mainText": "Digging Deeper Into Feelings"
+          },
+          {
+            "type": "text",
+            "key": "blk-intro-text",
+            "displayName": "Intro Text",
+            "content": "We'll explore how you're feeling and keep going deeper until we understand: 1) specific emotions, 2) what caused them, and 3) how you want to feel."
+          }
+        ],
+        "next": {
+          "type": "jump",
+          "target": "node-how-are-you"
+        }
+      },
+      "node-how-are-you": {
+        "key": "node-how-are-you",
+        "displayName": "How Are You",
+        "blocks": [
+          {
+            "type": "text-input",
+            "key": "blk-how-are-you",
+            "displayName": "How Are You Input",
+            "prompt": "How are you?",
+            "inputType": "paragraph",
+            "data-id": "how_are_you",
+            "dataFormat": "text"
+          }
+        ],
+        "next": {
+          "type": "jump",
+          "target": "node-followup"
+        }
+      },
+      "node-followup": {
+        "key": "node-followup",
+        "displayName": "Follow-up Detail",
+        "blocks": [
+          {
+            "type": "text",
+            "key": "blk-followup-text",
+            "displayName": "Follow-up Prompt",
+            "content": "Please add more detail to help clarify: specific emotions, what caused them, and how you want to feel."
+          },
+          {
+            "type": "text-input",
+            "key": "blk-followup-input",
+            "displayName": "Follow-up Input",
+            "prompt": "Add any details or clarifications.",
+            "inputType": "paragraph",
+            "data-id": "followup_entry",
+            "dataFormat": "text"
+          }
+        ],
+        "next": {
+          "type": "jump",
+          "target": "node-accumulate"
+        }
+      },
+      "node-accumulate": {
+        "key": "node-accumulate",
+        "displayName": "Accumulate Notes (AI)",
+        "blocks": [
+          {
+            "type": "ai-process",
+            "key": "blk-accumulate-ai",
+            "displayName": "Accumulate Follow-ups",
+            "prompt": "Combine prior notes and the latest entry into a concise cumulative summary. Prior notes: ${followup_notes}. Latest entry: ${followup_entry}. Return only the merged, concise text.",
+            "data-id-read": "followup_entry",
+            "data-id": "followup_notes",
+            "outputType": "text"
+          }
+        ],
+        "next": {
+          "type": "jump",
+          "target": "node-ai-check"
+        }
+      },
+      
+      "node-ai-check": {
+        "key": "node-ai-check",
+        "displayName": "AI Readiness Check",
+        "blocks": [
+          {
+            "type": "ai-process",
+            "key": "blk-ai-check",
+            "displayName": "Evaluate Readiness",
+            "prompt": "You are validating whether the user has provided: (1) specific emotions they are feeling, (2) what caused it, and (3) how they want to feel. Consider the initial answer: ${how_are_you} and cumulative notes: ${followup_notes}. Return a compact JSON object with keys: ready (boolean), missing (array of strings chosen from ['emotions','cause','desired']), guidance (string with next-step instruction for the user if not ready, otherwise a short congratulations).",
+            "data-id-read": "followup_notes",
+            "data-id": "ai_check",
+            "outputType": "json"
+          }
+        ],
+        "next": {
+          "type": "jump",
+          "target": "node-ai-feedback"
+        }
+      },
+      "node-ai-feedback": {
+        "key": "node-ai-feedback",
+        "displayName": "AI Feedback",
+        "blocks": [
+          {
+            "type": "text",
+            "key": "blk-feedback-text",
+            "displayName": "Feedback Text",
+            "content": "${ai_check.guidance}"
+          }
+        ],
+        "next": {
+          "type": "conditional",
+          "conditions": [
+            {
+              "check": "${ai_check.ready} !== true",
+              "target": "node-followup"
+            }
+          ],
+          "default": "node-summary"
+        }
+      },
+      "node-summary": {
+        "key": "node-summary",
+        "displayName": "Summary",
+        "blocks": [
+          {
+            "type": "heading",
+            "key": "blk-summary-heading",
+            "displayName": "Summary Heading",
+            "topText": "Insights",
+            "mainText": "What We Learned"
+          },
+          {
+            "type": "text",
+            "key": "blk-summary-text",
+            "displayName": "Summary Text",
+            "content": "Thank you for sharing. Here's a brief summary."
+          },
+          {
+            "type": "text",
+            "key": "blk-summary-emotions",
+            "displayName": "Summary Emotions",
+            "content": "Initial answer: ${how_are_you}"
+          },
+          {
+            "type": "text",
+            "key": "blk-summary-cause",
+            "displayName": "Summary Cause",
+            "content": "Cumulative notes: ${followup_notes}"
+          },
+          {
+            "type": "text",
+            "key": "blk-summary-desired",
+            "displayName": "Summary Desired",
+            "content": "AI determined all criteria met."
+          },
+          {
+            "type": "page",
+            "key": "blk-summary-page",
+            "displayName": "Summary Page",
+            "pageId": "recursion_summary",
+            "action": "create",
+            "title": "Your Emotional Check-in",
+            "content": "## Check-in Summary\n\n**How you're feeling:** ${how_are_you}\n\n**Cumulative details:**\n${followup_notes}\n\n**AI readiness:** ${ai_check.ready}\n\n**If anything was missing:** ${ai_check.missing}\n\n---\n\nThis page was automatically created from your session data.",
+            "aiEditable": true
+          }
+        ],
+        "next": {
+          "type": "end"
+        }
+      }
+    }
+  },
+  "flowHistory": [],
+  "metadata": {
+    "created": 1761868800000,
+    "updated": 1761868800000,
+    "callStack": [],
+    "loopStates": {},
+    "renderedPositions": []
+  },
+  "editor": {
+    "nodePositions": {
+      "node-intro": { "x": 200, "y": 100 },
+      "node-how-are-you": { "x": 500, "y": 100 },
+      "node-followup": { "x": 800, "y": 100 },
+      "node-accumulate": { "x": 1100, "y": 100 },
+      "node-ai-check": { "x": 1400, "y": 100 },
+      "node-ai-feedback": { "x": 1400, "y": 300 },
+      "node-summary": { "x": 1100, "y": 600 }
+    }
+  },
+  "variables": {
+    "how_are_you": "",
+    "followup_entry": "",
+    "followup_notes": "",
+    "ai_check": {
+      "ready": false,
+      "missing": [],
+      "guidance": ""
+    }
+  }
+}
+
+
