@@ -10,6 +10,7 @@ export interface AITask {
   dataRead: string;
   dataWrite: string;
   outputType: 'text' | 'json';
+  correlationHistorySeq: number; // Ties result to the specific history entry
 }
 
 // Define the status of a variable
@@ -64,7 +65,23 @@ class AsyncAIService {
 
   // Update a variable's status and notify subscribers
   private updateVariableStatus(variableName: string, status: VariableStatus) {
-    
+    try {
+      const prev = this.variableStates.get(variableName);
+      const fromTask = status.aiTask ? {
+        dataWrite: status.aiTask.dataWrite,
+        dataRead: status.aiTask.dataRead,
+        promptPreview: status.aiTask.prompt?.slice ? (status.aiTask.prompt.slice(0, 160) + (status.aiTask.prompt.length > 160 ? '...' : '')) : String(status.aiTask.prompt),
+        outputType: status.aiTask.outputType,
+      } : undefined;
+      console.log('[AI][VarUpdate] name=%s prev=%s next=%s fromTask=%o at=%s',
+        variableName,
+        prev?.status,
+        status.status,
+        fromTask,
+        new Date().toISOString()
+      );
+    } catch {}
+
     this.variableStates.set(variableName, status);
     const subscribers = this.variableSubscribers.get(variableName);
     
@@ -78,7 +95,19 @@ class AsyncAIService {
       this.updateVariableStatus(task.dataWrite, { value: null, status: 'pending', aiTask: task });
 
       // Enqueue task with its own variables snapshot to avoid stale data issues
-      this.queue.push({ task, variables: { ...currentVariables } });
+      const snapshot = { ...currentVariables };
+      this.queue.push({ task, variables: snapshot });
+      try {
+        const inputPreview = snapshot[task.dataRead];
+        const promptPreview = task.prompt.length > 240 ? task.prompt.slice(0, 240) + '...' : task.prompt;
+        console.log('[AI][Enqueue] dataWrite=%s dataRead=%s snapshotInput=%o promptPreview=%s at=%s',
+          task.dataWrite,
+          task.dataRead,
+          inputPreview,
+          promptPreview,
+          new Date().toISOString()
+        );
+      } catch {}
       this.processQueue(); // Start processing if not already
       resolve();
     });
@@ -105,6 +134,14 @@ class AsyncAIService {
     try {
       // Read input data from the current variables snapshot
       const inputData = variables[task.dataRead];
+      try {
+        console.log('[AI][Dequeue] dataWrite=%s dataRead=%s inputData=%o at=%s',
+          task.dataWrite,
+          task.dataRead,
+          inputData,
+          new Date().toISOString()
+        );
+      } catch {}
       
       if (inputData === undefined) {
         throw new Error(`Variable ${task.dataRead} not found for AI processing`);
@@ -117,6 +154,16 @@ class AsyncAIService {
         variables, // Pass the variables snapshot associated with this task
         outputType: task.outputType,
       });
+
+      try {
+        console.log('[AI][Result] dataWrite=%s success=%s data=%o error=%o at=%s',
+          task.dataWrite,
+          String(result?.success),
+          result?.data,
+          result?.error,
+          new Date().toISOString()
+        );
+      } catch {}
 
       
 
@@ -131,14 +178,14 @@ class AsyncAIService {
           }
         }
         
-        this.updateVariableStatus(task.dataWrite, { value: finalValue, status: 'ready' });
+        this.updateVariableStatus(task.dataWrite, { value: finalValue, status: 'ready', aiTask: task });
       } else {
         
-        this.updateVariableStatus(task.dataWrite, { value: result.error || 'AI processing failed', status: 'error' });
+        this.updateVariableStatus(task.dataWrite, { value: result.error || 'AI processing failed', status: 'error', aiTask: task });
       }
     } catch (error: any) {
       
-      this.updateVariableStatus(task.dataWrite, { value: error.message || 'AI processing failed', status: 'error' });
+      this.updateVariableStatus(task.dataWrite, { value: error.message || 'AI processing failed', status: 'error', aiTask: task });
     } finally {
       this.isProcessing = false;
       this.processQueue(); // Process next task

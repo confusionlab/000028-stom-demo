@@ -182,13 +182,35 @@ export default function Player({ data }: PlayerProps) {
           }
           if (blockDef) {
             const snapshotBlock = historyEntryToDisplayBlock(entry as any, blockDef, true);
+            try {
+              console.log('[UI][HistoryUpdated] blockKey=%s historySeq=%s status=%s snapshotResponse=%o',
+                entry.blockKey,
+                (entry as any).historySeq,
+                entry.status,
+                (entry as any).displaySnapshot?.response
+              );
+            } catch {}
             setDisplayedItems(prev => {
+              try {
+                const prevAi = prev.find((it: any) => it.key === entry.blockKey);
+                console.log('[UI][DisplayBefore] count=%s existingForBlock=%o', prev.length, (prevAi as any)?.displaySnapshot?.response);
+              } catch {}
               const before = prev.find((it: any) => it.key === entry.blockKey);
               if (!before) {
                 // If this block isn't currently in displayedItems (race/advance), append it so it doesn't disappear
-                return [...prev, snapshotBlock as any];
+                const nextArr = [...prev, snapshotBlock as any];
+                try {
+                  const nextAi = nextArr.find((it: any) => it.key === entry.blockKey);
+                  console.log('[UI][DisplayAfterAppend] count=%s forBlock=%o', nextArr.length, (nextAi as any)?.displaySnapshot?.response);
+                } catch {}
+                return nextArr;
               }
-              return prev.map((it: any) => it.key === entry.blockKey ? snapshotBlock : it);
+              const nextArr = prev.map((it: any) => it.key === entry.blockKey ? snapshotBlock : it);
+              try {
+                const nextAi = nextArr.find((it: any) => it.key === entry.blockKey);
+                console.log('[UI][DisplayAfterReplace] count=%s forBlock=%o', nextArr.length, (nextAi as any)?.displaySnapshot?.response);
+              } catch {}
+              return nextArr;
             });
           }
         } catch (e) {
@@ -1441,13 +1463,13 @@ export default function Player({ data }: PlayerProps) {
     
     switch (item.type) {
       case "text": {
-        // For historical blocks, use renderedContent from displaySnapshot
-        // For current blocks, use content or read from variables
-        const textContent = isHistorical && (item as any).renderedContent !== undefined
-          ? (item as any).renderedContent
-          : item.content;
+        // Prefer live interpolation when content exists; fall back to renderedContent
+        const textContent = (item.content !== undefined && item.content !== null)
+          ? item.content
+          : (item as any).renderedContent;
         const textDataIdRead = (item as any)['data-id-read'];
-        return <TextBlock content={textContent} data={isHistorical ? undefined : textDataIdRead} variables={isHistorical ? undefined : variables} textColor={textColor} />;
+        // Always provide variables so historical blocks with dynamic content update immediately
+        return <TextBlock content={textContent} data={textDataIdRead} variables={variables} textColor={textColor} />;
       }
       case "heading":
         return <HeadingBlock topText={item.topText!} mainText={item.mainText!} variables={variables} textColor={textColor} />;

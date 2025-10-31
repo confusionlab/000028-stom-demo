@@ -399,6 +399,17 @@ export class FlowEngineV2 {
       throw new Error(`No active entry found for block: ${blockKey}`);
     }
 
+    try {
+      const blockForLog = this.findBlockByKey(blockKey) as any;
+      const dataIdForLog = blockForLog ? blockForLog['data-id'] : undefined;
+      console.log('[INPUT][Complete] historySeq=%s block=%s dataId=%s userResponse=%o',
+        lastEntry.historySeq,
+        blockKey,
+        dataIdForLog,
+        userResponse
+      );
+    } catch {}
+
     // Update entry to complete
     lastEntry.status = 'complete';
     lastEntry.endedAt = new Date().toISOString();
@@ -815,13 +826,32 @@ export class FlowEngineV2 {
     });
     
     // Create AI task
+    const outputTypeForTask: 'text' | 'json' = (block.type === 'ai-process' && (block as any).outputType) ? (block as any).outputType : 'text';
     const aiTask: AITask = {
       prompt,
       dataRead: dataIdRead || '',
       dataWrite: dataId,
-      outputType: block.outputType || 'text',
+      outputType: outputTypeForTask,
+      correlationHistorySeq: historyEntry.historySeq,
     };
     
+    // Debug: log what we're about to enqueue for AI
+    try {
+      const variablesForDebug = this.convertDataCacheToVariables('all');
+      const inputSnapshot = dataIdRead ? variablesForDebug[dataIdRead] : undefined;
+      // Keep prompt short in logs to avoid noise
+      const promptPreview = typeof prompt === 'string' ? (prompt.length > 240 ? prompt.slice(0, 240) + '...' : prompt) : String(prompt);
+      console.log('[AI][Queue] historySeq=%s block=%s dataWrite=%s dataRead=%s inputSnapshot=%o promptPreview=%s at=%s',
+        historyEntry.historySeq,
+        block.key,
+        dataId,
+        dataIdRead || '',
+        inputSnapshot,
+        promptPreview,
+        new Date().toISOString()
+      );
+    } catch {}
+
     // Update history entry with AI metadata
     historyEntry.aiMetadata = {
       model: 'gpt-4', // TODO: Get from config
@@ -835,9 +865,18 @@ export class FlowEngineV2 {
     if (!this.aiSubscriptions.has(dataId)) {
       const unsubscribe = asyncAIService.subscribeToVariable(dataId, (status) => {
         if (status.status === 'ready') {
-          // Find the most recent processing AI entry that writes to this data-id
-          const entry = this.findLatestProcessingAIEntryForDataId(dataId);
+          // Prefer exact entry match via correlation id if available
+          let entry: FlowHistoryEntry | null = null;
+          const targetSeq = (status.aiTask as any)?.correlationHistorySeq;
+          if (targetSeq !== undefined) {
+            entry = this.sessionDocument.flowHistory.find(e => e.historySeq === targetSeq) || null;
+          }
+          // Fallback to latest processing
+          if (!entry) {
+            entry = this.findLatestProcessingAIEntryForDataId(dataId);
+          }
           if (entry && entry.status === 'processing') {
+            console.log('[AI][Apply] Completing entry historySeq=%s dataId=%s value=%o', entry.historySeq, dataId, status.value);
             entry.status = 'complete';
             entry.endedAt = new Date().toISOString();
             entry.displaySnapshot.response = status.value;
@@ -860,8 +899,16 @@ export class FlowEngineV2 {
             }
           }
         } else if (status.status === 'error') {
-          const entry = this.findLatestProcessingAIEntryForDataId(dataId);
+          let entry: FlowHistoryEntry | null = null;
+          const targetSeq = (status.aiTask as any)?.correlationHistorySeq;
+          if (targetSeq !== undefined) {
+            entry = this.sessionDocument.flowHistory.find(e => e.historySeq === targetSeq) || null;
+          }
+          if (!entry) {
+            entry = this.findLatestProcessingAIEntryForDataId(dataId);
+          }
           if (entry && entry.status === 'processing') {
+            console.log('[AI][Apply] Error for entry historySeq=%s dataId=%s error=%o', entry.historySeq, dataId, status.value);
             entry.status = 'error';
             entry.endedAt = new Date().toISOString();
             entry.error = {
@@ -914,6 +961,9 @@ export class FlowEngineV2 {
    * Append history entry (and notify callback)
    */
   private appendHistoryEntry(entry: FlowHistoryEntry): void {
+    try {
+      console.log('[HIST][Append] historySeq=%s block=%s status=%s at=%s', entry.historySeq, entry.blockKey, entry.status, new Date().toISOString());
+    } catch {}
     this.sessionDocument.flowHistory.push(entry);
     if (this.onHistoryEntryAdded) {
       this.onHistoryEntryAdded(entry);
