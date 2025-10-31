@@ -48,6 +48,7 @@ export class FlowEngineV2 {
   private onHistoryEntryAdded?: (entry: FlowHistoryEntry) => void;
   private onHistoryEntryUpdated?: (entry: FlowHistoryEntry) => void;
   private aiAction?: AIActionType;
+  private pendingDataIds: Set<string> = new Set();
 
   constructor(
     sessionDocument: SessionDocument,
@@ -587,19 +588,31 @@ export class FlowEngineV2 {
         
       case 'text':
         if (block.content) {
-          snapshot.renderedContent = interpolateVariablesV2(block.content, {
-            variables,
-            flowHistory,
-            context,
-            currentBlockKey: block.key,
-          });
+          // If content references a data-id that is currently being produced by a processing AI entry,
+          // suppress rendering to avoid showing a previous value while the new value is pending.
+          const referencedIds = extractDataIdsFromString(block.content as unknown as string);
+          const hasProcessingDep = referencedIds.some((id) => this.findLatestProcessingAIEntryForDataId(id) !== null);
+          if (hasProcessingDep) {
+            snapshot.renderedContent = '';
+          } else {
+            snapshot.renderedContent = interpolateVariablesV2(block.content, {
+              variables,
+              flowHistory,
+              context,
+              currentBlockKey: block.key,
+            });
+          }
         } else {
           // If no content, check for data-id-read to read from data cache
           const dataIdRead = (block as any)['data-id-read'];
           if (dataIdRead) {
-            const latest = this.resolveLatestValue(dataIdRead);
-            // Convert value to display string
-            snapshot.renderedContent = this.valueToDisplayString(latest);
+            // Suppress if latest value is pending to avoid showing prior value
+            if (this.findLatestProcessingAIEntryForDataId(dataIdRead) !== null || this.pendingDataIds.has(dataIdRead)) {
+              snapshot.renderedContent = '';
+            } else {
+              const latest = this.resolveLatestValue(dataIdRead);
+              snapshot.renderedContent = this.valueToDisplayString(latest);
+            }
           }
         }
         break;
@@ -920,6 +933,8 @@ export class FlowEngineV2 {
             
             // Rebuild data cache
             this.rebuildDataCache();
+            // Clear pending marker BEFORE refreshing snapshots so latest is visible
+            this.pendingDataIds.delete(dataId);
             
             // Notify update
             if (this.onHistoryEntryUpdated) {
@@ -947,6 +962,8 @@ export class FlowEngineV2 {
               message: String(status.value),
             };
             
+            // Clear pending marker BEFORE notifying/refreshing on error
+            this.pendingDataIds.delete(dataId);
             if (this.onHistoryEntryUpdated) {
               this.onHistoryEntryUpdated(entry);
             }
@@ -957,6 +974,9 @@ export class FlowEngineV2 {
       this.aiSubscriptions.set(dataId, unsubscribe);
     }
     
+    // Mark data-id as pending for latest value
+    this.pendingDataIds.add(dataId);
+
     // Queue AI task (convert data cache to variables for asyncAIService compatibility)
     // For AI processing, pass full arrays so data-id-read inputs can include all instances
     const variablesForAI = this.convertDataCacheToVariables('all');
@@ -970,7 +990,15 @@ export class FlowEngineV2 {
     const variables: Record<string, any> = {};
     for (const [dataId, array] of Object.entries(this.state.dataCache)) {
       if (array.length === 0) continue;
-      variables[dataId] = (mode === 'all') ? array : array[array.length - 1];
+      if (mode === 'all') {
+        variables[dataId] = array;
+      } else {
+        if (this.pendingDataIds.has(dataId)) {
+          // Skip exposing latest while a pending instance is in-flight
+          continue;
+        }
+        variables[dataId] = array[array.length - 1];
+      }
     }
     return variables;
   }

@@ -1477,13 +1477,9 @@ export default function Player({ data }: PlayerProps) {
     
     switch (item.type) {
       case "text": {
-        // For historical blocks, use renderedContent from displaySnapshot
-        // For current blocks, use content or read from variables
-        const textContent = isHistorical && (item as any).renderedContent !== undefined
-          ? (item as any).renderedContent
-          : item.content;
-        const textDataIdRead = (item as any)['data-id-read'];
-        return <TextBlock content={textContent} data={isHistorical ? undefined : textDataIdRead} variables={isHistorical ? undefined : variables} textColor={textColor} />;
+        // Deterministic: always render from display snapshot only
+        const textContent = (item as any).renderedContent ?? '';
+        return <TextBlock content={textContent} textColor={textColor} />;
       }
       case "heading":
         return <HeadingBlock topText={item.topText!} mainText={item.mainText!} variables={variables} textColor={textColor} />;
