@@ -92,7 +92,7 @@
             "type": "ai-process",
             "key": "blk-ai-check",
             "displayName": "Evaluate Readiness",
-            "prompt": "You are validating whether the user has provided: (1) specific emotions they are feeling, (2) what caused it, and (3) how they want to feel. Consider the initial answer: {{data.how_are_you.latest}} and all follow-up entries: {{data.followup_entry.all}}. Return ONLY a compact JSON object with keys: ready (boolean), missing (array of strings chosen from ['emotions','cause','desired']), guidance (string with next-step instruction for the user if not ready, otherwise a short congratulations). Do not include code fences, backticks, markdown, or any extra text—respond with raw JSON only.",
+            "prompt": "You are validating whether the user has provided: (1) specific emotions they are feeling, (2) what caused it, and (3) how they want to feel. Consider the initial answer: {{data.how_are_you.latest}} and all follow-up entries: {{data.followup_entry.all}}. Return ONLY a compact JSON object with keys: ready (boolean), missing (array of strings chosen from ['emotions','cause','desired']), guidance (string with next-step instruction for the user if not ready, otherwise a short congratulations, either way, always first repeat, mirror and validate what user said). Do not include code fences, backticks, markdown, or any extra text—respond with raw JSON only.",
             "data-id-read": "followup_entry",
             "data-id": "ai_check",
             "outputType": "json"

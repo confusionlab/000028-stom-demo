@@ -45,6 +45,9 @@ export const processText = action({
         finalPrompt = `${processedPrompt}\n\nOptions:\n${optionsList}\n\nRespond with ONLY the option name.\n\nInput data: ${args.inputData}`;
       }
       
+      // Log the prompt before making the AI request (for debugging)
+      console.log('[AI] Sending prompt to OpenRouter:', finalPrompt);
+
       const { text } = await generateText({
         model: openrouter('google/gemini-2.5-flash-lite'),
         system: 'You are a helpful assistant. Respond with clear, concise answers. If asked for structured data, return valid JSON as RAW JSON ONLY (no code fences, backticks, or prose). If asked to classify or choose from options, respond with ONLY the option name.',
@@ -56,15 +59,20 @@ export const processText = action({
         throw new Error('No response from OpenRouter');
       }
 
+      // Log the raw text response
+      console.log('[AI] Received text from OpenRouter:', text);
+
       // Try to parse as JSON first (for structured responses)
       try {
         const parsedResponse = JSON.parse(text);
+        console.log('[AI] Parsed JSON response:', parsedResponse);
         return {
           success: true,
           data: parsedResponse
         };
       } catch {
         // If not JSON, return as string
+        console.log('[AI] Returning string response:', text.trim());
         return {
           success: true,
           data: text.trim()

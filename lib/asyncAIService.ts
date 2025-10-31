@@ -31,7 +31,7 @@ type AIActionType = (args: {
 }) => Promise<{ success: boolean; data?: any; error?: string }>;
 
 class AsyncAIService {
-  private queue: AITask[] = [];
+  private queue: Array<{ task: AITask; variables: Record<string, any> }> = [];
   private isProcessing = false;
   private variableSubscribers: Map<string, Set<VariableUpdateCallback>> = new Map();
   private variableStates: Map<string, VariableStatus> = new Map(); // Cache variable states
@@ -77,13 +77,14 @@ class AsyncAIService {
       // Set variable as pending immediately
       this.updateVariableStatus(task.dataWrite, { value: null, status: 'pending', aiTask: task });
 
-      this.queue.push(task);
-      this.processQueue(currentVariables); // Start processing if not already
+      // Enqueue task with its own variables snapshot to avoid stale data issues
+      this.queue.push({ task, variables: { ...currentVariables } });
+      this.processQueue(); // Start processing if not already
       resolve();
     });
   }
 
-  private async processQueue(currentVariables: Record<string, any>) {
+  private async processQueue() {
     
     if (this.isProcessing || this.queue.length === 0) {
       
@@ -91,18 +92,19 @@ class AsyncAIService {
     }
 
     this.isProcessing = true;
-    const task = this.queue.shift(); // Get the next task
+    const queued = this.queue.shift(); // Get the next queued item
     
 
-    if (!task || !this.processAIAction) {
+    if (!queued || !this.processAIAction) {
       
       this.isProcessing = false;
       return;
     }
+    const { task, variables } = queued;
 
     try {
       // Read input data from the current variables snapshot
-      const inputData = currentVariables[task.dataRead];
+      const inputData = variables[task.dataRead];
       
       if (inputData === undefined) {
         throw new Error(`Variable ${task.dataRead} not found for AI processing`);
@@ -112,7 +114,7 @@ class AsyncAIService {
       const result = await this.processAIAction({
         prompt: task.prompt,
         inputData: typeof inputData === 'string' ? inputData : JSON.stringify(inputData),
-        variables: currentVariables, // Pass current variables for interpolation
+        variables, // Pass the variables snapshot associated with this task
         outputType: task.outputType,
       });
 
@@ -139,7 +141,7 @@ class AsyncAIService {
       this.updateVariableStatus(task.dataWrite, { value: error.message || 'AI processing failed', status: 'error' });
     } finally {
       this.isProcessing = false;
-      this.processQueue(currentVariables); // Process next task
+      this.processQueue(); // Process next task
     }
   }
 }
