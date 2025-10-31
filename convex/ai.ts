@@ -47,7 +47,7 @@ export const processText = action({
       
       const { text } = await generateText({
         model: openrouter('google/gemini-2.5-flash-lite'),
-        system: 'You are a helpful assistant. Respond with clear, concise answers. If asked for structured data, return valid JSON. If asked to classify or choose from options, respond with ONLY the option name.',
+        system: 'You are a helpful assistant. Respond with clear, concise answers. If asked for structured data, return valid JSON as RAW JSON ONLY (no code fences, backticks, or prose). If asked to classify or choose from options, respond with ONLY the option name.',
         prompt: finalPrompt,
         temperature: 0.7,
       });
