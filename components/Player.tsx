@@ -97,6 +97,10 @@ export default function Player({ data }: PlayerProps) {
     asyncAIService.init(processWithAIAction);
   }, [processWithAIAction]);
 
+  // AI Requests modal state
+  const [isAIRequestsOpen, setIsAIRequestsOpen] = useState(false);
+  const [aiRequestsData, setAIRequestsData] = useState<Record<string, any>>({});
+
   // Autosave throttling (max once every 30s)
   const lastAutoSaveAtRef = useRef<number>(0);
   const pendingAutoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1009,6 +1013,37 @@ export default function Player({ data }: PlayerProps) {
         setIsFlowHistoryOpen(true);
         return;
       }
+      if (event.key === "4") {
+        // Gather AI requests (actual prompts and responses) from flowHistory
+        const sessionDoc = flowEngineRef.current?.getSessionDocument();
+        if (sessionDoc) {
+          const aiEntries = (sessionDoc.flowHistory || []).filter(e => e.type === 'ai-process' || e.type === 'ai-branch');
+          const formatted = aiEntries.map((e, idx) => {
+            const prompt = (e.displaySnapshot as any)?.prompt || '';
+            const response = (e.displaySnapshot as any)?.response;
+            let responseFormatted: any = response;
+            // Pretty-format JSON responses when possible
+            if (typeof response === 'string') {
+              try {
+                const parsed = JSON.parse(response);
+                responseFormatted = parsed;
+              } catch {}
+            }
+            return {
+              index: idx + 1,
+              blockKey: e.blockKey,
+              status: e.status,
+              model: e.aiMetadata?.model,
+              temperature: e.aiMetadata?.temperature,
+              prompt,
+              response: responseFormatted,
+            };
+          });
+          setAIRequestsData({ count: formatted.length, requests: formatted });
+          setIsAIRequestsOpen(true);
+        }
+        return;
+      }
       
       if (event.key === "Enter") {
         if (isWaitingForInput) {
@@ -1157,6 +1192,11 @@ export default function Player({ data }: PlayerProps) {
     }, 100);
     }
   }, [sessionData]);
+
+  // Render AI Requests Modal
+  // Lazy import at top of file, component already exists
+  // @ts-ignore
+  
 
   useEffect(() => {
     console.log('[Animation useEffect] displayedItems changed', {
@@ -1745,6 +1785,13 @@ export default function Player({ data }: PlayerProps) {
         isOpen={isDebugModalOpen}
         onClose={() => setIsDebugModalOpen(false)}
         data={variables}
+      />
+
+      {/* AI Requests Modal (key '4') */}
+      <DebugModal
+        isOpen={isAIRequestsOpen}
+        onClose={() => setIsAIRequestsOpen(false)}
+        data={aiRequestsData}
       />
 
       {/* Engine Status Modal */}
