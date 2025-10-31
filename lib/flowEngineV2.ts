@@ -653,6 +653,33 @@ export class FlowEngineV2 {
   }
 
   /**
+   * Refresh display snapshots for entries that depend on a given data-id
+   * Used to fix cases where a text block was created just before an AI value arrived
+   */
+  private refreshDependentSnapshots(updatedDataId: string): void {
+    try {
+      // Build a quick set of candidate entries that came after the last AI apply
+      for (const entry of this.sessionDocument.flowHistory) {
+        // Only refresh display-type blocks (text/headings) which render interpolated content
+        if (entry.type !== 'text' && entry.type !== 'heading') continue;
+        const block = this.findBlockByKey(entry.blockKey);
+        if (!block) continue;
+        const content: string | undefined = (block as any).content || (block as any).mainText;
+        if (!content || typeof content !== 'string') continue;
+        // If this block's content references the updated data-id, recompute snapshot
+        const referenced = extractDataIdsFromString(content);
+        if (!referenced.includes(updatedDataId)) continue;
+        const inProgress = entry.status === 'active' || entry.status === 'pending';
+        const newSnapshot = this.createDisplaySnapshot(block, inProgress);
+        entry.displaySnapshot = newSnapshot;
+        if (this.onHistoryEntryUpdated) {
+          this.onHistoryEntryUpdated(entry);
+        }
+      }
+    } catch {}
+  }
+
+  /**
    * Extract data items from block (for initializing history entry)
    */
   private extractDataItems(block: BlockDef): DataItem[] {
@@ -833,6 +860,7 @@ export class FlowEngineV2 {
       dataWrite: dataId,
       outputType: outputTypeForTask,
       correlationHistorySeq: historyEntry.historySeq,
+      sessionToken: (Math.random().toString(36).slice(2)), // Placeholder; Async service will overwrite
     };
     
     // Debug: log what we're about to enqueue for AI
@@ -865,15 +893,15 @@ export class FlowEngineV2 {
     if (!this.aiSubscriptions.has(dataId)) {
       const unsubscribe = asyncAIService.subscribeToVariable(dataId, (status) => {
         if (status.status === 'ready') {
-          // Prefer exact entry match via correlation id if available
+          // Require exact entry match via correlation id; drop if not found
           let entry: FlowHistoryEntry | null = null;
           const targetSeq = (status.aiTask as any)?.correlationHistorySeq;
           if (targetSeq !== undefined) {
             entry = this.sessionDocument.flowHistory.find(e => e.historySeq === targetSeq) || null;
           }
-          // Fallback to latest processing
           if (!entry) {
-            entry = this.findLatestProcessingAIEntryForDataId(dataId);
+            try { console.log('[AI][ApplyDrop] No matching entry for correlation, dropping update for dataId=%s', dataId); } catch {}
+            return;
           }
           if (entry && entry.status === 'processing') {
             console.log('[AI][Apply] Completing entry historySeq=%s dataId=%s value=%o', entry.historySeq, dataId, status.value);
@@ -897,6 +925,9 @@ export class FlowEngineV2 {
             if (this.onHistoryEntryUpdated) {
               this.onHistoryEntryUpdated(entry);
             }
+
+            // Refresh dependent snapshots that reference this data-id
+            this.refreshDependentSnapshots(dataId);
           }
         } else if (status.status === 'error') {
           let entry: FlowHistoryEntry | null = null;
@@ -905,7 +936,8 @@ export class FlowEngineV2 {
             entry = this.sessionDocument.flowHistory.find(e => e.historySeq === targetSeq) || null;
           }
           if (!entry) {
-            entry = this.findLatestProcessingAIEntryForDataId(dataId);
+            try { console.log('[AI][ApplyDrop] No matching entry for correlation (error), dropping for dataId=%s', dataId); } catch {}
+            return;
           }
           if (entry && entry.status === 'processing') {
             console.log('[AI][Apply] Error for entry historySeq=%s dataId=%s error=%o', entry.historySeq, dataId, status.value);

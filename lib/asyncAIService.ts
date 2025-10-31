@@ -11,6 +11,7 @@ export interface AITask {
   dataWrite: string;
   outputType: 'text' | 'json';
   correlationHistorySeq: number; // Ties result to the specific history entry
+  sessionToken: string; // Ensures results are only applied to the active session
 }
 
 // Define the status of a variable
@@ -36,6 +37,7 @@ class AsyncAIService {
   private isProcessing = false;
   private variableSubscribers: Map<string, Set<VariableUpdateCallback>> = new Map();
   private variableStates: Map<string, VariableStatus> = new Map(); // Cache variable states
+  private currentSessionToken: string = Math.random().toString(36).slice(2);
 
   // Convex action for AI processing
   private processAIAction: AIActionType | null = null;
@@ -44,6 +46,18 @@ class AsyncAIService {
   public init(processAIAction: AIActionType) {
     
     this.processAIAction = processAIAction;
+  }
+
+  // Reset all internal state for a new session
+  public reset() {
+    try {
+      console.log('[AI][Reset] Clearing async AI service state');
+    } catch {}
+    this.queue = [];
+    this.isProcessing = false;
+    this.variableSubscribers.clear();
+    this.variableStates.clear();
+    this.currentSessionToken = Math.random().toString(36).slice(2);
   }
 
   // Subscribe to changes for a specific variable
@@ -96,7 +110,9 @@ class AsyncAIService {
 
       // Enqueue task with its own variables snapshot to avoid stale data issues
       const snapshot = { ...currentVariables };
-      this.queue.push({ task, variables: snapshot });
+      // Attach current session token to the task
+      const taskWithSession: AITask = { ...task, sessionToken: this.currentSessionToken };
+      this.queue.push({ task: taskWithSession, variables: snapshot });
       try {
         const inputPreview = snapshot[task.dataRead];
         const promptPreview = task.prompt.length > 240 ? task.prompt.slice(0, 240) + '...' : task.prompt;
@@ -155,6 +171,19 @@ class AsyncAIService {
         outputType: task.outputType,
         correlationHistorySeq: task.correlationHistorySeq,
       });
+
+      // Drop results from previous sessions
+      if (task.sessionToken !== this.currentSessionToken) {
+        try {
+          console.log('[AI][ResultDrop] Ignoring result for old session token task=%o', {
+            dataWrite: task.dataWrite,
+            correlationHistorySeq: task.correlationHistorySeq,
+          });
+        } catch {}
+        this.isProcessing = false;
+        this.processQueue();
+        return;
+      }
 
       try {
         console.log('[AI][Result] dataWrite=%s success=%s data=%o error=%o at=%s',

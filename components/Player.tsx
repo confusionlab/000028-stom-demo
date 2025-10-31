@@ -7,6 +7,7 @@ import { ScrollToPlugin } from "gsap/ScrollToPlugin";
 import { convertFromRaw } from 'draft-js';
 import { useParams, useRouter } from 'next/navigation';
 import { useMutation, useAction } from 'convex/react';
+import { useQuery } from 'convex/react';
 import { api } from '@/convex/_generated/api';
 import { TextBlock, HeadingBlock, TextInputBlock, CardStackBlock, SelectCardStackBlock, BackgroundBlock } from './blocks';
 import DebugModal from './DebugModal';
@@ -20,7 +21,6 @@ import { isBlockVisible } from '../lib/blockMetadata';
 import { asyncAIService, VariableStatus } from '../lib/asyncAIService';
 import { SessionDocument } from '../types/schemas';
 import { getVisibleBlocksFromHistory, historyEntryToDisplayBlock } from '../lib/playerRestoration';
-import { interpolateVariablesV2 } from '../lib/variableInterpolationV2';
 
 // Register GSAP plugins
 gsap.registerPlugin(SplitText, ScrollToPlugin);
@@ -87,6 +87,25 @@ export default function Player({ data }: PlayerProps) {
   const isLoadingRef = useRef(false);
   // Ensure we only auto-start once per mount/session to avoid duplicates
   const hasAutoStartedRef = useRef(false);
+  // Engine generation to ignore stale callbacks after session switch
+  const engineGenerationRef = useRef(0);
+
+  const resetSandbox = React.useCallback(() => {
+    try { console.log('[SANDBOX] Resetting local UI sandbox'); } catch {}
+    // Clear UI state
+    setDisplayedItems([] as any);
+    setVariables({});
+    setPages({});
+    // Clear refs
+    waitingForVarsRef.current = new Set();
+    contentWaitingVarsRef.current = new Set();
+    variableSubscriptionsRef.current.forEach((u) => u());
+    variableSubscriptionsRef.current.clear();
+    isLoadingRef.current = false;
+    hasAutoStartedRef.current = false;
+    // Bump generation so old callbacks no-op
+    engineGenerationRef.current += 1;
+  }, []);
   
   // Convex hooks
   const createSession = useMutation(api.sessions.create);
@@ -147,32 +166,44 @@ export default function Player({ data }: PlayerProps) {
     }
   }, []);
 
-  // Initialize V2 engine - reinitialize when session changes (sessionId or data.id)
+  // Determine if this is a Convex session id (heuristic)
+  const isConvexId = sessionId && sessionId.length > 20 && !sessionId.includes('.');
+  const serverSession = isConvexId ? useQuery(api.sessions.get as any, { id: sessionId as any }) : undefined;
+
+  // Initialize V2 engine - reinitialize when session changes (sessionId or data.id or server session updates)
   useEffect(() => {
-    // Reinitialize engine when session changes to prevent history leaks
-    // Use data prop directly to ensure we get fresh session data
+    // Reset async AI and local sandbox to start clean
+    asyncAIService.reset();
+    resetSandbox();
+
+    // Prefer fresh server session when available; fallback to passed-in data
+    const source = (serverSession as any) || data;
     const freshSessionData = {
-      ...data,
-      flowHistory: [...(data.flowHistory || [])],
-    };
+      ...source,
+      flowHistory: [...((source as any).flowHistory || [])],
+    } as SessionDocument;
     
     // Create a fresh engine instance for each session
     const engine = new FlowEngineV2(
       freshSessionData,
       (entry) => {
+        const gen = engineGenerationRef.current;
         // History entry added callback
         const updatedSession = engine.getSessionDocument();
+        if (gen !== engineGenerationRef.current) return;
         setSessionData(updatedSession);
         scheduleAutoSave(updatedSession);
       },
       (entry) => {
+        const gen = engineGenerationRef.current;
         // History entry updated callback
         const updatedSession = engine.getSessionDocument();
+        if (gen !== engineGenerationRef.current) return;
         setSessionData(updatedSession);
         // Update variables state when entry is updated (e.g., when input is completed)
         const extractedVars = extractVariablesFromHistory(updatedSession);
         setVariables(extractedVars);
-
+ 
         // Freeze the just-updated block in the displayed list to use its historical snapshot
         try {
           // Find the blockDef by key from the updated flowMap
@@ -216,7 +247,7 @@ export default function Player({ data }: PlayerProps) {
           }
         } catch (e) {
         }
-
+ 
         scheduleAutoSave(updatedSession);
       },
       processWithAIAction
@@ -224,31 +255,13 @@ export default function Player({ data }: PlayerProps) {
     
     flowEngineRef.current = engine;
     setSessionData(freshSessionData);
-  
-  // Auto-start execution for new sessions (no active/pending history)
-  try {
-    const hasInProgress = (freshSessionData.flowHistory || []).some(e => e.status === 'active' || e.status === 'pending');
-    if (!hasInProgress && !hasAutoStartedRef.current) {
-      hasAutoStartedRef.current = true;
-      // Defer to next tick to ensure hooks/state are settled
-      setTimeout(() => {
-        if (flowEngineRef.current) {
-          // Begin advancing until first visible block is reached
-          // Use the same loader the rest of the app uses
-          // eslint-disable-next-line @typescript-eslint/no-floating-promises
-          (async () => {
-            await loadNextBlocks();
-          })();
-        }
-      }, 0);
-    }
-  } catch {}
-    
-    // Cleanup: reset engine when session changes
+    // Auto-start execution for new sessions (no active/pending history)
+
+    // Engine will be replaced on next session change
     return () => {
       // Engine will be replaced on next session change
     };
-  }, [sessionId, data.id, processWithAIAction]); // Reinitialize when session identity changes
+  }, [sessionId, data.id, processWithAIAction, isConvexId, serverSession?.historySeq]);
   
   // Convex session ID tracking (no manual save button needed - auto-save handles it)
   const [convexSessionId, setConvexSessionId] = useState<string | null>(null);
@@ -1464,18 +1477,13 @@ export default function Player({ data }: PlayerProps) {
     
     switch (item.type) {
       case "text": {
-        // Prefer live interpolation using latest flowHistory; fallback to renderedContent
-        const rawContent = (item.content !== undefined && item.content !== null)
-          ? item.content
-          : (item as any).renderedContent;
+        // For historical blocks, use renderedContent from displaySnapshot
+        // For current blocks, use content or read from variables
+        const textContent = isHistorical && (item as any).renderedContent !== undefined
+          ? (item as any).renderedContent
+          : item.content;
         const textDataIdRead = (item as any)['data-id-read'];
-        const legacyValues = Object.fromEntries(Object.entries(variables || {}).map(([k, s]) => [k, (s as any)?.value]));
-        const resolvedContent = interpolateVariablesV2(String(rawContent || ''), {
-          flowHistory: sessionData.flowHistory,
-          variables: legacyValues,
-          currentBlockKey: (item as any).key,
-        });
-        return <TextBlock content={resolvedContent} data={textDataIdRead} textColor={textColor} />;
+        return <TextBlock content={textContent} data={isHistorical ? undefined : textDataIdRead} variables={isHistorical ? undefined : variables} textColor={textColor} />;
       }
       case "heading":
         return <HeadingBlock topText={item.topText!} mainText={item.mainText!} variables={variables} textColor={textColor} />;
