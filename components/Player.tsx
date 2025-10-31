@@ -1487,8 +1487,8 @@ export default function Player({ data }: PlayerProps) {
                 setIsWaitingForInput(false);
                 isLoadingRef.current = false; // Ensure clean state
                 
-                // Continue flow - await to ensure it completes
-                await loadNextBlocks();
+                // Continue flow to the next visible block immediately after submit
+                await advanceOneVisible();
               }
             }}
           />
