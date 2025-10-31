@@ -1737,13 +1737,6 @@ export default function Player({ data }: PlayerProps) {
             currentNode: engineInternalState?.currentNodeKey || sessionDoc?.flowMap.start,
             currentNodeBlockIndex: engineInternalState?.currentBlockIndex,
             callStack: engineInternalState?.callStack || [],
-            loopStates: Object.fromEntries(
-              Object.entries(engineInternalState?.loopStates || {}).map(([key, value]) => [
-                key,
-                { iterations: value.iterations, targetNode: value.targetNodeKey }
-              ])
-            ) || {},
-            variables: engineInternalState?.variables || {},
             waitingOn,
             nodes: sessionDoc?.flowMap.nodes || {},
             startNode: sessionDoc?.flowMap.start,

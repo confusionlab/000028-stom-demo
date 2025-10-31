@@ -84,22 +84,7 @@ export default function EngineStatusModal({ isOpen, onClose, status }: EngineSta
                     ))}
                   </div>
                 </div>
-                <div>
-                  <span className="text-gray-500 dark:text-gray-400">Loop states:</span>
-                  <div className="mt-1 space-y-1">
-                    {status.loopStates && Object.keys(status.loopStates).length > 0 ? (
-                      Object.entries(status.loopStates).map(([nodeId, st]) => (
-                        <div key={nodeId} className="text-xs md:text-sm">
-                          <span className="font-medium">{nodeId}</span>
-                          <span className="text-gray-500 dark:text-gray-400"> — iterations:</span> {st.iterations}
-                          <span className="text-gray-500 dark:text-gray-400">, target:</span> {st.targetNode}
-                        </div>
-                      ))
-                    ) : (
-                      <span className="text-gray-400">(none)</span>
-                    )}
-                  </div>
-                </div>
+                {/* Loop states removed in V2 */}
                 <div>
                   <span className="text-gray-500 dark:text-gray-400">Waiting on variables:</span>
                   <div className="mt-1 flex flex-wrap gap-1">
@@ -119,7 +104,7 @@ export default function EngineStatusModal({ isOpen, onClose, status }: EngineSta
               <div className="text-xs text-gray-600 dark:text-gray-300 mb-2">
                 Runtime values from flow-history (arrays per data-id)
               </div>
-              <div className="max-h-64 overflow-auto text-sm space-y-2">
+              <div className="max-h-[56vh] overflow-auto text-sm space-y-2">
                 {dataIds.length > 0 ? (
                   dataIds.map((dataId) => {
                     const values = getAllData(dataCache, dataId);
@@ -155,6 +140,12 @@ export default function EngineStatusModal({ isOpen, onClose, status }: EngineSta
                             First [0]: {formatValue(values[0])}
                           </div>
                         )}
+                        <div className="mt-2">
+                          <div className="text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1">All values</div>
+                          <pre className="text-[11px] bg-gray-100 dark:bg-gray-900 p-2 rounded border border-gray-200 dark:border-gray-800 overflow-auto max-h-40">
+                            {(() => { try { return JSON.stringify(values, null, 2); } catch { return String(values); } })()}
+                          </pre>
+                        </div>
                       </div>
                     );
                   })
