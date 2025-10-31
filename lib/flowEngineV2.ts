@@ -776,8 +776,7 @@ export class FlowEngineV2 {
       temperature: block.type === 'ai-branch' ? 0.3 : 0.7, // Lower for classification
     };
     
-    // Append entry with "processing" status
-    this.appendHistoryEntry(historyEntry);
+    // Entry already appended in handleAIBlock, don't append again
     
     // Subscribe to variable updates (via asyncAIService - still uses VariableStatus internally)
     if (!this.aiSubscriptions.has(dataId)) {
