@@ -17,7 +17,6 @@ export class OpenAIService {
     // OpenRouter AI SDK handles API key configuration automatically
     // The API key should be set as OPENROUTER_API_KEY environment variable
     if (!process.env.OPENROUTER_API_KEY) {
-      console.warn('OpenRouter API key not found. AI processing will be disabled.');
     }
   }
 
@@ -63,7 +62,6 @@ export class OpenAIService {
         };
       }
     } catch (error) {
-      console.error('OpenRouter processing error:', error);
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Unknown error occurred'

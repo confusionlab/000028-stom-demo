@@ -173,7 +173,7 @@ function generateFlowHash(nodes: Record<string, NodeDef>, start: string): string
  * Migrate a template file
  */
 function migrateTemplateFile(filePath: string) {
-  console.log(`Migrating ${filePath}...`);
+  
   
   const content = readFileSync(filePath, 'utf-8');
   const data = JSON.parse(content);
@@ -183,11 +183,11 @@ function migrateTemplateFile(filePath: string) {
     // Check if transitions are already updated (have node keys)
     const firstNode = Object.values(data.flowMap.nodes)[0] as any;
     if (firstNode?.next?.target?.startsWith('node-')) {
-      console.log(`⏭️  ${filePath} is already V2 with updated transitions, skipping...`);
+      
       return;
     }
     // If V2 but transitions not updated, re-migrate
-    console.log(`⚠️  ${filePath} is V2 but transitions need updating, re-migrating...`);
+    
     // Extract V1 format from V2
     const v1Data: SessionData = {
       startNode: data.flowMap.start,
@@ -219,7 +219,7 @@ function migrateTemplateFile(filePath: string) {
       editor: data.editor,
     };
     writeFileSync(filePath, JSON.stringify(output, null, 2) + '\n', 'utf-8');
-    console.log(`✅ Updated ${filePath} transitions`);
+    
     return;
   }
   
@@ -242,7 +242,7 @@ function migrateTemplateFile(filePath: string) {
   
   // Write back
   writeFileSync(filePath, JSON.stringify(output, null, 2) + '\n', 'utf-8');
-  console.log(`✅ Migrated ${filePath} to V2 format`);
+  
 }
 
 // Run migration
@@ -253,8 +253,8 @@ const demoPath = join(templatesDir, 'demo-features-editor.json');
 try {
   migrateTemplateFile(morningPath);
   migrateTemplateFile(demoPath);
-  console.log('\n🎉 All templates migrated successfully!');
+  
 } catch (error) {
-  console.error('Error migrating templates:', error);
+  
   process.exit(1);
 }

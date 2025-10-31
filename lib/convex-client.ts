@@ -28,12 +28,12 @@ export function initConvexModules() {
           api: api.api,
           Id: dataModel.Id,
         };
-        console.log('Convex modules loaded successfully');
+        
       } else {
-        console.warn('Convex modules loaded but missing api or Id');
+        
       }
     } catch (requireError) {
-      console.warn('Could not load Convex modules:', requireError);
+      
     }
   }
   

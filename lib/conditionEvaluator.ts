@@ -46,7 +46,6 @@ export function evaluateCondition(
     const node = parseCondition(interpolated);
     return evaluateConditionNode(node);
   } catch (error) {
-    console.error('Condition evaluation error:', error, 'for condition:', condition);
     return false;
   }
 }

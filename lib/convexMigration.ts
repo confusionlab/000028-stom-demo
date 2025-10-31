@@ -22,7 +22,7 @@ export async function migrateSessionToV2(
   
   // Skip if already V2
   if (session.version === 2) {
-    console.log(`Session ${sessionId} is already V2`);
+    
     return;
   }
   
@@ -46,7 +46,7 @@ export async function migrateSessionToV2(
     // They can be removed later once all clients are updated
   });
   
-  console.log(`Migrated session ${sessionId} from V1 to V2`);
+  
 }
 
 /**
@@ -66,7 +66,7 @@ export async function migrateAllSessionsToV2(ctx: any): Promise<{ migrated: numb
         migrated++;
       }
     } catch (error) {
-      console.error(`Error migrating session ${session._id}:`, error);
+      
       errors++;
     }
   }

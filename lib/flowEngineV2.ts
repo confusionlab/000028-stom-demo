@@ -826,6 +826,7 @@ export class FlowEngineV2 {
     historyEntry.aiMetadata = {
       model: 'gpt-4', // TODO: Get from config
       temperature: block.type === 'ai-branch' ? 0.3 : 0.7, // Lower for classification
+      actualPrompt: prompt, // Store the actual interpolated prompt that was sent to AI
     };
     
     // Entry already appended in handleAIBlock, don't append again

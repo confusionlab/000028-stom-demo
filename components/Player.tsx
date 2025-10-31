@@ -170,7 +170,6 @@ export default function Player({ data }: PlayerProps) {
         setSessionData(updatedSession);
         // Update variables state when entry is updated (e.g., when input is completed)
         const extractedVars = extractVariablesFromHistory(updatedSession);
-        console.log('[Player] onHistoryEntryUpdated callback - extracted variables:', extractedVars);
         setVariables(extractedVars);
 
         // Freeze the just-updated block in the displayed list to use its historical snapshot
@@ -185,12 +184,6 @@ export default function Player({ data }: PlayerProps) {
             const snapshotBlock = historyEntryToDisplayBlock(entry as any, blockDef, true);
             setDisplayedItems(prev => {
               const before = prev.find((it: any) => it.key === entry.blockKey);
-              console.log('[Player] Freezing block with snapshot', {
-                blockKey: entry.blockKey,
-                beforeIsHistorical: before ? (before as any)._isHistorical : undefined,
-                beforePreview: before && (before as any).renderedContent ? String((before as any).renderedContent).slice(0, 120) : undefined,
-                snapshotPreview: (snapshotBlock as any).renderedContent ? String((snapshotBlock as any).renderedContent).slice(0, 120) : (snapshotBlock as any).response,
-              });
               if (!before) {
                 // If this block isn't currently in displayedItems (race/advance), append it so it doesn't disappear
                 return [...prev, snapshotBlock as any];
@@ -199,7 +192,6 @@ export default function Player({ data }: PlayerProps) {
             });
           }
         } catch (e) {
-          console.warn('[Player] Failed to freeze historical block', e);
         }
 
         scheduleAutoSave(updatedSession);
@@ -325,7 +317,7 @@ export default function Player({ data }: PlayerProps) {
         } catch (updateError: any) {
           // If update fails because session doesn't exist, create a new one
           if (updateError?.message?.includes('nonexistent')) {
-            console.warn('Session not found, creating new one:', updateError);
+            
             // Clear the invalid ID and create new session
             setConvexSessionId(null);
             convexSessionIdRef.current = null;
@@ -371,7 +363,6 @@ export default function Player({ data }: PlayerProps) {
         }
       }
     } catch (error) {
-      console.error('Error auto-saving session:', error);
       // Reset flag on error
       isCreatingSessionRef.current = false;
       setIsCreatingSession(false);
@@ -469,14 +460,9 @@ export default function Player({ data }: PlayerProps) {
 
   // Load next block from flow engine (one at a time)
   const loadNextBlocks = React.useCallback(async () => {
-    console.log('[loadNextBlocks] Called', {
-      hasEngine: !!flowEngineRef.current,
-      isLoading: isLoadingRef.current,
-      stack: new Error().stack?.split('\n').slice(1, 4).map(l => l.trim()).join(' -> ')
-    });
+    
     
     if (!flowEngineRef.current || isLoadingRef.current) {
-      console.log('[loadNextBlocks] Early return - no engine or already loading');
       return;
     }
     
@@ -499,13 +485,6 @@ export default function Player({ data }: PlayerProps) {
       const result = await flowEngineRef.current.executeCurrentBlock();
       const convertedResult = convertV2Result(result, sessionData.flowMap);
       
-      console.log('[loadNextBlocks] Got result', {
-        blocksCount: convertedResult.blocks.length,
-        blockType: convertedResult.blocks[0]?.type,
-        needsInput: convertedResult.needsInput,
-        nextNode: convertedResult.nextNode
-      });
-      
       if (convertedResult.waiting) {
         // Record variables we're waiting on and stop until they resolve
         waitingForVarsRef.current = new Set(convertedResult.waitingOn || []);
@@ -516,10 +495,7 @@ export default function Player({ data }: PlayerProps) {
       if (convertedResult.blocks.length > 0) {
         const block = convertedResult.blocks[0]; // Always single block now
         
-        console.log('[loadNextBlocks] Adding block to displayedItems', {
-          type: block.type,
-          content: block.type === 'text' ? (block.content)?.substring(0, 50) : 'N/A'
-        });
+        
         
         // Add blocks that affect the rendered experience (visible content or background markers)
         const shouldDisplayBlock = isBlockVisible(block) || block.type === 'background';
@@ -529,13 +505,10 @@ export default function Player({ data }: PlayerProps) {
           }
           // Update displayed items with single block
           setDisplayedItems(prev => {
-            console.log('[loadNextBlocks] setDisplayedItems - current length:', prev.length, 'adding:', block.type);
             const newItems = [...prev, block];
-            console.log('[loadNextBlocks] setDisplayedItems - new length:', newItems.length);
             return newItems;
           });
         } else {
-          console.log('[loadNextBlocks] Skipping invisible non-display block:', block.type);
         }
         
         // Update variables from engine
@@ -614,7 +587,6 @@ export default function Player({ data }: PlayerProps) {
               }
               setDisplayedItems(prev => [...prev, block]);
             } else {
-              console.log('[loadNextBlocks] Skipping invisible non-display block during node transition:', block.type);
             }
             
             const sessionDoc = flowEngineRef.current.getSessionDocument();
@@ -650,7 +622,7 @@ export default function Player({ data }: PlayerProps) {
           return;
         } else if (convertedResult.nextNode === null) {
           // Flow ended
-          console.log('Flow completed');
+          
           finalize();
           return;
         }
@@ -658,7 +630,6 @@ export default function Player({ data }: PlayerProps) {
       
       finalize();
     } catch (error) {
-      console.error('Flow execution error:', error);
       isLoadingRef.current = false;
     }
   }, [lockDimming]);
@@ -727,7 +698,6 @@ export default function Player({ data }: PlayerProps) {
         }
       }
     } catch (e) {
-      console.error('advanceOneVisible error:', e);
     } finally {
       isLoadingRef.current = false;
     }
@@ -741,13 +711,9 @@ export default function Player({ data }: PlayerProps) {
   
   // Initialize engine on mount and restore displayed blocks if resuming
   useEffect(() => {
-    console.log('[Init useEffect] Running', {
-      hasEngine: !!flowEngineRef.current,
-      hasInitialized: hasInitializedRef.current
-    });
     
     if (!flowEngineRef.current && !hasInitializedRef.current) {
-      console.log('[Init useEffect] Initializing engine');
+      
       hasInitializedRef.current = true;
       
       // Initialize V2 engine
@@ -858,7 +824,7 @@ export default function Player({ data }: PlayerProps) {
         // New session, start from beginning (guard to avoid duplicate startups)
         if (!hasAutoStartedRef.current) {
           hasAutoStartedRef.current = true;
-          console.log('[Init useEffect] New session - calling loadNextBlocks');
+          
           // Defer to next tick to ensure engine ref is set
           setTimeout(() => {
             // eslint-disable-next-line @typescript-eslint/no-floating-promises
@@ -885,9 +851,7 @@ export default function Player({ data }: PlayerProps) {
     // Subscribe to newly seen keys
     currentKeys.forEach((variableName) => {
       if (!variableSubscriptionsRef.current.has(variableName)) {
-        console.log('[Player] Setting up subscription for', variableName);
         const unsubscribe = asyncAIService.subscribeToVariable(variableName, (status) => {
-          console.log('[Player] Received variable update for', variableName, ':', status);
           setVariables((prev) => {
             const prevStatus = prev[variableName];
             // Avoid unnecessary state updates
@@ -896,10 +860,8 @@ export default function Player({ data }: PlayerProps) {
               prevStatus.status === status.status &&
               prevStatus.value === status.value
             ) {
-              console.log('[Player] Skipping update for', variableName, '- no change');
               return prev;
             }
-            console.log('[Player] Updating variable', variableName, 'from', prevStatus, 'to', status);
             return {
               ...prev,
               [variableName]: status,
@@ -1019,7 +981,8 @@ export default function Player({ data }: PlayerProps) {
         if (sessionDoc) {
           const aiEntries = (sessionDoc.flowHistory || []).filter(e => e.type === 'ai-process' || e.type === 'ai-branch');
           const formatted = aiEntries.map((e, idx) => {
-            const prompt = (e.displaySnapshot as any)?.prompt || '';
+            // Use actualPrompt from aiMetadata (the real prompt sent to AI), fallback to displaySnapshot
+            const prompt = (e.aiMetadata as any)?.actualPrompt || (e.displaySnapshot as any)?.prompt || '';
             const response = (e.displaySnapshot as any)?.response;
             let responseFormatted: any = response;
             // Pretty-format JSON responses when possible
@@ -1056,15 +1019,12 @@ export default function Player({ data }: PlayerProps) {
             const lastItem = displayedItems[displayedItems.length - 1];
             
             if (lastItem?.type === "text-input") {
-              console.log('[Player] Text-input completed, processing data:', currentInput);
               // Process the input data based on format
               const processedData = processBulletPointsData(currentInput, lastItem.dataFormat);
-              console.log('[Player] Processed data:', processedData);
+              
               
                 // Save to flow engine
                 if (flowEngineRef.current) {
-                  console.log('[Player] FlowEngine instance:', flowEngineRef.current);
-                  console.log('[Player] Completing input block with data:', processedData);
                   
                   try {
                     // Complete input block using V2 API
@@ -1073,36 +1033,22 @@ export default function Player({ data }: PlayerProps) {
                       .filter(e => e.status === 'active' || e.status === 'pending')
                       .sort((a, b) => b.historySeq - a.historySeq)[0];
                     
-                    console.log('[Player] Finding in_progress entry for input completion:', {
-                      lastEntry: lastEntry ? {
-                        blockKey: lastEntry.blockKey,
-                        type: lastEntry.type,
-                        historySeq: lastEntry.historySeq,
-                      } : null,
-                      allInProgressEntries: sessionDoc.flowHistory
-                        .filter(e => e.status === 'active' || e.status === 'pending')
-                        .map(e => ({ blockKey: e.blockKey, type: e.type, historySeq: e.historySeq })),
-                    });
+                    
                     
                     if (lastEntry) {
                       await flowEngineRef.current.completeInputBlock(lastEntry.blockKey, processedData);
                     } else {
-                      console.warn('[Player] No in_progress entry found for input completion');
+                      
                     }
-                    console.log('[Player] Input completed successfully');
+                    
                   } catch (error) {
-                    console.error('[Player] Error completing input:', error);
+                    
                   }
                   
                   // Update variables state immediately after setting
                   const sessionDoc = flowEngineRef.current.getSessionDocument();
                   const extractedVars = extractVariablesFromHistory(sessionDoc);
-                  console.log('[Player] After completeInputBlock - extracted variables:', extractedVars);
-                  console.log('[Player] FlowHistory entries:', sessionDoc.flowHistory.map(e => ({
-                    blockKey: e.blockKey,
-                    status: e.status,
-                    dataItems: e.data?.map(d => ({ 'data-id': (d as any)['data-id'] || (d as any).name, value: d.value }))
-                  })));
+                  
                   
                   // IMPORTANT: Update variables BEFORE clearing input state
                   // This ensures the component has the variable data when it re-renders
@@ -1115,7 +1061,7 @@ export default function Player({ data }: PlayerProps) {
                     setIsWaitingForInput(false);
                     setCurrentInput("");
                     
-                    console.log('[Player] About to advance to next visible block');
+                    
                     // Advance in one atomic run to the next visible block after input submit
                     isLoadingRef.current = false; // ensure clean state for the next call
                     advanceOneVisible();
@@ -1199,10 +1145,6 @@ export default function Player({ data }: PlayerProps) {
   
 
   useEffect(() => {
-    console.log('[Animation useEffect] displayedItems changed', {
-      count: displayedItems.length,
-      types: displayedItems.map(b => b.type)
-    });
     
     if (displayedItems.length > 0) {
       // Find the latest visible block
@@ -1272,7 +1214,6 @@ export default function Player({ data }: PlayerProps) {
           // Debug: log why we're waiting
           try {
             const depStates = pendingDeps.map(name => ({ name, status: variables[name]?.status, valuePreview: typeof variables[name]?.value === 'string' ? variables[name]?.value?.slice(0, 60) : typeof variables[name]?.value }));
-            console.log('[Player] Pending deps for latest block:', depStates);
           } catch {}
           // Hide content until variables are ready and remember to resume (UI-only, do not auto-advance)
           contentWaitingVarsRef.current = new Set(pendingDeps);
@@ -1496,17 +1437,6 @@ export default function Player({ data }: PlayerProps) {
     // Current blocks added during execution don't have this flag
     const isHistorical = !!(item as any)._isHistorical;
     if (process.env.NODE_ENV !== 'production') {
-      console.log('[Player:renderBlock]', {
-        index,
-        type: (item as any).type,
-        key: (item as any).key,
-        isActive,
-        isHistorical,
-        hasRenderedContent: !!(item as any).renderedContent,
-        hasResponse: !!(item as any).response,
-        'data-id': (item as any)['data-id'],
-        'data-id-read': (item as any)['data-id-read'],
-      });
     }
     
     switch (item.type) {

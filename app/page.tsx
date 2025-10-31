@@ -35,7 +35,6 @@ export default function Home() {
         }));
         setTemplates(loadedTemplates);
       } catch (error) {
-        console.error("Error loading templates:", error);
       } finally {
         setLoadingTemplates(false);
       }

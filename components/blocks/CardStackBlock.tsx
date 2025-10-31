@@ -161,8 +161,6 @@ export default function CardStackBlock({ data, cards: directCards, variables, to
       const canScrollLeft = scrollLeft > 1; // Use 1px threshold instead of 0
       const canScrollRight = scrollLeft < scrollWidth - clientWidth - 1; // Use 1px threshold
       
-      console.log('Scroll state:', { scrollLeft, scrollWidth, clientWidth, canScrollLeft, canScrollRight });
-      
       setScrollState({
         canScrollLeft,
         canScrollRight

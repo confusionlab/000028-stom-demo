@@ -71,7 +71,6 @@ export const processText = action({
         };
       }
     } catch (error) {
-      console.error('OpenRouter processing error:', error);
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Unknown error occurred'

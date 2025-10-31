@@ -621,6 +621,7 @@ export const flowHistoryEntrySchemaV2 = z.object({
     seed: z.union([z.number(), z.null()]).optional(),
     tokensUsed: z.number().optional(),
     responseId: z.string().optional(),
+    actualPrompt: z.string().optional().describe('The actual interpolated prompt that was sent to AI'),
     toolCalls: z.array(z.object({
       name: z.string(),
       arguments: z.unknown(),

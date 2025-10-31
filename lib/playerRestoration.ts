@@ -22,7 +22,6 @@ export function restoreBlocksFromHistory(
     // Find block definition from flowMap
     const block = findBlockByKey(entry.blockKey, flowMap);
     if (!block) {
-      console.warn(`Block not found for key: ${entry.blockKey}`);
       continue;
     }
     

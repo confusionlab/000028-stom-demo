@@ -502,7 +502,7 @@ export default function EditorPage() {
       setSessionData(validated);
     } catch (err: any) {
       setError(err.message || "Failed to load session");
-      console.error(err);
+      
     }
   }, []);
 
@@ -547,7 +547,6 @@ export default function EditorPage() {
         }));
         setTemplates(mapped);
       } catch (e) {
-        console.error(e);
       } finally {
         setLoadingTemplates(false);
       }

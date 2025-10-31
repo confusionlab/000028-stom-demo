@@ -16,7 +16,6 @@ export default function FlowHistoryModal({ isOpen, onClose, flowHistory }: FlowH
     if (isOpen) {
       // Force refresh by creating a new array reference
       setDisplayHistory([...flowHistory]); // Create a new array to ensure React detects changes
-      console.log('[FlowHistoryModal] Updated history:', flowHistory.length, 'entries');
     }
   }, [isOpen, flowHistory.length]); // Use length as dependency to trigger on new entries
 

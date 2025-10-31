@@ -136,12 +136,10 @@ export class FlowEngine {
    * Set variable as ready
    */
   setVariableReady(key: string, value: any): void {
-    console.log('[FlowEngine] setVariableReady called:', key, '=', value);
     this.state.variables[key] = {
       value,
       status: 'ready',
     };
-    console.log('[FlowEngine] Variable ready set, full state:', Object.keys(this.state.variables));
   }
 
   /**
@@ -169,24 +167,20 @@ export class FlowEngine {
    * Set variable (backward compatibility)
    */
   setVariable(key: string, value: any): void {
-    console.log('[FlowEngine] setVariable called:', key, '=', value);
     this.setVariableReady(key, value);
-    console.log('[FlowEngine] Variable set, current state:', this.state.variables[key]);
   }
 
   /**
    * Execute current node and get next block to display (returns one block at a time)
    */
   async executeCurrentNode(): Promise<ExecutionResult> {
-    console.log('[FlowEngine] executeCurrentNode called, currentNode:', this.state.currentNode, 'blockIndex:', this.currentNodeBlockIndex);
     const node = this.session.nodes[this.state.currentNode];
     
     if (!node) {
       throw new Error(`Node not found: ${this.state.currentNode}`);
     }
 
-    console.log('[FlowEngine] Node found, blocks count:', node.blocks.length);
-    console.log('[FlowEngine] Current variables before execution:', Object.keys(this.state.variables));
+    
 
     // Check if we've processed all blocks in this node
     if (this.currentNodeBlockIndex >= node.blocks.length) {
@@ -194,9 +188,7 @@ export class FlowEngine {
       // If transition references pending variables, wait
       const transitionDeps = this.getTransitionDependencies(node.next);
       const pendingDeps = transitionDeps.filter((v) => this.state.variables[v]?.status === 'pending');
-      console.log('[FlowEngine] Transition deps:', transitionDeps, 'pending:', pendingDeps);
       if (pendingDeps.length > 0) {
-        console.log('[FlowEngine] Waiting for transition variables:', pendingDeps);
         return { blocks: [], nextNode: this.state.currentNode, needsInput: false, waiting: true, waitingOn: pendingDeps };
       }
       const nextNode = this.evaluateTransition(node.next);
@@ -218,7 +210,6 @@ export class FlowEngine {
 
     // Get current block
     const block = node.blocks[this.currentNodeBlockIndex];
-    console.log('[FlowEngine] Processing block:', block.type, 'at index:', this.currentNodeBlockIndex);
     
     // Process non-blocking operations (page blocks)
     if (block.type === 'page') {
@@ -229,7 +220,6 @@ export class FlowEngine {
     // The UI will show loading state if variable isn't ready
     const blockMeta = getBlockMetadata(block);
     if (blockMeta.isAIProcessing) {
-      console.log('[FlowEngine] Block is AI processing, calling processAIBlock');
       // Start AI processing but don't await - let it run in background
       try {
         // Ensure inputs for AI are ready; otherwise wait
@@ -239,7 +229,6 @@ export class FlowEngine {
         }
         this.processAIBlock(block);
       } catch (err) {
-        console.error('[FlowEngine] AI processing error:', err);
       }
     }
 
@@ -282,7 +271,6 @@ export class FlowEngine {
    * Advance block index after input is submitted
    */
   advanceBlockIndex(): void {
-    console.log('[FlowEngine] advanceBlockIndex called, current:', this.currentNodeBlockIndex, '->', this.currentNodeBlockIndex + 1);
     // Increment index to move past the input block
     this.currentNodeBlockIndex++;
   }
@@ -472,15 +460,11 @@ export class FlowEngine {
    */
   private processAIBlock(block: Block): void {
     if (block.type === 'ai-process') {
-      console.log('[FlowEngine] Processing AI block, looking for variable:', block.dataRead);
-      console.log('[FlowEngine] Current variables:', Object.keys(this.state.variables));
       
       // Read input data
       const inputDataStatus = this.state.variables[block.dataRead];
-      console.log('[FlowEngine] Variable status for', block.dataRead, ':', inputDataStatus);
       
       if (!inputDataStatus || inputDataStatus.status !== 'ready') {
-        console.warn(`Variable ${block.dataRead} not found or not ready for AI processing`);
         return;
       }
 
@@ -509,9 +493,8 @@ export class FlowEngine {
         outputType: block.outputType || 'text',
       }, this.convertToLegacyVariables(this.state.variables)).then(() => {
         // AI completed - variable will be updated by asyncAIService
-        console.log(`AI processing completed for ${block.dataWrite}`);
+        
       }).catch((error) => {
-        console.error(`AI processing failed for ${block.dataWrite}:`, error);
         this.setVariableError(block.dataWrite, error.message || 'AI processing failed');
       });
 
@@ -519,7 +502,6 @@ export class FlowEngine {
       // Read input data
       const inputDataStatus = this.state.variables[block.dataRead];
       if (!inputDataStatus || inputDataStatus.status !== 'ready') {
-        console.warn(`Variable ${block.dataRead} not found or not ready for AI branching`);
         return;
       }
 
@@ -552,9 +534,8 @@ export class FlowEngine {
         outputType: 'text',
       }, this.convertToLegacyVariables(this.state.variables)).then(() => {
         // AI completed - variable will be updated by asyncAIService
-        console.log(`AI branching completed for ${block.dataWrite}`);
+        
       }).catch((error) => {
-        console.error(`AI branching failed for ${block.dataWrite}:`, error);
         this.setVariableError(block.dataWrite, error.message || 'AI branching failed');
       });
     }

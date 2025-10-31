@@ -44,14 +44,7 @@ export default function TextInputBlock({
     const status: VariableStatus | undefined = variables ? (variables as Record<string, VariableStatus>)[data] : undefined;
     const saved = status?.status === 'ready' ? status.value : undefined;
 
-    console.log('[TextInputBlock] renderValue:', {
-      data,
-      hasVariables: !!variables,
-      status,
-      saved,
-      value,
-      variableKeys: variables ? Object.keys(variables) : [],
-    });
+    
 
     if (status && status.status === 'pending') {
       return (
