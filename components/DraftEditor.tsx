@@ -177,6 +177,15 @@ export default function DraftEditor({ value, onChange, placeholder, inputType, s
     }
   };
 
+  // Intercept Return inside Draft.js to prevent newline on Command/Ctrl+Enter
+  const handleReturn = (e: any, _state: any) => {
+    if (e && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+      // Do not preventDefault or stopPropagation here so the window handler can submit
+      return 'handled'; // Tell Draft.js not to insert a newline
+    }
+    return 'not-handled';
+  };
+
   const textColorValue = textColor === 'white' ? '#ffffff' : '#1f2937';
   const placeholderColorValue = textColor === 'white' ? 'rgba(255, 255, 255, 0.5)' : 'rgba(156, 163, 175, 0.8)';
 
@@ -205,6 +214,7 @@ export default function DraftEditor({ value, onChange, placeholder, inputType, s
         ref={editorRef}
         editorState={editorState}
         onChange={handleChange}
+        handleReturn={handleReturn}
         handleKeyCommand={handleKeyCommand}
         handleBeforeInput={handleBeforeInput}
         blockStyleFn={blockStyleFn}
