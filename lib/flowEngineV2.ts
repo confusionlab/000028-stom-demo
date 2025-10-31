@@ -770,6 +770,23 @@ export class FlowEngineV2 {
   }
   
   /**
+   * Find the latest processing AI entry that writes to the given data-id
+   */
+  private findLatestProcessingAIEntryForDataId(dataId: string): FlowHistoryEntry | null {
+    for (let i = this.sessionDocument.flowHistory.length - 1; i >= 0; i--) {
+      const entry = this.sessionDocument.flowHistory[i];
+      if (entry.status !== 'processing') continue;
+      // Look up block definition to see what data-id it writes
+      const blockDef = this.findBlockByKey(entry.blockKey) as any;
+      if (!blockDef) continue;
+      if ((blockDef.type === 'ai-process' || blockDef.type === 'ai-branch') && blockDef['data-id'] === dataId) {
+        return entry;
+      }
+    }
+    return null;
+  }
+  
+  /**
    * Queue AI request per Ultimate-Structure.md
    */
   private async queueAIRequest(block: BlockDef, historyEntry: FlowHistoryEntry, dataId: string): Promise<void> {
@@ -817,8 +834,8 @@ export class FlowEngineV2 {
     if (!this.aiSubscriptions.has(dataId)) {
       const unsubscribe = asyncAIService.subscribeToVariable(dataId, (status) => {
         if (status.status === 'ready') {
-          // Write to data-id in block-instance-id
-          const entry = this.findHistoryEntryByInstanceId(historyEntry.instanceId);
+          // Find the most recent processing AI entry that writes to this data-id
+          const entry = this.findLatestProcessingAIEntryForDataId(dataId) || this.findHistoryEntryByInstanceId(historyEntry.instanceId);
           if (entry) {
             entry.status = 'complete';
             entry.endedAt = new Date().toISOString();
@@ -842,7 +859,7 @@ export class FlowEngineV2 {
             }
           }
         } else if (status.status === 'error') {
-          const entry = this.findHistoryEntryByInstanceId(historyEntry.instanceId);
+          const entry = this.findLatestProcessingAIEntryForDataId(dataId) || this.findHistoryEntryByInstanceId(historyEntry.instanceId);
           if (entry) {
             entry.status = 'error';
             entry.endedAt = new Date().toISOString();
