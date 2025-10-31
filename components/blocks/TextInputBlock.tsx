@@ -97,33 +97,65 @@ export default function TextInputBlock({
     }
 
     // Fallback to value prop if no variable yet (for backward compatibility during transition)
-    if (value && value.trim() !== '') {
-      try {
-        const rawContent = JSON.parse(value);
-        const contentState = convertFromRaw(rawContent);
-        const plainText = contentState.getPlainText();
-        
-        if (inputType === "bullet-points") {
-          const lines = plainText.split('\n').filter((line: string) => line.trim() !== '');
+    // Value prop may be string (Draft.js JSON or plain text) or already an array/object (from displaySnapshot.response)
+    if (value !== undefined && value !== null) {
+      // If value is already an array/object (from displaySnapshot.response), render it directly
+      if (Array.isArray(value)) {
+        if (value.length > 0 && typeof value[0] === 'object' && (value[0] as any).key !== undefined) {
           return (
             <ul className="bullet-list-item">
-              {lines.map((line: string, index: number) => (
-                <li key={index}>{line}</li>
+              {(value as Array<{ key: string; value?: string }>).map((item, index) => (
+                <li key={index}>{item.value ? `${item.key}: ${item.value}` : item.key}</li>
               ))}
             </ul>
           );
-        } else {
+        }
+        return (
+          <ul className="bullet-list-item">
+            {(value as string[]).map((line: string, index: number) => (
+              <li key={index}>{line}</li>
+            ))}
+          </ul>
+        );
+      } else if (typeof value === 'object') {
+        return (
+          <pre className="whitespace-pre-wrap">{JSON.stringify(value, null, 2)}</pre>
+        );
+      } else if (typeof value === 'string') {
+        // Try to parse as Draft.js JSON, fallback to plain string
+        try {
+          const rawContent = JSON.parse(value);
+          const contentState = convertFromRaw(rawContent);
+          const plainText = contentState.getPlainText();
+          
+          if (inputType === "bullet-points") {
+            const lines = plainText.split('\n').filter((line: string) => line.trim() !== '');
+            return (
+              <ul className="bullet-list-item">
+                {lines.map((line: string, index: number) => (
+                  <li key={index}>{line}</li>
+                ))}
+              </ul>
+            );
+          } else {
+            return (
+              <div className="whitespace-pre-wrap">
+                {plainText}
+              </div>
+            );
+          }
+        } catch {
+          // Not Draft.js JSON, treat as plain string
           return (
             <div className="whitespace-pre-wrap">
-              {plainText}
+              {value}
             </div>
           );
         }
-      } catch {
+      } else {
+        // For other types (number, boolean), convert to string
         return (
-          <div className="whitespace-pre-wrap">
-            {value}
-          </div>
+          <div className="whitespace-pre-wrap">{String(value)}</div>
         );
       }
     }
@@ -178,8 +210,9 @@ export default function TextInputBlock({
           </div>
         ) : (
           // Show value if we have either the local value or a saved variable
-          // Always render if variable exists (even if value is empty/null)
-          (variables && variables[data] !== undefined) && (
+          // For historical blocks, value prop contains displaySnapshot.response
+          // For current blocks, check variables
+          ((variables && variables[data] !== undefined) || value) && (
             <div className="font-serif text-3xl leading-relaxed" style={{ color: textColorValue, transition: 'color 0.3s ease' }}>
               {renderValue()}
             </div>
