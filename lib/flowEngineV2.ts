@@ -835,8 +835,8 @@ export class FlowEngineV2 {
       const unsubscribe = asyncAIService.subscribeToVariable(dataId, (status) => {
         if (status.status === 'ready') {
           // Find the most recent processing AI entry that writes to this data-id
-          const entry = this.findLatestProcessingAIEntryForDataId(dataId) || this.findHistoryEntryByInstanceId(historyEntry.instanceId);
-          if (entry) {
+          const entry = this.findLatestProcessingAIEntryForDataId(dataId);
+          if (entry && entry.status === 'processing') {
             entry.status = 'complete';
             entry.endedAt = new Date().toISOString();
             entry.displaySnapshot.response = status.value;
@@ -859,8 +859,8 @@ export class FlowEngineV2 {
             }
           }
         } else if (status.status === 'error') {
-          const entry = this.findLatestProcessingAIEntryForDataId(dataId) || this.findHistoryEntryByInstanceId(historyEntry.instanceId);
-          if (entry) {
+          const entry = this.findLatestProcessingAIEntryForDataId(dataId);
+          if (entry && entry.status === 'processing') {
             entry.status = 'error';
             entry.endedAt = new Date().toISOString();
             entry.error = {
