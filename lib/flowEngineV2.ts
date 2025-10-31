@@ -878,20 +878,19 @@ export class FlowEngineV2 {
     }
     
     // Queue AI task (convert data cache to variables for asyncAIService compatibility)
-    const variablesForAI = this.convertDataCacheToVariables();
+    // For AI processing, pass full arrays so data-id-read inputs can include all instances
+    const variablesForAI = this.convertDataCacheToVariables('all');
     await asyncAIService.queueAITask(aiTask, variablesForAI);
   }
   
   /**
    * Convert data cache to variables format (for backward compatibility with asyncAIService)
    */
-  private convertDataCacheToVariables(): Record<string, any> {
+  private convertDataCacheToVariables(mode: 'latest' | 'all' = 'latest'): Record<string, any> {
     const variables: Record<string, any> = {};
     for (const [dataId, array] of Object.entries(this.state.dataCache)) {
-      // Use latest value (last in array)
-      if (array.length > 0) {
-        variables[dataId] = array[array.length - 1];
-      }
+      if (array.length === 0) continue;
+      variables[dataId] = (mode === 'all') ? array : array[array.length - 1];
     }
     return variables;
   }
