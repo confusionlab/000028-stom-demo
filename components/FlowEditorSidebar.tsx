@@ -96,38 +96,7 @@ export default function FlowEditorSidebar(props: Props) {
           }
         }
         
-        // Legacy support: check for old dataRead/dataWrite fields (for migration)
-        const legacyDataRead = (block as any).dataRead;
-        const legacyDataWrite = (block as any).dataWrite;
-        
-        if (legacyDataRead && !dataIdRead) {
-          // Use legacy dataRead if data-id-read not present
-          if (!varsMap.has(legacyDataRead)) {
-            varsMap.set(legacyDataRead, {
-              name: legacyDataRead,
-              writeBlock: null,
-              readBlocks: [{ nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName }],
-            });
-          } else {
-            const existing = varsMap.get(legacyDataRead)!;
-            if (!existing.readBlocks.some(r => r.nodeId === nodeId && r.blockIndex === blockIndex)) {
-              existing.readBlocks.push({ nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName });
-            }
-          }
-        }
-        
-        if (legacyDataWrite && !dataId) {
-          // Use legacy dataWrite if data-id not present
-          if (!varsMap.has(legacyDataWrite)) {
-            varsMap.set(legacyDataWrite, {
-              name: legacyDataWrite,
-              writeBlock: { nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName },
-              readBlocks: [],
-            });
-          } else {
-            varsMap.get(legacyDataWrite)!.writeBlock = { nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName };
-          }
-        }
+        // No legacy support - V2 only
         
         // Check for variable references in prompts/content (for read tracking)
         // Only check strings that are likely to contain variables
@@ -196,12 +165,9 @@ export default function FlowEditorSidebar(props: Props) {
       blocks.forEach((block: any) => {
         const blockDataId = (block as any)['data-id'];
         const blockDataIdRead = (block as any)['data-id-read'];
-        const legacyDataWrite = (block as any).dataWrite;
-        const legacyDataRead = (block as any).dataRead;
         if (blockDataId) varsSet.add(blockDataId);
         if (blockDataIdRead) varsSet.add(blockDataIdRead);
-        if (legacyDataWrite) varsSet.add(legacyDataWrite); // Legacy support
-        if (legacyDataRead) varsSet.add(legacyDataRead); // Legacy support
+        // V2 only: no legacy fields collected
       });
     });
     
@@ -385,12 +351,12 @@ export default function FlowEditorSidebar(props: Props) {
     const defaults: any = {
       "heading": { type: "heading", topText: "Top", mainText: "Heading" },
       "text": { type: "text", content: "Text" },
-      "text-input": { type: "text-input", prompt: "Prompt", inputType: "paragraph", dataWrite: "var" },
-      "card-stack": { type: "card-stack", dataRead: "cards" },
-      "select-card-stack": { type: "select-card-stack", dataWrite: "selected", selectType: "single-select" },
+      "text-input": { type: "text-input", prompt: "Prompt", inputType: "paragraph", 'data-id': "var" },
+      "card-stack": { type: "card-stack", 'data-id-read': "cards" },
+      "select-card-stack": { type: "select-card-stack", 'data-id': "selected", selectType: "single-select" },
       "background": { type: "background", color: "#ffffff" },
-      "ai-process": { type: "ai-process", prompt: "", dataRead: "var", dataWrite: "output", outputType: "text" },
-      "ai-branch": { type: "ai-branch", prompt: "", dataRead: "var", dataWrite: "classification", options: ["a","b"] },
+      "ai-process": { type: "ai-process", prompt: "", 'data-id-read': "var", 'data-id': "output", outputType: "text" },
+      "ai-branch": { type: "ai-branch", prompt: "", 'data-id-read': "var", 'data-id': "classification", options: ["a","b"] },
       "page": { type: "page", pageId: "page1", action: "create", title: "Title", content: "Content" },
     };
     const block = defaults[type];

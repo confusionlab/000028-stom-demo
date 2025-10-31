@@ -307,13 +307,13 @@ export const sessionDataSchema = z.object({
       return false;
     }
       // Validate text blocks have content (can use ${data-id} interpolation)
-      for (const node of Object.values(data.nodes)) {
-        for (const block of node.blocks) {
-          if (block.type === 'text') {
+    for (const node of Object.values(data.nodes)) {
+      for (const block of node.blocks) {
+        if (block.type === 'text') {
             if (block.content === undefined) {
-              return false;
-            }
+            return false;
           }
+        }
         if (block.type === 'background') {
           if (block.color === undefined && block.image === undefined) {
             return false;

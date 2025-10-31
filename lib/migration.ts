@@ -185,23 +185,23 @@ function createDisplaySnapshot(
         const cardDataIdRead = (block as any)['data-id-read'] || (block as any).dataRead;
         if (cardDataIdRead) {
           snapshot.data = variables[cardDataIdRead] || [];
-        }
-        break;
+      }
+      break;
       }
       
       case 'select-card-stack': {
         const selectDataIdRead = (block as any)['data-id-read'] || (block as any).dataRead;
         if (selectDataIdRead) {
           snapshot.data = variables[selectDataIdRead] || [];
-        }
+      }
         const selectPrompt = (block as any).prompt;
         if (selectPrompt) {
           snapshot.prompt = interpolateVariables(selectPrompt, variables);
-        }
-        break;
+      }
+      break;
       }
       
-      case 'page':
+    case 'page':
       snapshot.pageId = block.pageId;
       snapshot.action = block.action;
       break;

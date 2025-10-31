@@ -55,7 +55,7 @@
             "displayName": "Name Input",
             "prompt": "What's your name?",
             "inputType": "paragraph",
-            "dataWrite": "userName",
+            "data-id": "userName",
             "dataFormat": "text"
           }
         ],
@@ -95,8 +95,8 @@
             "key": "blk-question-select",
             "displayName": "Question Select",
             "prompt": "What would you like to explore today?",
-            "data": "question_options",
-            "dataWrite": "selected_question",
+            "data-id-read": "question_options",
+            "data-id": "selected_question",
             "topText": "Choose",
             "bottomText": "Your preference",
             "selectType": "single-select"
@@ -116,8 +116,8 @@
             "key": "blk-ai-analysis",
             "displayName": "Analyze Selection",
             "prompt": "The user chose: ${selected_question}. Provide a brief, encouraging analysis (2-3 sentences) about why this topic is worth exploring.",
-            "dataRead": "selected_question",
-            "dataWrite": "ai_analysis",
+            "data-id-read": "selected_question",
+            "data-id": "ai_analysis",
             "outputType": "text"
           }
         ],
@@ -141,7 +141,7 @@
             "type": "text",
             "key": "blk-analysis-text",
             "displayName": "Analysis Text",
-            "dataRead": "ai_analysis"
+            "data-id-read": "ai_analysis"
           }
         ],
         "next": {
@@ -165,7 +165,7 @@
             "displayName": "Reflection Input",
             "prompt": "What resonates most with you from this exploration?",
             "inputType": "paragraph",
-            "dataWrite": "reflection",
+            "data-id": "reflection",
             "dataFormat": "text"
           }
         ],

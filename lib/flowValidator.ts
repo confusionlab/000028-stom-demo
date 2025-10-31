@@ -123,7 +123,7 @@ function getVariablesWritten(block: Block): string[] {
   // Blocks that write data-id
   if (dataId && (block.type === 'text-input' || block.type === 'select-card-stack' || block.type === 'ai-process' || block.type === 'ai-branch')) {
     written.push(dataId);
-  }
+      }
   
   // Legacy support: check for old dataWrite field
   const legacyDataWrite = (block as any).dataWrite;
@@ -144,7 +144,7 @@ function getVariablesRead(block: Block): string[] {
   // Blocks that read data-id-read
   if (dataIdRead && (block.type === 'ai-process' || block.type === 'ai-branch' || block.type === 'card-stack' || block.type === 'select-card-stack')) {
     read.push(dataIdRead);
-  }
+      }
   
   // Legacy support: check for old dataRead field
   const legacyDataRead = (block as any).dataRead;

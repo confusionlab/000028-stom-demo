@@ -96,7 +96,7 @@ export default function VariablesModal({ isOpen, onClose, variables, onZoomToBlo
         <div className="p-4 overflow-auto max-h-[calc(88vh-64px)]">
           {variables.length === 0 ? (
             <div className="text-center py-8 text-gray-400">
-              No variables found. Variables are created by blocks with 'data' or 'dataWrite' fields.
+              No variables found. Variables are created by blocks with 'data-id' (writer) or 'data-id-read' (reader).
             </div>
           ) : (
             <div className="overflow-x-auto">
