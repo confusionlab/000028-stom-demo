@@ -171,8 +171,8 @@ export default function EngineStatusModal({ isOpen, onClose, status }: EngineSta
               <div className="text-xs text-gray-600 dark:text-gray-300 mb-3">Latest entries (V2)</div>
               <div className="max-h-[56vh] overflow-auto">
                 <ol className="space-y-2">
-                  {[...flowHistory].sort((a, b) => b.historySeq - a.historySeq).slice(0, 100).map((entry) => (
-                    <li key={`${entry.historySeq}:${entry.blockKey}`} className="rounded border border-gray-200 dark:border-gray-700 p-3">
+                  {[...flowHistory].sort((a, b) => b.historySeq - a.historySeq).slice(0, 100).map((entry, idx) => (
+                    <li key={(entry as any).instanceId || `${entry.historySeq}:${entry.blockKey}:${idx}`} className="rounded border border-gray-200 dark:border-gray-700 p-3">
                       <div className="flex items-center justify-between">
                         <div className="font-medium text-gray-900 dark:text-gray-100">#{entry.historySeq} — {entry.blockKey}</div>
                         <div className="flex items-center gap-2">
