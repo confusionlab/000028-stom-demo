@@ -343,9 +343,14 @@ export default function SelectCardStackBlock({
             duration: 0.4,
             ease: 'power2.inOut',
             onComplete: () => {
-              // Replace placeholder with card and reset inline styles
-              if (placeholder.parentNode) {
-                placeholder.replaceWith(cardElement);
+              // Replace placeholder with card and reset inline styles (only if still attached)
+              const parent = placeholder.parentNode;
+              if (parent) {
+                try {
+                  parent.replaceChild(cardElement, placeholder);
+                } catch {
+                  // Ignore if nodes were reparented meanwhile
+                }
               }
               cardElement.style.position = '';
               cardElement.style.left = '';
