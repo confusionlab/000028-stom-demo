@@ -74,10 +74,19 @@
     - Data cache (reactive KV store maintained by engine):
         - Engine maintains cache of all data-id values
         - Each data-id value is an array (since block-id can have multiple instances)
+        - Array ordering is strictly chronological by historySeq (deterministic)
         - By default ${data-id} provides full array
         - ${data-id[0]} provides first value (or data-id[data-id.length-1] for last)
         - Cache updates reactively whenever data-id changes in flow-history
     - When restoring: Same cache is built from flow-history
+    - Data-id design clarifications
+        - Authors choose a single, globally unique semantic name per concept (e.g., "feeling") for the entire session
+        - Recursion or repeated blocks may produce multiple values under the same data-id across many block-instance-ids; the cache aggregates all of them under that one id (array)
+        - Access patterns:
+            - ${feeling} → full array
+            - ${feeling[0]} / ${feeling[feeling.length-1]} → first / latest
+        - There is no separate data-instance-id; the array index acts as the implicit instance identifier
+        - Guardrails: the editor should warn on accidental reuse of a data-id across unrelated concepts (naming conventions + linting)
 
 - FlowEngine
     - Engine is the orchestrator and traffic control of what block to execute and write that executed block into flow-history.
