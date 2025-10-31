@@ -95,8 +95,15 @@
             "key": "blk-question-select",
             "displayName": "Question Select",
             "prompt": "What would you like to explore today?",
-            "data-id-read": "question_options",
             "data-id": "selected_question",
+            "cards": [
+              { "textContent": "Career Growth", "textTop": "Option" },
+              { "textContent": "Personal Relationships", "textTop": "Option" },
+              { "textContent": "Creative Projects", "textTop": "Option" },
+              { "textContent": "Health & Wellness", "textTop": "Option" },
+              { "textContent": "Learning & Skills", "textTop": "Option" },
+              { "textContent": "Life Balance", "textTop": "Option" }
+            ],
             "topText": "Choose",
             "bottomText": "Your preference",
             "selectType": "single-select"

@@ -314,8 +314,11 @@ export class FlowEngineV2 {
       };
     }
     
-    // All dependencies available - queue AI request
+    // All dependencies available - record entry and queue AI request
     try {
+      // Append the processing entry so UI can reflect progress immediately
+      this.appendHistoryEntry(historyEntry);
+      
       await this.queueAIRequest(block, historyEntry, dataId);
       
       // Move onto next block
