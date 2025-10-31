@@ -409,7 +409,9 @@ export default function SelectCardStackBlock({
           duration: 0.4,
           ease: 'power2.inOut',
           onComplete: () => {
-            placeholder.remove();
+            if (placeholder.parentNode) {
+              placeholder.parentNode.removeChild(placeholder);
+            }
           }
         });
         

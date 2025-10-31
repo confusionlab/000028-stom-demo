@@ -1630,7 +1630,7 @@ export default function Player({ data }: PlayerProps) {
               // Background blocks are rendered as invisible markers without spacing
               return (
                 <BackgroundBlock
-                  key={index}
+                  key={(item as any).key || `bg-${index}`}
                   ref={el => { backgroundRefs.current[index] = el; }}
                   color={item.color}
                   image={item.image}
@@ -1641,7 +1641,7 @@ export default function Player({ data }: PlayerProps) {
             const isFirstNonBgBlock = index === 0 || displayedItems.slice(0, index).every(item => !isBlockVisible(item));
             return (
               <div
-                key={index}
+                key={(item as any).key || `blk-${index}`}
                 ref={el => { 
                   // Map displayedItems index to textBlocksRef index (skip invisible blocks)
                   let textBlockIndex = 0;
