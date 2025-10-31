@@ -210,9 +210,22 @@ export class FlowEngineV2 {
     
     // Step 4: Check flow-type
     if (flowType === 'display') {
-      // Display: wait for Enter key press (handled by Player)
-      // After Enter is pressed, mark as complete and move to next block
-      // For now, stay on same block until Enter is pressed
+      // Background blocks auto-complete immediately (non-blocking)
+      if ((block as any).type === 'background') {
+        historyEntry.status = 'complete';
+        historyEntry.endedAt = new Date().toISOString();
+        if (this.onHistoryEntryUpdated) {
+          this.onHistoryEntryUpdated(historyEntry);
+        }
+        // Advance to next block
+        this.state.currentBlockIndex += 1;
+        return {
+          historyEntry,
+          nextNodeKey: this.state.currentNodeKey,
+          needsInput: false,
+        };
+      }
+      // Other display blocks wait for Enter key press (handled by Player)
       return {
         historyEntry,
         nextNodeKey: this.state.currentNodeKey,
