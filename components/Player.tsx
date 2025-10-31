@@ -20,6 +20,7 @@ import { isBlockVisible } from '../lib/blockMetadata';
 import { asyncAIService, VariableStatus } from '../lib/asyncAIService';
 import { SessionDocument } from '../types/schemas';
 import { getVisibleBlocksFromHistory, historyEntryToDisplayBlock } from '../lib/playerRestoration';
+import { interpolateVariablesV2 } from '../lib/variableInterpolationV2';
 
 // Register GSAP plugins
 gsap.registerPlugin(SplitText, ScrollToPlugin);
@@ -1042,7 +1043,7 @@ export default function Player({ data }: PlayerProps) {
             
             if (lastItem?.type === "text-input") {
               // Process the input data based on format
-              const processedData = processBulletPointsData(currentInput, lastItem.dataFormat);
+              const processedData = processBulletPointsData(currentInput, (lastItem as any).dataFormat as "text" | "array" | "kv");
               
               
                 // Save to flow engine
@@ -1463,13 +1464,18 @@ export default function Player({ data }: PlayerProps) {
     
     switch (item.type) {
       case "text": {
-        // Prefer live interpolation when content exists; fall back to renderedContent
-        const textContent = (item.content !== undefined && item.content !== null)
+        // Prefer live interpolation using latest flowHistory; fallback to renderedContent
+        const rawContent = (item.content !== undefined && item.content !== null)
           ? item.content
           : (item as any).renderedContent;
         const textDataIdRead = (item as any)['data-id-read'];
-        // Always provide variables so historical blocks with dynamic content update immediately
-        return <TextBlock content={textContent} data={textDataIdRead} variables={variables} textColor={textColor} />;
+        const legacyValues = Object.fromEntries(Object.entries(variables || {}).map(([k, s]) => [k, (s as any)?.value]));
+        const resolvedContent = interpolateVariablesV2(String(rawContent || ''), {
+          flowHistory: sessionData.flowHistory,
+          variables: legacyValues,
+          currentBlockKey: (item as any).key,
+        });
+        return <TextBlock content={resolvedContent} data={textDataIdRead} textColor={textColor} />;
       }
       case "heading":
         return <HeadingBlock topText={item.topText!} mainText={item.mainText!} variables={variables} textColor={textColor} />;

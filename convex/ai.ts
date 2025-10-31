@@ -24,6 +24,7 @@ export const processText = action({
     variables: v.optional(v.any()),
     outputType: v.optional(v.string()),
     options: v.optional(v.array(v.string())),
+    correlationHistorySeq: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     if (!process.env.OPENROUTER_API_KEY) {
@@ -46,7 +47,7 @@ export const processText = action({
       }
       
       // Log the prompt before making the AI request (for debugging)
-      console.log('[AI] Sending prompt to OpenRouter:', finalPrompt);
+      console.log('[AI] Sending prompt to OpenRouter:', finalPrompt, 'correlationHistorySeq=', args.correlationHistorySeq);
 
       const { text } = await generateText({
         model: openrouter('google/gemini-2.5-flash-lite'),
@@ -60,19 +61,19 @@ export const processText = action({
       }
 
       // Log the raw text response
-      console.log('[AI] Received text from OpenRouter:', text);
+      console.log('[AI] Received text from OpenRouter:', text, 'correlationHistorySeq=', args.correlationHistorySeq);
 
       // Try to parse as JSON first (for structured responses)
       try {
         const parsedResponse = JSON.parse(text);
-        console.log('[AI] Parsed JSON response:', parsedResponse);
+        console.log('[AI] Parsed JSON response:', parsedResponse, 'correlationHistorySeq=', args.correlationHistorySeq);
         return {
           success: true,
           data: parsedResponse
         };
       } catch {
         // If not JSON, return as string
-        console.log('[AI] Returning string response:', text.trim());
+        console.log('[AI] Returning string response:', text.trim(), 'correlationHistorySeq=', args.correlationHistorySeq);
         return {
           success: true,
           data: text.trim()

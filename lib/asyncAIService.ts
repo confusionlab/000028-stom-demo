@@ -153,6 +153,7 @@ class AsyncAIService {
         inputData: typeof inputData === 'string' ? inputData : JSON.stringify(inputData),
         variables, // Pass the variables snapshot associated with this task
         outputType: task.outputType,
+        correlationHistorySeq: task.correlationHistorySeq,
       });
 
       try {
