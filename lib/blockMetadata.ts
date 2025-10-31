@@ -15,6 +15,11 @@ export type BlockCategory =
   | 'processing';    // AI/system processing blocks
 
 /**
+ * Flow type - determines execution behavior per Ultimate-Structure.md
+ */
+export type FlowType = 'AI' | 'display' | 'input';
+
+/**
  * Block metadata configuration
  */
 export interface BlockMetadata {
@@ -22,6 +27,8 @@ export interface BlockMetadata {
   name: string;
   /** Category grouping */
   category: BlockCategory;
+  /** Flow type: AI (fire AI and move on), display (show and wait for Enter), input (wait for user input) */
+  flowType: FlowType;
   /** Whether block is visible to user (renders UI) */
   visible: boolean;
   /** Whether block requires user input */
@@ -49,6 +56,7 @@ export const BLOCK_METADATA: Record<Block['type'], BlockMetadata> = {
   'heading': {
     name: 'Heading',
     category: 'display',
+    flowType: 'display',
     visible: true,
     requiresInput: false,
     autoAdvanceable: true,
@@ -62,6 +70,7 @@ export const BLOCK_METADATA: Record<Block['type'], BlockMetadata> = {
   'text': {
     name: 'Text',
     category: 'display',
+    flowType: 'display',
     visible: true,
     requiresInput: false,
     autoAdvanceable: true,
@@ -75,6 +84,7 @@ export const BLOCK_METADATA: Record<Block['type'], BlockMetadata> = {
   'text-input': {
     name: 'Text Input',
     category: 'input',
+    flowType: 'input',
     visible: true,
     requiresInput: true,
     autoAdvanceable: false,
@@ -88,6 +98,7 @@ export const BLOCK_METADATA: Record<Block['type'], BlockMetadata> = {
   'card-stack': {
     name: 'Card Stack',
     category: 'display',
+    flowType: 'display',
     visible: true,
     requiresInput: false,
     autoAdvanceable: true,
@@ -101,6 +112,7 @@ export const BLOCK_METADATA: Record<Block['type'], BlockMetadata> = {
   'select-card-stack': {
     name: 'Select Card Stack',
     category: 'input',
+    flowType: 'input',
     visible: true,
     requiresInput: true,
     autoAdvanceable: false,
@@ -114,6 +126,7 @@ export const BLOCK_METADATA: Record<Block['type'], BlockMetadata> = {
   'background': {
     name: 'Background',
     category: 'background',
+    flowType: 'display',
     visible: false,
     requiresInput: false,
     autoAdvanceable: true,
@@ -127,6 +140,7 @@ export const BLOCK_METADATA: Record<Block['type'], BlockMetadata> = {
   'ai-process': {
     name: 'AI Process',
     category: 'processing',
+    flowType: 'AI',
     visible: false,
     requiresInput: false,
     autoAdvanceable: true,
@@ -140,6 +154,7 @@ export const BLOCK_METADATA: Record<Block['type'], BlockMetadata> = {
   'ai-branch': {
     name: 'AI Branch',
     category: 'processing',
+    flowType: 'AI',
     visible: false,
     requiresInput: false,
     autoAdvanceable: true,
@@ -153,6 +168,7 @@ export const BLOCK_METADATA: Record<Block['type'], BlockMetadata> = {
   'page': {
     name: 'Page',
     category: 'background',
+    flowType: 'display',
     visible: false,
     requiresInput: false,
     autoAdvanceable: true,
@@ -164,6 +180,13 @@ export const BLOCK_METADATA: Record<Block['type'], BlockMetadata> = {
     isAIProcessing: false,
   },
 };
+
+/**
+ * Get flow type for a block
+ */
+export function getFlowType(block: Block): FlowType {
+  return BLOCK_METADATA[block.type]?.flowType || 'display';
+}
 
 /**
  * Get metadata for a block type

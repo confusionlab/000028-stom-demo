@@ -48,14 +48,14 @@ export function findBlockByKey(blockKey: string, flowMap: FlowMap): BlockDef | n
 }
 
 /**
- * Find the last in_progress entry (active block waiting for input)
+ * Find the last active entry (active block waiting for input)
  */
-export function findLastInProgressEntry(flowHistory: FlowHistoryEntry[]): FlowHistoryEntry | null {
+export function findLastActiveEntry(flowHistory: FlowHistoryEntry[]): FlowHistoryEntry | null {
   // Sort by historySeq descending
   const sorted = [...flowHistory].sort((a, b) => b.historySeq - a.historySeq);
   
   for (const entry of sorted) {
-    if (entry.status === 'in_progress') {
+    if (entry.status === 'active') {
       return entry;
     }
   }
@@ -64,16 +64,21 @@ export function findLastInProgressEntry(flowHistory: FlowHistoryEntry[]): FlowHi
 }
 
 /**
- * Get all completed blocks (for restoration display)
+ * Get all complete blocks (for restoration display)
  */
 export function getCompletedBlocks(flowHistory: FlowHistoryEntry[]): FlowHistoryEntry[] {
   return flowHistory
-    .filter(entry => entry.status === 'completed')
+    .filter(entry => entry.status === 'complete')
     .sort((a, b) => a.historySeq - b.historySeq);
 }
 
 /**
- * Get visible blocks from history (filter out invisible blocks like background)
+ * Get visible blocks from history (filter per Ultimate-Structure.md renderer rules)
+ * - processing: no rendering (AI blocks)
+ * - pending: show three dots (waiting for data)
+ * - active: display (for both display and input)
+ * - complete: display (dimmed 40% opacity)
+ * - error: display error message
  */
 export function getVisibleBlocksFromHistory(
   flowHistory: FlowHistoryEntry[],
@@ -81,9 +86,23 @@ export function getVisibleBlocksFromHistory(
 ): Array<{ block: BlockDef; historyEntry: FlowHistoryEntry; displaySnapshot: Record<string, unknown> }> {
   const all = restoreBlocksFromHistory(flowHistory, flowMap);
   
-  // Filter out invisible blocks (background blocks are not displayed)
-  return all.filter(({ block }) => {
-    return block.type !== 'background';
+  // Filter per Ultimate-Structure.md:
+  // - Only display/input blocks (not AI)
+  // - Filter out background blocks (handled separately)
+  // - Filter out processing status (AI, no rendering)
+  return all.filter(({ block, historyEntry }) => {
+    // Skip background blocks (handled separately)
+    if (block.type === 'background') {
+      return false;
+    }
+    
+    // Skip processing status (AI blocks, no rendering)
+    if (historyEntry.status === 'processing') {
+      return false;
+    }
+    
+    // All other statuses (pending, active, complete, error) are rendered
+    return true;
   });
 }
 
@@ -117,25 +136,25 @@ export function historyEntryToDisplayBlock(
  * Check if a block is waiting for input
  */
 export function isBlockWaitingForInput(entry: FlowHistoryEntry): boolean {
-  return entry.status === 'in_progress' && (
+  return entry.status === 'active' && (
     entry.type === 'text-input' || 
     entry.type === 'select-card-stack'
   );
 }
 
 /**
- * Get the current active block (last in_progress or last completed)
+ * Get the current active block (last active/pending or last complete)
  */
 export function getCurrentActiveBlock(
   flowHistory: FlowHistoryEntry[]
 ): FlowHistoryEntry | null {
   const sorted = [...flowHistory].sort((a, b) => b.historySeq - a.historySeq);
   
-  // Check for in_progress first
-  const inProgress = sorted.find(e => e.status === 'in_progress');
-  if (inProgress) return inProgress;
+  // Check for active/pending first
+  const active = sorted.find(e => e.status === 'active' || e.status === 'pending');
+  if (active) return active;
   
-  // Otherwise return last completed
-  return sorted.find(e => e.status === 'completed') || null;
+  // Otherwise return last complete
+  return sorted.find(e => e.status === 'complete') || null;
 }
 

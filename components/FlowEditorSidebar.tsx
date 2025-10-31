@@ -204,9 +204,10 @@ export default function FlowEditorSidebar(props: Props) {
             if (cond.check) checkStringForVars(cond.check);
           });
         }
-        if (node.next?.type === 'loop' && node.next.exitCondition) {
-          checkStringForVars(node.next.exitCondition);
-        }
+        // Loop transitions removed per Ultimate-Structure.md
+        // if (node.next?.type === 'loop' && node.next.exitCondition) {
+        //   checkStringForVars(node.next.exitCondition);
+        // }
       });
     });
     
@@ -1070,14 +1071,13 @@ export default function FlowEditorSidebar(props: Props) {
                       const type = e.target.value as Transition["type"];
                       if (type === 'jump') setTransition({ type: 'jump', target: '' });
                       if (type === 'conditional') setTransition({ type: 'conditional', conditions: [], default: undefined });
-                      if (type === 'loop') setTransition({ type: 'loop', target: '', maxIterations: 3, exitCondition: "", onExit: '' });
+                      // Loop transitions removed per Ultimate-Structure.md - use conditional chains for recursion
                       if (type === 'return') setTransition({ type: 'return' });
                       if (type === 'end') setTransition({ type: 'end' });
                     }}
                   >
                     <option value="jump">jump</option>
                     <option value="conditional">conditional</option>
-                    <option value="loop">loop</option>
                     <option value="return">return</option>
                     <option value="end">end</option>
                   </select>
@@ -1141,31 +1141,7 @@ export default function FlowEditorSidebar(props: Props) {
                     );
                   })()}
 
-                  {selectedNode.next.type === 'loop' && (() => {
-                    const loopNext = selectedNode.next;
-                    return (
-                      <div className="space-y-2">
-                        <select className="w-full border rounded px-2 py-1" value={loopNext.target || ''} onChange={(e)=>setTransition({ type: 'loop', target: e.target.value, maxIterations: loopNext.maxIterations, exitCondition: loopNext.exitCondition, onExit: loopNext.onExit })}>
-                          <option value="">Select loop target...</option>
-                          {availableNodes.map((node) => (
-                            <option key={node.key} value={node.key}>
-                              {node.displayName} ({node.key})
-                            </option>
-                          ))}
-                        </select>
-                        <input className="w-full border rounded px-2 py-1" value={loopNext.maxIterations.toString()} onChange={(e)=>setTransition({ type: 'loop', target: loopNext.target, maxIterations: Number(e.target.value) || 1, exitCondition: loopNext.exitCondition, onExit: loopNext.onExit })} placeholder="max iterations"/>
-                        <input className="w-full border rounded px-2 py-1" value={loopNext.exitCondition} onChange={(e)=>setTransition({ type: 'loop', target: loopNext.target, maxIterations: loopNext.maxIterations, exitCondition: e.target.value, onExit: loopNext.onExit })} placeholder="exit condition (e.g. ${var} === 'yes')"/>
-                        <select className="w-full border rounded px-2 py-1" value={loopNext.onExit || ''} onChange={(e)=>setTransition({ type: 'loop', target: loopNext.target, maxIterations: loopNext.maxIterations, exitCondition: loopNext.exitCondition, onExit: e.target.value })}>
-                          <option value="">Select onExit target...</option>
-                          {availableNodes.map((node) => (
-                            <option key={node.key} value={node.key}>
-                              {node.displayName} ({node.key})
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    );
-                  })()}
+                  {/* Loop transitions removed per Ultimate-Structure.md - use conditional chains for recursion */}
                 </div>
               </div>
             </div>

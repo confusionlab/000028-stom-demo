@@ -40,18 +40,23 @@ function extractVariablesFromHistory(sessionDoc: SessionDocument): Record<string
   for (const entry of sessionDoc.flowHistory) {
     // Process each data item in the entry
     for (const dataItem of entry.data) {
-      const varName = dataItem.name;
+      // Get data-id (support both 'data-id' and 'name' for migration)
+      const dataId = (dataItem as any)['data-id'] || (dataItem as any).name;
+      if (!dataId) continue;
       
-      // Determine status based on entry status
+      // Determine status based on entry status (Ultimate-Structure.md)
+      // Status mapping: pending/processing -> pending, active/complete -> ready, error -> error
       let status: 'pending' | 'ready' | 'error' = 'ready';
-      if (entry.status === 'in_progress') {
+      if (entry.status === 'pending' || entry.status === 'processing') {
         status = 'pending';
       } else if (entry.status === 'error') {
         status = 'error';
+      } else if (entry.status === 'active' || entry.status === 'complete') {
+        status = 'ready';
       }
       
       // Overwrite to keep latest value (later entries overwrite earlier ones)
-      variables[varName] = {
+      variables[dataId] = {
         status,
         value: dataItem.value,
       };
@@ -352,6 +357,17 @@ export default function Player({ data }: PlayerProps) {
   const convertV2Result = (result: any, flowMap: any): { blocks: Block[]; nextNode: string | null; needsInput: boolean; waiting?: boolean; waitingOn?: string[] } => {
     const blocks: Block[] = [];
     if (result.historyEntry) {
+      // Filter per Ultimate-Structure.md: processing blocks are not displayed
+      if (result.historyEntry.status === 'processing') {
+        return {
+          blocks: [],
+          nextNode: result.nextNodeKey,
+          needsInput: result.needsInput,
+          waiting: result.waiting,
+          waitingOn: result.waitingOn,
+        };
+      }
+      
       // Find block definition
       let blockDef = null;
       for (const node of Object.values(flowMap.nodes)) {
@@ -430,7 +446,7 @@ export default function Player({ data }: PlayerProps) {
         
         console.log('[loadNextBlocks] Adding block to displayedItems', {
           type: block.type,
-          content: block.type === 'text' ? (block.content || (block as any).dataRead)?.substring(0, 50) : 'N/A'
+          content: block.type === 'text' ? (block.content)?.substring(0, 50) : 'N/A'
         });
         
         // Add blocks that affect the rendered experience (visible content or background markers)
@@ -689,7 +705,7 @@ export default function Player({ data }: PlayerProps) {
       flowEngineRef.current = engine;
       
       // If resuming (has in_progress history), restore displayed blocks
-      const isResuming = sessionData.flowHistory.some(e => e.status === 'in_progress');
+      const isResuming = sessionData.flowHistory.some(e => e.status === 'active' || e.status === 'pending');
       
       if (isResuming) {
         // Hide content while loading and scrolling
@@ -950,7 +966,7 @@ export default function Player({ data }: PlayerProps) {
                     // Complete input block using V2 API
                     const sessionDoc = flowEngineRef.current.getSessionDocument();
                     const lastEntry = sessionDoc.flowHistory
-                      .filter(e => e.status === 'in_progress')
+                      .filter(e => e.status === 'active' || e.status === 'pending')
                       .sort((a, b) => b.historySeq - a.historySeq)[0];
                     
                     console.log('[Player] Finding in_progress entry for input completion:', {
@@ -960,7 +976,7 @@ export default function Player({ data }: PlayerProps) {
                         historySeq: lastEntry.historySeq,
                       } : null,
                       allInProgressEntries: sessionDoc.flowHistory
-                        .filter(e => e.status === 'in_progress')
+                        .filter(e => e.status === 'active' || e.status === 'pending')
                         .map(e => ({ blockKey: e.blockKey, type: e.type, historySeq: e.historySeq })),
                     });
                     
@@ -981,7 +997,7 @@ export default function Player({ data }: PlayerProps) {
                   console.log('[Player] FlowHistory entries:', sessionDoc.flowHistory.map(e => ({
                     blockKey: e.blockKey,
                     status: e.status,
-                    dataItems: e.data?.map(d => ({ name: d.name, value: d.value }))
+                    dataItems: e.data?.map(d => ({ 'data-id': (d as any)['data-id'] || (d as any).name, value: d.value }))
                   })));
                   
                   // IMPORTANT: Update variables BEFORE clearing input state
@@ -1004,11 +1020,27 @@ export default function Player({ data }: PlayerProps) {
             }
           }
         } else {
-          // Handle non-input Enter key - advance to next visible block (skip invisible markers)
+          // Handle non-input Enter key - mark display block complete and advance
           if (flowEngineRef.current && !isWaitingForInput) {
             // Prevent default to avoid Enter affecting newly focused input
             event.preventDefault();
             event.stopPropagation();
+            
+            // Mark current active display block as complete
+            const sessionDoc = flowEngineRef.current.getSessionDocument();
+            const lastActiveDisplay = sessionDoc.flowHistory
+              .filter(e => e.status === 'active' && (e.type === 'heading' || e.type === 'text' || e.type === 'card-stack' || e.type === 'page'))
+              .sort((a, b) => b.historySeq - a.historySeq)[0];
+            
+            if (lastActiveDisplay) {
+              // Mark display block as complete
+              await flowEngineRef.current.markDisplayBlockComplete(lastActiveDisplay.blockKey);
+              // Update state
+              const updatedSession = flowEngineRef.current.getSessionDocument();
+              setVariables(extractVariablesFromHistory(updatedSession));
+              setSessionData(updatedSession);
+            }
+            
             if (!isLoadingRef.current) {
               advanceOneVisible();
             }
@@ -1034,7 +1066,7 @@ export default function Player({ data }: PlayerProps) {
   // Scroll to top on page load/reload (only for new sessions, not resumes)
   useEffect(() => {
     // Check if we're resuming - if so, don't reset scroll
-    const isResuming = sessionData.flowHistory.some(e => e.status === 'in_progress');
+    const isResuming = sessionData.flowHistory.some(e => e.status === 'active' || e.status === 'pending');
     
     if (!isResuming && !hasScrolledForResumeRef.current) {
     // Use GSAP for more reliable scrolling
@@ -1363,8 +1395,8 @@ export default function Player({ data }: PlayerProps) {
         isHistorical,
         hasRenderedContent: !!(item as any).renderedContent,
         hasResponse: !!(item as any).response,
-        dataRead: (item as any).dataRead,
-        dataWrite: (item as any).dataWrite,
+        'data-id': (item as any)['data-id'],
+        'data-id-read': (item as any)['data-id-read'],
       });
     }
     
@@ -1375,19 +1407,21 @@ export default function Player({ data }: PlayerProps) {
         const textContent = isHistorical && (item as any).renderedContent !== undefined
           ? (item as any).renderedContent
           : item.content;
-        return <TextBlock content={textContent} data={isHistorical ? undefined : item.dataRead} variables={isHistorical ? undefined : variables} textColor={textColor} />;
+        const dataIdRead = (item as any)['data-id-read'];
+        return <TextBlock content={textContent} data={isHistorical ? undefined : dataIdRead} variables={isHistorical ? undefined : variables} textColor={textColor} />;
       case "heading":
         return <HeadingBlock topText={item.topText!} mainText={item.mainText!} variables={variables} textColor={textColor} />;
       case "text-input":
         // For historical blocks, prioritize response from displaySnapshot
         // For current blocks, use value from variables or response prop
+        const dataId = (item as any)['data-id'];
         const textInputValue = isActive
           ? currentInput
           : (
               isHistorical && (item as any).response !== undefined
                 ? (item as any).response
                 : (
-                    (variables[item.dataWrite!]?.value as any)
+                    (variables[dataId!]?.value as any)
                     ?? ((item as any).response as any)
                     ?? ""
                   )
@@ -1396,7 +1430,7 @@ export default function Player({ data }: PlayerProps) {
           <TextInputBlock
             prompt={item.prompt!}
             inputType={item.inputType!}
-            data={item.dataWrite!}
+            data={dataId!}
             value={textInputValue}
             onChange={setCurrentInput}
             isActive={isActive}
@@ -1411,13 +1445,15 @@ export default function Player({ data }: PlayerProps) {
         const cardData = isHistorical && (item as any).data !== undefined
           ? (item as any).data
           : undefined;
-        const cardDataVariable = isHistorical ? undefined : item.dataRead;
+        const dataIdRead = (item as any)['data-id-read'];
+        const cardDataVariable = isHistorical ? undefined : dataIdRead;
         return <CardStackBlock data={cardDataVariable} cards={cardData} variables={isHistorical ? undefined : variables} topText={item.topText} bottomText={item.bottomText} />;
       case "select-card-stack":
+        const selectDataIdRead = (item as any)['data-id-read'];
         return (
           <SelectCardStackBlock 
             prompt={item.prompt}
-            data={item.dataRead} 
+            data={selectDataIdRead} 
             cards={(item as any).cards}
             variables={variables} 
             topText={item.topText} 
@@ -1425,13 +1461,13 @@ export default function Player({ data }: PlayerProps) {
             selectType={item.selectType}
             limit={item.limit}
             onSubmit={async (selected) => {
-              // Store selected cards in variables
-              const dataWrite = (item as any).dataWrite;
-              if (dataWrite && flowEngineRef.current) {
+              // Get data-id for storing selected cards
+              const dataId = (item as any)['data-id'];
+              if (dataId && flowEngineRef.current) {
                 // Complete the select-card-stack input block
                 const sessionDoc = flowEngineRef.current.getSessionDocument();
                 const lastEntry = sessionDoc.flowHistory
-                  .filter(e => e.status === 'in_progress' && e.type === 'select-card-stack')
+                  .filter(e => e.status === 'active' && e.type === 'select-card-stack')
                   .sort((a, b) => b.historySeq - a.historySeq)[0];
                 
                 if (lastEntry) {

@@ -76,11 +76,12 @@ export function getData(
   // Sort by historySeq (chronological order)
   filteredEntries.sort((a, b) => a.historySeq - b.historySeq);
 
-  // Extract data items matching the name
+  // Extract data items matching the name (support both 'data-id' and 'name' for migration)
   const allDataItems: Array<{ entry: FlowHistoryEntry; item: DataItem }> = [];
   for (const entry of filteredEntries) {
     for (const item of entry.data) {
-      if (item.name === name) {
+      const itemDataId = (item as any)['data-id'] || (item as any).name;
+      if (itemDataId === name) {
         allDataItems.push({ entry, item });
       }
     }

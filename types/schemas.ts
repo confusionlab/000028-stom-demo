@@ -77,8 +77,7 @@ export const headingBlockSchema = baseBlockSchema.extend({
  */
 export const textBlockSchema = baseBlockSchema.extend({
   type: z.literal('text'),
-  content: z.string().optional().describe('Static markdown content to display (use either content or dataRead, not both)'),
-  dataRead: z.string().optional().describe('Variable name to read and display instead of static content'),
+  content: z.string().optional().describe('Static markdown content to display (use ${data-id} interpolation)'),
   dataType: blockDataTypeSchema.optional().describe('Expected data type (optional, inferred if not specified)'),
 });
 
@@ -89,7 +88,7 @@ export const textInputBlockSchema = baseBlockSchema.extend({
   type: z.literal('text-input'),
   prompt: z.string().describe('Question or prompt displayed to the user'),
   inputType: z.enum(['bullet-points', 'paragraph']).describe('Type of input field'),
-  dataWrite: z.string().describe('Variable name where user input will be stored'),
+  'data-id': z.string().describe('Data-id where user input will be stored'),
   dataFormat: dataFormatSchema.default('text').describe('Format to store data: text (plain text), array (array of lines), kv (key-value pairs), object (complex object), json (arbitrary JSON)'),
 });
 
@@ -98,7 +97,7 @@ export const textInputBlockSchema = baseBlockSchema.extend({
  */
 export const cardStackBlockSchema = baseBlockSchema.extend({
   type: z.literal('card-stack'),
-  dataRead: z.string().describe('Variable name containing array of card objects'),
+  'data-id': z.string().optional().describe('Data-id containing array of card objects'),
   dataType: z.literal('cards').default('cards').describe('Expected data type: array of card objects'),
   topText: z.string().optional().describe('Optional text to display at top of each card'),
   bottomText: z.string().optional().describe('Optional text to display at bottom of each card'),
@@ -110,15 +109,15 @@ export const cardStackBlockSchema = baseBlockSchema.extend({
 export const selectCardStackBlockSchema = baseBlockSchema.extend({
   type: z.literal('select-card-stack'),
   prompt: z.string().optional().describe('Optional prompt text displayed above the card stack'),
-  dataRead: z.string().optional().describe('Variable name containing array of available card objects (alternative to inline cards)'),
+  'data-id': z.string().describe('Data-id where selected cards will be stored'),
+  'data-id-read': z.string().optional().describe('Data-id containing array of available card objects (alternative to inline cards)'),
   cards: z.array(z.object({
     textContent: z.string().describe('Main text content of the card'),
     bgColor: z.string().optional().describe('Background color (CSS color value)'),
     textTop: z.string().optional().describe('Optional text to display at top of card'),
     textBottom: z.string().optional().describe('Optional text to display at bottom of card'),
     imageUrl: z.string().optional().describe('Optional image URL for the card'),
-  })).optional().describe('Inline array of card objects (alternative to dataRead variable)'),
-  dataWrite: z.string().describe('Variable name where selected cards will be stored'),
+  })).optional().describe('Inline array of card objects (alternative to data-id-read)'),
   dataFormat: dataFormatSchema.default('text').describe('Format to store selection: text (just textContent), array (array of textContent strings), cards (full card objects)'),
   topText: z.string().optional().describe('Optional text to display at top of each card'),
   bottomText: z.string().optional().describe('Optional text to display at bottom of each card'),
@@ -140,9 +139,9 @@ export const backgroundBlockSchema = baseBlockSchema.extend({
  */
 export const aiProcessBlockSchema = baseBlockSchema.extend({
   type: z.literal('ai-process'),
-  prompt: z.string().describe('Prompt template for AI processing (can include ${variable} references)'),
-  dataRead: z.string().describe('Variable name to read input data from'),
-  dataWrite: z.string().describe('Variable name to write AI output to (auto-created if not exists)'),
+  prompt: z.string().describe('Prompt template for AI processing (can include ${data-id} references)'),
+  'data-id': z.string().describe('Data-id where AI output will be written'),
+  'data-id-read': z.string().optional().describe('Data-id to read input data from'),
   outputType: z.enum(['text', 'json']).default('text').describe('Type of output expected from AI'),
 });
 
@@ -152,8 +151,8 @@ export const aiProcessBlockSchema = baseBlockSchema.extend({
 export const aiBranchBlockSchema = baseBlockSchema.extend({
   type: z.literal('ai-branch'),
   prompt: z.string().describe('Classification prompt for AI'),
-  dataRead: z.string().describe('Variable name to read input data from'),
-  dataWrite: z.string().describe('Variable name to store classification result'),
+  'data-id': z.string().describe('Data-id where classification result will be stored'),
+  'data-id-read': z.string().optional().describe('Data-id to read input data from'),
   options: z.array(z.string()).describe('Possible classification values (e.g., ["positive", "negative", "neutral"])'),
 });
 
@@ -203,14 +202,6 @@ export const conditionalTransitionSchema = z.object({
   default: z.string().optional().describe('Default target node if no conditions match'),
 });
 
-export const loopTransitionSchema = z.object({
-  type: z.literal('loop'),
-  target: z.string().describe('Target node ID to loop to'),
-  maxIterations: z.number().int().positive().describe('Maximum number of loop iterations'),
-  exitCondition: z.string().describe('Condition to exit loop (e.g., "${ai_satisfied} === true")'),
-  onExit: z.string().describe('Target node ID when loop exits'),
-});
-
 export const returnTransitionSchema = z.object({
   type: z.literal('return'),
 });
@@ -222,7 +213,6 @@ export const endTransitionSchema = z.object({
 export const transitionSchema = z.discriminatedUnion('type', [
   jumpTransitionSchema,
   conditionalTransitionSchema,
-  loopTransitionSchema,
   returnTransitionSchema,
   endTransitionSchema,
 ]);
@@ -316,14 +306,14 @@ export const sessionDataSchema = z.object({
     if (!data.nodes[data.startNode]) {
       return false;
     }
-    // Validate text blocks have either content or dataRead
-    for (const node of Object.values(data.nodes)) {
-      for (const block of node.blocks) {
-        if (block.type === 'text') {
-          if (block.content === undefined && block.dataRead === undefined) {
-            return false;
+      // Validate text blocks have content (can use ${data-id} interpolation)
+      for (const node of Object.values(data.nodes)) {
+        for (const block of node.blocks) {
+          if (block.type === 'text') {
+            if (block.content === undefined) {
+              return false;
+            }
           }
-        }
         if (block.type === 'background') {
           if (block.color === undefined && block.image === undefined) {
             return false;
@@ -353,7 +343,6 @@ export type Block = z.infer<typeof blockSchema>;
 export type JumpTransition = z.infer<typeof jumpTransitionSchema>;
 export type ConditionalBranch = z.infer<typeof conditionalBranchSchema>;
 export type ConditionalTransition = z.infer<typeof conditionalTransitionSchema>;
-export type LoopTransition = z.infer<typeof loopTransitionSchema>;
 export type ReturnTransition = z.infer<typeof returnTransitionSchema>;
 export type EndTransition = z.infer<typeof endTransitionSchema>;
 export type Transition = z.infer<typeof transitionSchema>;
@@ -379,9 +368,10 @@ export const dataTypeSchema = z.enum(['string', 'number', 'boolean', 'json', 'fi
 
 /**
  * Data Item Schema (stored in flowHistory)
+ * Stored per block-instance-id with data-id
  */
 export const dataItemSchema = z.object({
-  name: z.string().describe('Data name'),
+  'data-id': z.string().describe('Data-id (human-named, unique within session)'),
   value: z.unknown().describe('Data value (string | number | boolean | object | file ref)'),
   type: dataTypeSchema.describe('Required logical type'),
   source: dataSourceSchema.describe('Source of the data'),
@@ -442,8 +432,8 @@ export const headingBlockSchemaV2 = baseBlockSchemaV2.extend({
 
 export const textBlockSchemaV2 = baseBlockSchemaV2.extend({
   type: z.literal('text'),
-  content: z.string().optional().describe('Static markdown content to display (use either content or dataRead, not both)'),
-  dataRead: z.string().optional().describe('Variable name to read and display instead of static content'),
+  content: z.string().optional().describe('Static markdown content to display (use either content or interpolation, not both)'),
+  'data-id': z.string().optional().describe('Data-id to read and display via ${data-id} interpolation in content'),
   dataType: blockDataTypeSchema.optional().describe('Expected data type (optional, inferred if not specified)'),
   dataDefs: z.array(dataDefSchema).optional(),
   exports: z.array(z.object({
@@ -457,7 +447,7 @@ export const textInputBlockSchemaV2 = baseBlockSchemaV2.extend({
   type: z.literal('text-input'),
   prompt: z.string().describe('Question or prompt displayed to the user'),
   inputType: z.enum(['bullet-points', 'paragraph']).describe('Type of input field'),
-  dataWrite: z.string().describe('Variable name where user input will be stored'),
+  'data-id': z.string().optional().describe('Data-id where user input will be stored (required for input blocks)'),
   dataFormat: dataFormatSchema.default('text').describe('Format to store data: text (plain text), array (array of lines), kv (key-value pairs), object (complex object), json (arbitrary JSON)'),
   dataDefs: z.array(dataDefSchema).optional(),
   exports: z.array(z.object({
@@ -469,7 +459,7 @@ export const textInputBlockSchemaV2 = baseBlockSchemaV2.extend({
 
 export const cardStackBlockSchemaV2 = baseBlockSchemaV2.extend({
   type: z.literal('card-stack'),
-  dataRead: z.string().describe('Variable name containing array of card objects'),
+  'data-id': z.string().optional().describe('Data-id containing array of card objects to display'),
   dataType: z.literal('cards').default('cards').describe('Expected data type: array of card objects'),
   topText: z.string().optional().describe('Optional text to display at top of each card'),
   bottomText: z.string().optional().describe('Optional text to display at bottom of each card'),
@@ -485,15 +475,15 @@ export const cardStackBlockSchemaV2 = baseBlockSchemaV2.extend({
 const selectCardStackBlockSchemaV2Base = baseBlockSchemaV2.extend({
   type: z.literal('select-card-stack'),
   prompt: z.string().optional().describe('Optional prompt text displayed above the card stack'),
-  dataRead: z.string().optional().describe('Variable name containing array of available card objects (alternative to inline cards)'),
+  'data-id': z.string().optional().describe('Data-id where selected cards will be stored (required for input blocks)'),
+  'data-id-read': z.string().optional().describe('Data-id containing array of available card objects (alternative to inline cards)'),
   cards: z.array(z.object({
     textContent: z.string().describe('Main text content of the card'),
     bgColor: z.string().optional().describe('Background color (CSS color value)'),
     textTop: z.string().optional().describe('Optional text to display at top of card'),
     textBottom: z.string().optional().describe('Optional text to display at bottom of card'),
     imageUrl: z.string().optional().describe('Optional image URL for the card'),
-  })).optional().describe('Inline array of card objects (alternative to dataRead variable)'),
-  dataWrite: z.string().describe('Variable name where selected cards will be stored'),
+  })).optional().describe('Inline array of card objects (alternative to data-id-read)'),
   dataFormat: dataFormatSchema.default('text').describe('Format to store selection: text (just textContent), array (array of textContent strings), cards (full card objects)'),
   topText: z.string().optional().describe('Optional text to display at top of each card'),
   bottomText: z.string().optional().describe('Optional text to display at bottom of each card'),
@@ -523,9 +513,9 @@ export const backgroundBlockSchemaV2 = baseBlockSchemaV2.extend({
 
 export const aiProcessBlockSchemaV2 = baseBlockSchemaV2.extend({
   type: z.literal('ai-process'),
-  prompt: z.string().describe('Prompt template for AI processing (can include ${variable} references)'),
-  dataRead: z.string().describe('Variable name to read input data from'),
-  dataWrite: z.string().describe('Variable name to write AI output to (auto-created if not exists)'),
+  prompt: z.string().describe('Prompt template for AI processing (can include ${data-id} references)'),
+  'data-id': z.string().optional().describe('Data-id where AI output will be written (required for AI blocks)'),
+  'data-id-read': z.string().optional().describe('Data-id to read input data from'),
   outputType: z.enum(['text', 'json']).default('text').describe('Type of output expected from AI'),
   dataDefs: z.array(dataDefSchema).optional(),
   exports: z.array(z.object({
@@ -538,8 +528,8 @@ export const aiProcessBlockSchemaV2 = baseBlockSchemaV2.extend({
 export const aiBranchBlockSchemaV2 = baseBlockSchemaV2.extend({
   type: z.literal('ai-branch'),
   prompt: z.string().describe('Classification prompt for AI'),
-  dataRead: z.string().describe('Variable name to read input data from'),
-  dataWrite: z.string().describe('Variable name to store classification result'),
+  'data-id': z.string().optional().describe('Data-id where classification result will be stored (required for AI blocks)'),
+  'data-id-read': z.string().optional().describe('Data-id to read input data from'),
   options: z.array(z.string()).describe('Possible classification values (e.g., ["positive", "negative", "neutral"])'),
   dataDefs: z.array(dataDefSchema).optional(),
   exports: z.array(z.object({
@@ -609,7 +599,7 @@ export const flowHistoryEntrySchemaV2 = z.object({
   type: blockTypeSchema,
   startedAt: z.string().describe('ISO timestamp'),
   endedAt: z.string().optional(),
-  status: z.enum(['completed', 'skipped', 'error', 'in_progress']),
+  status: z.enum(['pending', 'processing', 'active', 'complete', 'error']),
   loopContextId: z.string().optional().describe('Correlates iterations'),
   iteration: z.number().optional().describe('Monotonically increasing within a loop context'),
   parentInstanceId: z.string().optional().describe('e.g., loop or caller block instance'),

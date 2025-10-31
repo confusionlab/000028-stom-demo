@@ -48,7 +48,8 @@ export function interpolateVariablesV2(
     return match;
   });
 
-  // Then, handle legacy syntax: ${variable}
+  // Then, handle ${data-id} syntax per Ultimate-Structure.md
+  // Supports: ${data-id} (full array), ${data-id[0]} (first), ${data-id[data-id.length-1]} (last)
   result = result.replace(/\$\{([^}]+)\}/g, (match, rawPath) => {
     const path = String(rawPath).trim();
     if (!path) return match;
@@ -59,6 +60,43 @@ export function interpolateVariablesV2(
       const dataValue = resolveDataAccess(path, flowHistory, dataContext);
       if (dataValue !== undefined) {
         return valueToString(dataValue);
+      }
+    }
+
+    // Check for ${data-id} or ${data-id[index]} pattern
+    const dataIdMatch = path.match(/^([^[\]]+)(?:\[([^\]]+)\])?$/);
+    if (dataIdMatch) {
+      const dataId = dataIdMatch[1].trim();
+      const indexExpr = dataIdMatch[2]?.trim();
+      
+      // Check if this is a data-id in variables (from data cache)
+      if (Object.prototype.hasOwnProperty.call(variables, dataId)) {
+        let value = variables[dataId];
+        
+        // If it's an array and index is specified
+        if (Array.isArray(value) && indexExpr !== undefined) {
+          // Handle special index expressions
+          if (indexExpr === '0') {
+            value = value[0];
+          } else if (indexExpr === `${dataId}.length-1` || indexExpr === `${dataId}.length - 1`) {
+            value = value[value.length - 1];
+          } else {
+            // Try to evaluate as number
+            const index = parseInt(indexExpr, 10);
+            if (!isNaN(index) && index >= 0 && index < value.length) {
+              value = value[index];
+            }
+          }
+        }
+        
+        // If referencing a VariableStatus object directly, use its .value
+        if (typeof value === 'object' && value !== null && 'value' in value && 'status' in value) {
+          value = (value as any).value;
+        }
+        
+        if (value !== undefined && value !== null && value !== '') {
+          return valueToString(value);
+        }
       }
     }
 
