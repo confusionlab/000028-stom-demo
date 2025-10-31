@@ -84,6 +84,8 @@ export default function Player({ data }: PlayerProps) {
   
   // Track if we're currently loading to prevent loops
   const isLoadingRef = useRef(false);
+  // Ensure we only auto-start once per mount/session to avoid duplicates
+  const hasAutoStartedRef = useRef(false);
   
   // Convex hooks
   const createSession = useMutation(api.sessions.create);
@@ -162,6 +164,25 @@ export default function Player({ data }: PlayerProps) {
     
     flowEngineRef.current = engine;
     setSessionData(freshSessionData);
+  
+  // Auto-start execution for new sessions (no active/pending history)
+  try {
+    const hasInProgress = (freshSessionData.flowHistory || []).some(e => e.status === 'active' || e.status === 'pending');
+    if (!hasInProgress && !hasAutoStartedRef.current) {
+      hasAutoStartedRef.current = true;
+      // Defer to next tick to ensure hooks/state are settled
+      setTimeout(() => {
+        if (flowEngineRef.current) {
+          // Begin advancing until first visible block is reached
+          // Use the same loader the rest of the app uses
+          // eslint-disable-next-line @typescript-eslint/no-floating-promises
+          (async () => {
+            await loadNextBlocks();
+          })();
+        }
+      }, 0);
+    }
+  } catch {}
     
     // Cleanup: reset engine when session changes
     return () => {
@@ -504,8 +525,10 @@ export default function Player({ data }: PlayerProps) {
           finalize();
           return;
         } else if (isFirstVisibleBlock) {
-          // This is the first visible block - display it and STOP (don't auto-advance)
+          // This is the first visible block - display it and continue auto-advancing through invisibles
           hasDisplayedFirstBlockRef.current = true;
+          // Queue auto-advance to continue through invisible blocks until next visible block or input
+          pendingAdvanceRef.current = true;
           finalize();
           return;
         }
@@ -789,9 +812,16 @@ export default function Player({ data }: PlayerProps) {
           });
         });
       } else {
-        // New session, start from beginning
-        console.log('[Init useEffect] New session - calling loadNextBlocks');
-        loadNextBlocks();
+        // New session, start from beginning (guard to avoid duplicate startups)
+        if (!hasAutoStartedRef.current) {
+          hasAutoStartedRef.current = true;
+          console.log('[Init useEffect] New session - calling loadNextBlocks');
+          // Defer to next tick to ensure engine ref is set
+          setTimeout(() => {
+            // eslint-disable-next-line @typescript-eslint/no-floating-promises
+            loadNextBlocks();
+          }, 0);
+        }
       }
     }
     // Only run once on mount - remove sessionData and loadNextBlocks from deps

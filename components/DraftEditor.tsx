@@ -119,6 +119,11 @@ export default function DraftEditor({ value, onChange, placeholder, inputType, s
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    // If Command+Enter or Ctrl+Enter, let it bubble up for submission (don't handle it here)
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+      return; // Don't preventDefault or stopPropagation - let window handler catch it
+    }
+    
     // If there's a suppression window active, ignore the first Enter
     if (suppressUntilTs && Date.now() < suppressUntilTs) {
       if (e.key === 'Enter') {
@@ -139,7 +144,7 @@ export default function DraftEditor({ value, onChange, placeholder, inputType, s
           // Shift+Enter: Create regular line break (let default behavior handle it)
           return;
         } else {
-          // Enter: Always create new bullet point
+          // Enter (without Command/Ctrl): Always create new bullet point
           e.preventDefault();
           const contentState = editorState.getCurrentContent();
           const selection = editorState.getSelection();
