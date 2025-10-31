@@ -35,6 +35,7 @@ export default function EngineStatusModal({ isOpen, onClose, status }: EngineSta
   const nodes = status.nodes || {};
   const startNode = status.startNode;
   const currentNode = status.currentNode;
+  const flowHistory: Array<any> = (status as any).flowHistory || [];
 
   return (
     <div 
@@ -128,6 +129,52 @@ export default function EngineStatusModal({ isOpen, onClose, status }: EngineSta
           </div>
 
           <div className="space-y-4">
+            <section className="rounded-lg border border-gray-200 dark:border-gray-700 p-4">
+              <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">Flow History</h3>
+              <div className="text-xs text-gray-600 dark:text-gray-300 mb-3">Latest entries (V2)</div>
+              <div className="max-h-[56vh] overflow-auto">
+                <ol className="space-y-2">
+                  {[...flowHistory].sort((a, b) => b.historySeq - a.historySeq).slice(0, 100).map((entry) => (
+                    <li key={`${entry.historySeq}:${entry.blockKey}`} className="rounded border border-gray-200 dark:border-gray-700 p-3">
+                      <div className="flex items-center justify-between">
+                        <div className="font-medium text-gray-900 dark:text-gray-100">#{entry.historySeq} — {entry.blockKey}</div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] px-2 py-0.5 rounded bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 uppercase">{entry.type}</span>
+                          <span className={`text-[10px] px-2 py-0.5 rounded uppercase ${entry.status === 'active' ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200' : entry.status === 'pending' ? 'bg-amber-100 text-amber-900 dark:bg-amber-900/30 dark:text-amber-200' : entry.status === 'processing' ? 'bg-purple-100 text-purple-900 dark:bg-purple-900/30 dark:text-purple-200' : entry.status === 'complete' ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-200' : entry.status === 'error' ? 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-200' : 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300'}`}>{entry.status}</span>
+                        </div>
+                      </div>
+                      <div className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                        <span className="mr-3">Started: {entry.startedAt || '-'}</span>
+                        {entry.endedAt && <span>Ended: {entry.endedAt}</span>}
+                      </div>
+                      {entry.error && entry.error.message && (
+                        <div className="mt-2 text-xs text-red-600 dark:text-red-400">Error: {String(entry.error.message)}</div>
+                      )}
+                      {entry.displaySnapshot && (
+                        <details className="mt-2">
+                          <summary className="text-xs text-gray-700 dark:text-gray-300 cursor-pointer select-none">Display Snapshot</summary>
+                          <pre className="mt-1 text-[11px] bg-gray-50 dark:bg-gray-900 p-2 rounded border border-gray-200 dark:border-gray-800 overflow-auto max-h-40">{(() => { try { return JSON.stringify(entry.displaySnapshot, null, 2); } catch { return String(entry.displaySnapshot); } })()}</pre>
+                        </details>
+                      )}
+                      {Array.isArray(entry.data) && entry.data.length > 0 && (
+                        <details className="mt-2">
+                          <summary className="text-xs text-gray-700 dark:text-gray-300 cursor-pointer select-none">Data</summary>
+                          <div className="mt-1 space-y-1">
+                            {entry.data.map((d: any, i: number) => (
+                              <div key={i} className="text-xs text-gray-800 dark:text-gray-200">
+                                <span className="text-gray-500 dark:text-gray-400">{(d as any)['data-id'] || (d as any).name}:</span>{' '}
+                                <span>{(() => { try { return JSON.stringify(d.value); } catch { return String(d.value); } })()}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </details>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            </section>
+
             <section className="rounded-lg border border-gray-200 dark:border-gray-700 p-4">
               <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">Flow Map</h3>
               <div className="text-xs text-gray-600 dark:text-gray-300 mb-3">Full map with current position highlighted</div>
