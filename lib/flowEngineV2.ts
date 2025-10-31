@@ -204,9 +204,26 @@ export class FlowEngineV2 {
       };
     }
     
-    // Step 3: All data ready - create entry directly to "active"
-    const historyEntry = await this.createHistoryEntry(block, 'active');
-    this.appendHistoryEntry(historyEntry);
+    // Step 3: All data ready - check if there's an existing pending entry for this block
+    // If so, update it to active with new displaySnapshot. Otherwise create new entry.
+    let historyEntry: FlowHistoryEntry;
+    const existingPendingEntry = this.findLastPendingEntry(block.key);
+    if (existingPendingEntry && existingPendingEntry.status === 'pending') {
+      // Update existing pending entry to active with new displaySnapshot
+      historyEntry = existingPendingEntry;
+      historyEntry.status = 'active';
+      historyEntry.startedAt = new Date().toISOString();
+      // Rebuild displaySnapshot now that data is available
+      historyEntry.displaySnapshot = this.createDisplaySnapshot(block, true);
+      // Notify update
+      if (this.onHistoryEntryUpdated) {
+        this.onHistoryEntryUpdated(historyEntry);
+      }
+    } else {
+      // Create new active entry
+      historyEntry = await this.createHistoryEntry(block, 'active');
+      this.appendHistoryEntry(historyEntry);
+    }
     
     // Step 4: Check flow-type
     if (flowType === 'display') {
@@ -565,6 +582,14 @@ export class FlowEngineV2 {
             context,
             currentBlockKey: block.key,
           });
+        } else {
+          // If no content, check for data-id-read to read from data cache
+          const dataIdRead = (block as any)['data-id-read'];
+          if (dataIdRead) {
+            const latest = this.resolveLatestValue(dataIdRead);
+            // Convert value to display string
+            snapshot.renderedContent = this.valueToDisplayString(latest);
+          }
         }
         break;
         
@@ -728,6 +753,16 @@ export class FlowEngineV2 {
     for (let i = this.sessionDocument.flowHistory.length - 1; i >= 0; i--) {
       const entry = this.sessionDocument.flowHistory[i];
       if (entry.blockKey === blockKey && entry.status === 'active') {
+        return entry;
+      }
+    }
+    return null;
+  }
+  
+  private findLastPendingEntry(blockKey: string): FlowHistoryEntry | null {
+    for (let i = this.sessionDocument.flowHistory.length - 1; i >= 0; i--) {
+      const entry = this.sessionDocument.flowHistory[i];
+      if (entry.blockKey === blockKey && entry.status === 'pending') {
         return entry;
       }
     }
