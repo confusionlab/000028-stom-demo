@@ -97,6 +97,51 @@ export default function Player({ data }: PlayerProps) {
     asyncAIService.init(processWithAIAction);
   }, [processWithAIAction]);
 
+  // Autosave throttling (max once every 30s)
+  const lastAutoSaveAtRef = useRef<number>(0);
+  const pendingAutoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latestSessionToSaveRef = useRef<SessionDocument | null>(null);
+  const AUTOSAVE_INTERVAL_MS = 30_000;
+
+  const scheduleAutoSave = React.useCallback((session: SessionDocument) => {
+    latestSessionToSaveRef.current = session;
+    const now = Date.now();
+    const elapsed = now - (lastAutoSaveAtRef.current || 0);
+
+    // If it's been >= interval since last save, save immediately
+    if (elapsed >= AUTOSAVE_INTERVAL_MS) {
+      void (async () => {
+        await saveSessionProgress(latestSessionToSaveRef.current || session);
+        lastAutoSaveAtRef.current = Date.now();
+      })();
+      return;
+    }
+
+    // Otherwise, ensure a timer is set to fire at the interval boundary
+    if (!pendingAutoSaveTimerRef.current) {
+      const remaining = Math.max(0, AUTOSAVE_INTERVAL_MS - elapsed);
+      pendingAutoSaveTimerRef.current = setTimeout(async () => {
+        pendingAutoSaveTimerRef.current = null;
+        if (latestSessionToSaveRef.current) {
+          await saveSessionProgress(latestSessionToSaveRef.current);
+          lastAutoSaveAtRef.current = Date.now();
+        }
+      }, remaining);
+    }
+  }, []);
+
+  const flushAutoSave = React.useCallback(async () => {
+    if (pendingAutoSaveTimerRef.current) {
+      clearTimeout(pendingAutoSaveTimerRef.current as any);
+      pendingAutoSaveTimerRef.current = null;
+    }
+    const toSave = latestSessionToSaveRef.current || (flowEngineRef.current?.getSessionDocument() as SessionDocument | null);
+    if (toSave) {
+      await saveSessionProgress(toSave);
+      lastAutoSaveAtRef.current = Date.now();
+    }
+  }, []);
+
   // Initialize V2 engine - reinitialize when session changes (sessionId or data.id)
   useEffect(() => {
     // Reinitialize engine when session changes to prevent history leaks
@@ -113,9 +158,7 @@ export default function Player({ data }: PlayerProps) {
         // History entry added callback
         const updatedSession = engine.getSessionDocument();
         setSessionData(updatedSession);
-        saveSessionProgress(updatedSession).catch(err => {
-          console.error('Auto-save failed:', err);
-        });
+        scheduleAutoSave(updatedSession);
       },
       (entry) => {
         // History entry updated callback
@@ -155,9 +198,7 @@ export default function Player({ data }: PlayerProps) {
           console.warn('[Player] Failed to freeze historical block', e);
         }
 
-        saveSessionProgress(updatedSession).catch(err => {
-          console.error('Auto-save failed:', err);
-        });
+        scheduleAutoSave(updatedSession);
       },
       processWithAIAction
     );
@@ -336,10 +377,7 @@ export default function Player({ data }: PlayerProps) {
   // Handle navigation to home with save
   const handleGoHome = async () => {
     // Ensure everything is saved before navigating
-    if (flowEngineRef.current) {
-      const session = flowEngineRef.current.getSessionDocument();
-      await saveSessionProgress(session);
-    }
+    await flushAutoSave();
     router.push('/');
   };
 
@@ -495,9 +533,7 @@ export default function Player({ data }: PlayerProps) {
         // Auto-save session progress
         if (flowEngineRef.current) {
           const sessionToSave = flowEngineRef.current.getSessionDocument();
-          saveSessionProgress(sessionToSave).catch(err => {
-            console.error('Auto-save failed:', err);
-          });
+          scheduleAutoSave(sessionToSave);
         }
         
         // Handle input blocks - stop here and wait for input
@@ -574,9 +610,7 @@ export default function Player({ data }: PlayerProps) {
             
             // Auto-save on transition
             const sessionToSave = flowEngineRef.current.getSessionDocument();
-            saveSessionProgress(sessionToSave).catch(err => {
-              console.error('Auto-save failed:', err);
-            });
+            scheduleAutoSave(sessionToSave);
             
             if (nextConvertedResult.needsInput) {
               setIsWaitingForInput(true);
@@ -652,7 +686,7 @@ export default function Player({ data }: PlayerProps) {
           setSessionData(sessionDoc);
           // Silent save
           const sessionToSave = flowEngineRef.current.getSessionDocument();
-          saveSessionProgress(sessionToSave).catch(() => {});
+          scheduleAutoSave(sessionToSave);
           
           if (convertedResult.needsInput) {
             setIsWaitingForInput(true);
@@ -710,17 +744,13 @@ export default function Player({ data }: PlayerProps) {
           // History entry added callback
           const updatedSession = engine.getSessionDocument();
           setSessionData(updatedSession);
-          saveSessionProgress(updatedSession).catch(err => {
-            console.error('Auto-save failed:', err);
-          });
+          scheduleAutoSave(updatedSession);
         },
         (entry) => {
           // History entry updated callback
           const updatedSession = engine.getSessionDocument();
           setSessionData(updatedSession);
-          saveSessionProgress(updatedSession).catch(err => {
-            console.error('Auto-save failed:', err);
-          });
+          scheduleAutoSave(updatedSession);
         },
         processWithAIAction
       );
