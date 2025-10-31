@@ -14,7 +14,9 @@
         - Chronological order
         - Contains all the hard-coded + dynamic data
             - Dynamic data are user inputs and AI generated responses
-        - Source of truth for full restoration (no separate displaySnapshot needed)
+        - Source of truth for full restoration
+            - Renderer uses displaySnapshot stored with each history entry for deterministic restoration (pre-interpolated content)
+            - displaySnapshot captures rendered content (e.g., text, prompts, responses, card data) at the time of execution
         - Structure: flow-history → block-instance-id → data-id
 
 - Block
