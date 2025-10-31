@@ -80,25 +80,6 @@
         ],
         "next": {
           "type": "jump",
-          "target": "node-accumulate"
-        }
-      },
-      "node-accumulate": {
-        "key": "node-accumulate",
-        "displayName": "Accumulate Notes (AI)",
-        "blocks": [
-          {
-            "type": "ai-process",
-            "key": "blk-accumulate-ai",
-            "displayName": "Accumulate Follow-ups",
-            "prompt": "Combine prior notes and the latest entry into a concise cumulative summary. Prior notes: ${followup_notes}. Latest entry: ${followup_entry}. Return only the merged, concise text.",
-            "data-id-read": "followup_entry",
-            "data-id": "followup_notes",
-            "outputType": "text"
-          }
-        ],
-        "next": {
-          "type": "jump",
           "target": "node-ai-check"
         }
       },
@@ -111,8 +92,8 @@
             "type": "ai-process",
             "key": "blk-ai-check",
             "displayName": "Evaluate Readiness",
-            "prompt": "You are validating whether the user has provided: (1) specific emotions they are feeling, (2) what caused it, and (3) how they want to feel. Consider the initial answer: ${how_are_you} and cumulative notes: ${followup_notes}. Return a compact JSON object with keys: ready (boolean), missing (array of strings chosen from ['emotions','cause','desired']), guidance (string with next-step instruction for the user if not ready, otherwise a short congratulations).",
-            "data-id-read": "followup_notes",
+            "prompt": "You are validating whether the user has provided: (1) specific emotions they are feeling, (2) what caused it, and (3) how they want to feel. Consider the initial answer: {{data.how_are_you.latest}} and all follow-up entries: {{data.followup_entry.all}}. Return a compact JSON object with keys: ready (boolean), missing (array of strings chosen from ['emotions','cause','desired']), guidance (string with next-step instruction for the user if not ready, otherwise a short congratulations).",
+            "data-id-read": "followup_entry",
             "data-id": "ai_check",
             "outputType": "json"
           }
@@ -171,7 +152,7 @@
             "type": "text",
             "key": "blk-summary-cause",
             "displayName": "Summary Cause",
-            "content": "Cumulative notes: ${followup_notes}"
+            "content": "All follow-ups: {{data.followup_entry.all}}"
           },
           {
             "type": "text",
@@ -186,7 +167,7 @@
             "pageId": "recursion_summary",
             "action": "create",
             "title": "Your Emotional Check-in",
-            "content": "## Check-in Summary\n\n**How you're feeling:** ${how_are_you}\n\n**Cumulative details:**\n${followup_notes}\n\n**AI readiness:** ${ai_check.ready}\n\n**If anything was missing:** ${ai_check.missing}\n\n---\n\nThis page was automatically created from your session data.",
+            "content": "## Check-in Summary\n\n**How you're feeling:** {{data.how_are_you.latest}}\n\n**All follow-ups:**\n{{data.followup_entry.all}}\n\n**AI readiness:** ${ai_check.ready}\n\n**If anything was missing:** ${ai_check.missing}\n\n---\n\nThis page was automatically created from your session data.",
             "aiEditable": true
           }
         ],
@@ -209,16 +190,14 @@
       "node-intro": { "x": 200, "y": 100 },
       "node-how-are-you": { "x": 500, "y": 100 },
       "node-followup": { "x": 800, "y": 100 },
-      "node-accumulate": { "x": 1100, "y": 100 },
-      "node-ai-check": { "x": 1400, "y": 100 },
-      "node-ai-feedback": { "x": 1400, "y": 300 },
+      "node-ai-check": { "x": 1100, "y": 100 },
+      "node-ai-feedback": { "x": 1400, "y": 100 },
       "node-summary": { "x": 1100, "y": 600 }
     }
   },
   "variables": {
     "how_are_you": "",
     "followup_entry": "",
-    "followup_notes": "",
     "ai_check": {
       "ready": false,
       "missing": [],
