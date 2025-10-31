@@ -96,8 +96,8 @@ export function migrateV1ToV2(sessionData: SessionData, sessionId?: string, user
       blockKey,
       type: block.type as BlockType,
       startedAt: now, // Approximate - we don't have exact timestamps
-      status: 'completed', // Assume all rendered positions are completed
-      data: dataItems,
+      status: 'complete', // Assume all rendered positions are complete
+      data: dataItems as DataItem[],
       displaySnapshot,
     };
     
@@ -148,9 +148,10 @@ function createDisplaySnapshot(
   switch (block.type) {
     case 'text-input':
       snapshot.prompt = interpolateVariables(block.prompt || '', variables);
-      // Try to get response from variables
-      if (block.dataWrite) {
-        snapshot.response = variables[block.dataWrite] || '';
+      // Try to get response from variables (using data-id)
+      const dataId = (block as any)['data-id'] || (block as any).dataWrite;
+      if (dataId) {
+        snapshot.response = variables[dataId] || '';
       }
       break;
       
@@ -162,8 +163,6 @@ function createDisplaySnapshot(
     case 'text':
       if (block.content) {
         snapshot.renderedContent = interpolateVariables(block.content, variables);
-      } else if (block.dataRead) {
-        snapshot.renderedContent = variables[block.dataRead] || '';
       }
       break;
       
@@ -175,28 +174,34 @@ function createDisplaySnapshot(
     case 'ai-process':
     case 'ai-branch':
       snapshot.prompt = interpolateVariables(block.prompt || '', variables);
-      // Try to get AI response from dataWrite
-      if (block.dataWrite) {
-        snapshot.response = variables[block.dataWrite] || '';
+      // Try to get AI response from data-id
+      const aiDataId = (block as any)['data-id'] || (block as any).dataWrite;
+      if (aiDataId) {
+        snapshot.response = variables[aiDataId] || '';
       }
       break;
       
-    case 'card-stack':
-      if (block.dataRead) {
-        snapshot.data = variables[block.dataRead] || [];
+      case 'card-stack': {
+        const cardDataIdRead = (block as any)['data-id-read'] || (block as any).dataRead;
+        if (cardDataIdRead) {
+          snapshot.data = variables[cardDataIdRead] || [];
+        }
+        break;
       }
-      break;
       
-    case 'select-card-stack':
-      if (block.dataRead) {
-        snapshot.data = variables[block.dataRead] || [];
+      case 'select-card-stack': {
+        const selectDataIdRead = (block as any)['data-id-read'] || (block as any).dataRead;
+        if (selectDataIdRead) {
+          snapshot.data = variables[selectDataIdRead] || [];
+        }
+        const selectPrompt = (block as any).prompt;
+        if (selectPrompt) {
+          snapshot.prompt = interpolateVariables(selectPrompt, variables);
+        }
+        break;
       }
-      if ('prompt' in block && (block as any).prompt) {
-        snapshot.prompt = interpolateVariables((block as any).prompt, variables);
-      }
-      break;
       
-    case 'page':
+      case 'page':
       snapshot.pageId = block.pageId;
       snapshot.action = block.action;
       break;
@@ -206,31 +211,60 @@ function createDisplaySnapshot(
 }
 
 /**
- * Extract data items from block and variables
+ * Extract data items from block and variables (using data-id)
  */
-function extractDataItems(block: BlockDef, variables: Record<string, any>): DataItem[] {
-  const dataItems: DataItem[] = [];
+function extractDataItems(block: BlockDef, variables: Record<string, any>): Array<{
+  'data-id': string;
+  value: unknown;
+  type: 'string' | 'number' | 'boolean' | 'json' | 'file' | 'ref';
+  source: 'user' | 'ai' | 'system' | 'runtime';
+  createdAt: string;
+}> {
+  const dataItems: Array<{
+    'data-id': string;
+    value: unknown;
+    type: 'string' | 'number' | 'boolean' | 'json' | 'file' | 'ref';
+    source: 'user' | 'ai' | 'system' | 'runtime';
+    createdAt: string;
+  }> = [];
   const now = new Date().toISOString();
   
-  // Extract data references from block
+  // Extract data references from block (using data-id field)
   const dataRefs = new Set<string>();
   
-  if ('dataRead' in block && typeof block.dataRead === 'string') {
-    dataRefs.add(block.dataRead);
-  }
-  if ('dataWrite' in block && typeof block.dataWrite === 'string') {
-    dataRefs.add(block.dataWrite);
+  // Get data-id for writing
+  const dataId = (block as any)['data-id'];
+  if (dataId && typeof dataId === 'string') {
+    dataRefs.add(dataId);
   }
   
-  // Create data items
-  for (const name of dataRefs) {
-    const value = variables[name];
+  // Get data-id-read for reading
+  const dataIdRead = (block as any)['data-id-read'];
+  if (dataIdRead && typeof dataIdRead === 'string') {
+    dataRefs.add(dataIdRead);
+  }
+  
+  // Legacy support: check for old dataRead/dataWrite fields
+  const legacyDataRead = (block as any).dataRead;
+  const legacyDataWrite = (block as any).dataWrite;
+  if (legacyDataRead && !dataIdRead) {
+    dataRefs.add(legacyDataRead);
+  }
+  if (legacyDataWrite && !dataId) {
+    dataRefs.add(legacyDataWrite);
+  }
+  
+  // Create data items with data-id field
+  for (const dataIdName of Array.from(dataRefs)) {
+    const value = variables[dataIdName];
     if (value !== undefined) {
+      const dataType = inferDataType(value);
+      const dataSource = inferDataSource(block.type);
       dataItems.push({
-        name,
+        'data-id': dataIdName,
         value,
-        type: inferDataType(value),
-        source: inferDataSource(block.type),
+        type: dataType,
+        source: dataSource,
         createdAt: now,
       });
     }

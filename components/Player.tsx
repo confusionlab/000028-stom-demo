@@ -1401,17 +1401,18 @@ export default function Player({ data }: PlayerProps) {
     }
     
     switch (item.type) {
-      case "text":
+      case "text": {
         // For historical blocks, use renderedContent from displaySnapshot
         // For current blocks, use content or read from variables
         const textContent = isHistorical && (item as any).renderedContent !== undefined
           ? (item as any).renderedContent
           : item.content;
-        const dataIdRead = (item as any)['data-id-read'];
-        return <TextBlock content={textContent} data={isHistorical ? undefined : dataIdRead} variables={isHistorical ? undefined : variables} textColor={textColor} />;
+        const textDataIdRead = (item as any)['data-id-read'];
+        return <TextBlock content={textContent} data={isHistorical ? undefined : textDataIdRead} variables={isHistorical ? undefined : variables} textColor={textColor} />;
+      }
       case "heading":
         return <HeadingBlock topText={item.topText!} mainText={item.mainText!} variables={variables} textColor={textColor} />;
-      case "text-input":
+      case "text-input": {
         // For historical blocks, prioritize response from displaySnapshot
         // For current blocks, use value from variables or response prop
         const dataId = (item as any)['data-id'];
@@ -1439,16 +1440,18 @@ export default function Player({ data }: PlayerProps) {
             textColor={textColor}
           />
         );
-      case "card-stack":
+      }
+      case "card-stack": {
         // For historical blocks, use data from displaySnapshot
         // For current blocks, read from variables
         const cardData = isHistorical && (item as any).data !== undefined
           ? (item as any).data
           : undefined;
-        const dataIdRead = (item as any)['data-id-read'];
-        const cardDataVariable = isHistorical ? undefined : dataIdRead;
+        const cardDataIdRead = (item as any)['data-id-read'];
+        const cardDataVariable = isHistorical ? undefined : cardDataIdRead;
         return <CardStackBlock data={cardDataVariable} cards={cardData} variables={isHistorical ? undefined : variables} topText={item.topText} bottomText={item.bottomText} />;
-      case "select-card-stack":
+      }
+      case "select-card-stack": {
         const selectDataIdRead = (item as any)['data-id-read'];
         return (
           <SelectCardStackBlock 
@@ -1486,6 +1489,7 @@ export default function Player({ data }: PlayerProps) {
             }}
           />
         );
+      }
       case "background":
         // Background blocks are handled separately in the map, so this shouldn't be called
         return null;

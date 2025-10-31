@@ -56,8 +56,11 @@ export function getData(
 
   // Filter history entries by scope
   let filteredEntries = flowHistory.filter((entry) => {
-    // Filter by data name
-    const hasData = entry.data.some((item) => item.name === name);
+    // Filter by data-id (support both 'data-id' and 'name' for migration)
+    const hasData = entry.data.some((item) => {
+      const itemDataId = (item as any)['data-id'] || (item as any).name;
+      return itemDataId === name;
+    });
     if (!hasData) return false;
 
     // Filter by block key if specified

@@ -46,8 +46,8 @@ export default function Home() {
   
   // Transform Convex sessions to match expected format (V2 only)
   const saved = savedSessions?.map((session: any) => {
-    // V2 format: resumability is determined by checking flowHistory for in_progress entries
-    const hasInProgress = session.flowHistory?.some((entry: any) => entry.status === 'in_progress') || false;
+    // V2 format: resumability is determined by checking flowHistory for active/pending entries
+    const hasInProgress = session.flowHistory?.some((entry: any) => entry.status === 'active' || entry.status === 'pending') || false;
     
     return {
       id: session._id,

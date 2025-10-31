@@ -150,11 +150,12 @@ export default function EngineStatusModal({ isOpen, onClose, status }: EngineSta
                         if (next.default) {
                           transitions.push({ to: next.default, condition: 'default' });
                         }
-                      } else if (next.type === 'loop') {
-                        transitions = [{ to: next.target, condition: 'loop' }];
-                        if (next.onExit) {
-                          transitions.push({ to: next.onExit, condition: 'exit' });
-                        }
+                      // Loop transitions removed in V2 (use conditional chaining instead)
+                      // } else if (next.type === 'loop') {
+                      //   transitions = [{ to: next.target, condition: 'loop' }];
+                      //   if (next.onExit) {
+                      //     transitions.push({ to: next.onExit, condition: 'exit' });
+                      //   }
                       } else if (next.type === 'return') {
                         transitions = [{ to: 'return', condition: 'return' }];
                       } else if (next.type === 'end') {
@@ -190,11 +191,11 @@ export default function EngineStatusModal({ isOpen, onClose, status }: EngineSta
                                 const isCurrentBlock = isCurrent && (status.currentNodeBlockIndex === idx);
                                 const type: string = b?.type || 'unknown';
                                 const label = (() => {
-                                  if (type === 'text') return (b?.content || b?.dataRead) ? 'text' : 'text';
+                                  if (type === 'text') return (b?.content) ? 'text' : 'text';
                                   if (type === 'heading') return 'heading';
-                                  if (type === 'text-input') return `input → ${b?.dataWrite || ''}`;
-                                  if (type === 'card-stack') return `card-stack → ${b?.dataRead || ''}`;
-                                  if (type === 'select-card-stack') return `select-card → ${b?.dataWrite || ''}`;
+                                  if (type === 'text-input') return `input → ${(b as any)?.['data-id'] || ''}`;
+                                  if (type === 'card-stack') return `card-stack → ${(b as any)?.['data-id-read'] || ''}`;
+                                  if (type === 'select-card-stack') return `select-card → ${(b as any)?.['data-id'] || ''}`;
                                   if (type === 'background') return `background`;
                                   if (type === 'page') return `page → ${b?.pageId || ''}`;
                                   return type;

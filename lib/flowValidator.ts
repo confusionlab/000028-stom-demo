@@ -114,72 +114,45 @@ function buildDependencyGraph(sessionData: SessionData): Record<string, Variable
 }
 
 /**
- * Get variables written by a block
+ * Get variables written by a block (using data-id field)
  */
 function getVariablesWritten(block: Block): string[] {
   const written: string[] = [];
+  const dataId = (block as any)['data-id'];
   
-  switch (block.type) {
-    case 'text-input':
-      if (block.dataWrite) {
-        written.push(block.dataWrite);
-      }
-      break;
-    case 'ai-process':
-      if (block.dataWrite) {
-        written.push(block.dataWrite);
-      }
-      break;
-    case 'ai-branch':
-      if (block.dataWrite) {
-        written.push(block.dataWrite);
-      }
-      break;
-    case 'select-card-stack':
-      if (block.dataWrite) {
-        written.push(block.dataWrite);
-      }
-      break;
+  // Blocks that write data-id
+  if (dataId && (block.type === 'text-input' || block.type === 'select-card-stack' || block.type === 'ai-process' || block.type === 'ai-branch')) {
+    written.push(dataId);
+  }
+  
+  // Legacy support: check for old dataWrite field
+  const legacyDataWrite = (block as any).dataWrite;
+  if (legacyDataWrite && !dataId) {
+    written.push(legacyDataWrite);
   }
   
   return written;
 }
 
 /**
- * Get variables read by a block
+ * Get variables read by a block (using data-id-read field)
  */
 function getVariablesRead(block: Block): string[] {
   const read: string[] = [];
+  const dataIdRead = (block as any)['data-id-read'];
   
-  switch (block.type) {
-    case 'ai-process':
-      if (block.dataRead) {
-        read.push(block.dataRead);
-      }
-      break;
-    case 'ai-branch':
-      if (block.dataRead) {
-        read.push(block.dataRead);
-      }
-      break;
-    case 'text':
-      if (block.dataRead) {
-        read.push(block.dataRead);
-      }
-      break;
-    case 'card-stack':
-      if (block.dataRead) {
-        read.push(block.dataRead);
-      }
-      break;
-    case 'select-card-stack':
-      if (block.dataRead) {
-        read.push(block.dataRead);
-      }
-      break;
+  // Blocks that read data-id-read
+  if (dataIdRead && (block.type === 'ai-process' || block.type === 'ai-branch' || block.type === 'card-stack' || block.type === 'select-card-stack')) {
+    read.push(dataIdRead);
   }
   
-  // Also check for variable interpolation in prompts/content
+  // Legacy support: check for old dataRead field
+  const legacyDataRead = (block as any).dataRead;
+  if (legacyDataRead && !dataIdRead) {
+    read.push(legacyDataRead);
+  }
+  
+  // Also check for variable interpolation in prompts/content (${data-id} syntax)
   if (block.prompt) {
     const interpolatedVars = extractInterpolatedVariables(block.prompt);
     read.push(...interpolatedVars);

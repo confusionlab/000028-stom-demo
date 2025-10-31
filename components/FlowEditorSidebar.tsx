@@ -65,102 +65,67 @@ export default function FlowEditorSidebar(props: Props) {
     Object.entries(nodesToScan).forEach(([nodeId, node]) => {
       const blocks = node.blocks || [];
       blocks.forEach((block: any, blockIndex: number) => {
-        // Blocks that write variables
-        if (block.type === 'text-input' && block.dataWrite) {
-          if (!varsMap.has(block.dataWrite)) {
-            varsMap.set(block.dataWrite, {
-              name: block.dataWrite,
+        // Blocks that write variables (using data-id field)
+        const dataId = (block as any)['data-id'];
+        if (dataId && (block.type === 'text-input' || block.type === 'select-card-stack' || block.type === 'ai-process' || block.type === 'ai-branch')) {
+          if (!varsMap.has(dataId)) {
+            varsMap.set(dataId, {
+              name: dataId,
               writeBlock: { nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName },
               readBlocks: [],
             });
           } else {
-            varsMap.get(block.dataWrite)!.writeBlock = { nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName };
+            varsMap.get(dataId)!.writeBlock = { nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName };
           }
         }
         
-        if (block.type === 'select-card-stack' && block.dataWrite) {
-          if (!varsMap.has(block.dataWrite)) {
-            varsMap.set(block.dataWrite, {
-              name: block.dataWrite,
+        // Blocks that read variables (using data-id-read field)
+        const dataIdRead = (block as any)['data-id-read'];
+        if (dataIdRead && (block.type === 'text' || block.type === 'card-stack' || block.type === 'select-card-stack' || block.type === 'ai-process' || block.type === 'ai-branch')) {
+          if (!varsMap.has(dataIdRead)) {
+            varsMap.set(dataIdRead, {
+              name: dataIdRead,
+              writeBlock: null,
+              readBlocks: [{ nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName }],
+            });
+          } else {
+            const existing = varsMap.get(dataIdRead)!;
+            if (!existing.readBlocks.some(r => r.nodeId === nodeId && r.blockIndex === blockIndex)) {
+              existing.readBlocks.push({ nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName });
+            }
+          }
+        }
+        
+        // Legacy support: check for old dataRead/dataWrite fields (for migration)
+        const legacyDataRead = (block as any).dataRead;
+        const legacyDataWrite = (block as any).dataWrite;
+        
+        if (legacyDataRead && !dataIdRead) {
+          // Use legacy dataRead if data-id-read not present
+          if (!varsMap.has(legacyDataRead)) {
+            varsMap.set(legacyDataRead, {
+              name: legacyDataRead,
+              writeBlock: null,
+              readBlocks: [{ nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName }],
+            });
+          } else {
+            const existing = varsMap.get(legacyDataRead)!;
+            if (!existing.readBlocks.some(r => r.nodeId === nodeId && r.blockIndex === blockIndex)) {
+              existing.readBlocks.push({ nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName });
+            }
+          }
+        }
+        
+        if (legacyDataWrite && !dataId) {
+          // Use legacy dataWrite if data-id not present
+          if (!varsMap.has(legacyDataWrite)) {
+            varsMap.set(legacyDataWrite, {
+              name: legacyDataWrite,
               writeBlock: { nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName },
               readBlocks: [],
             });
           } else {
-            varsMap.get(block.dataWrite)!.writeBlock = { nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName };
-          }
-        }
-        
-        if ((block.type === 'ai-process' || block.type === 'ai-branch') && block.dataWrite) {
-          if (!varsMap.has(block.dataWrite)) {
-            varsMap.set(block.dataWrite, {
-              name: block.dataWrite,
-              writeBlock: { nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName },
-              readBlocks: [],
-            });
-          } else {
-            varsMap.get(block.dataWrite)!.writeBlock = { nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName };
-          }
-        }
-        
-        // Blocks that read variables
-        // Text blocks with dataRead field read (display) variables
-        if (block.type === 'text' && block.dataRead) {
-          if (!varsMap.has(block.dataRead)) {
-            varsMap.set(block.dataRead, {
-              name: block.dataRead,
-              writeBlock: null,
-              readBlocks: [{ nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName }],
-            });
-          } else {
-            const existing = varsMap.get(block.dataRead)!;
-            if (!existing.readBlocks.some(r => r.nodeId === nodeId && r.blockIndex === blockIndex)) {
-              existing.readBlocks.push({ nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName });
-            }
-          }
-        }
-        
-        if (block.type === 'card-stack' && block.dataRead) {
-          if (!varsMap.has(block.dataRead)) {
-            varsMap.set(block.dataRead, {
-              name: block.dataRead,
-              writeBlock: null,
-              readBlocks: [{ nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName }],
-            });
-          } else {
-            const existing = varsMap.get(block.dataRead)!;
-            if (!existing.readBlocks.some(r => r.nodeId === nodeId && r.blockIndex === blockIndex)) {
-              existing.readBlocks.push({ nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName });
-            }
-          }
-        }
-        
-        if (block.type === 'select-card-stack' && block.dataRead) {
-          if (!varsMap.has(block.dataRead)) {
-            varsMap.set(block.dataRead, {
-              name: block.dataRead,
-              writeBlock: null,
-              readBlocks: [{ nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName }],
-            });
-          } else {
-            const existing = varsMap.get(block.dataRead)!;
-            if (!existing.readBlocks.some(r => r.nodeId === nodeId && r.blockIndex === blockIndex)) {
-              existing.readBlocks.push({ nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName });
-            }
-          }
-        }
-        
-        if ((block.type === 'ai-process' || block.type === 'ai-branch') && block.dataRead) {
-          if (!varsMap.has(block.dataRead)) {
-            varsMap.set(block.dataRead, {
-              name: block.dataRead,
-              writeBlock: null,
-              readBlocks: [{ nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName }],
-            });
-          } else {
-            const existing = varsMap.get(block.dataRead)!;
-            if (!existing.readBlocks.some(r => r.nodeId === nodeId && r.blockIndex === blockIndex)) {
-              existing.readBlocks.push({ nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName });
-            }
+            varsMap.get(legacyDataWrite)!.writeBlock = { nodeId, blockIndex, blockType: block.type, blockDisplayName: block.displayName };
           }
         }
         
@@ -229,8 +194,14 @@ export default function FlowEditorSidebar(props: Props) {
     Object.values(nodesToScan).forEach((node: any) => {
       const blocks = node.blocks || [];
       blocks.forEach((block: any) => {
-        if (block.dataWrite) varsSet.add(block.dataWrite);
-        if (block.dataRead) varsSet.add(block.dataRead);
+        const blockDataId = (block as any)['data-id'];
+        const blockDataIdRead = (block as any)['data-id-read'];
+        const legacyDataWrite = (block as any).dataWrite;
+        const legacyDataRead = (block as any).dataRead;
+        if (blockDataId) varsSet.add(blockDataId);
+        if (blockDataIdRead) varsSet.add(blockDataIdRead);
+        if (legacyDataWrite) varsSet.add(legacyDataWrite); // Legacy support
+        if (legacyDataRead) varsSet.add(legacyDataRead); // Legacy support
       });
     });
     
@@ -799,7 +770,7 @@ export default function FlowEditorSidebar(props: Props) {
                                 <option value="paragraph">paragraph</option>
                                 <option value="bullet-points">bullet-points</option>
                               </select>
-                              <input className="w-full border rounded px-2 py-1" value={b.dataWrite || ''} onChange={(e)=>updateBlock(i,{ dataWrite: e.target.value })} placeholder="dataWrite (variable)" autoComplete="off" data-lpignore="true"/>
+                              <input className="w-full border rounded px-2 py-1" value={(b as any)['data-id'] || ''} onChange={(e)=>updateBlock(i,{ 'data-id': e.target.value })} placeholder="data-id (required)" autoComplete="off" data-lpignore="true"/>
                               <select className="w-full border rounded px-2 py-1" value={b.dataFormat || ''} onChange={(e)=>updateBlock(i,{ dataFormat: (e.target.value || undefined) as any })}>
                                 <option value="">auto</option>
                                 <option value="text">text</option>
@@ -816,7 +787,7 @@ export default function FlowEditorSidebar(props: Props) {
 
                           {b.type === 'card-stack' && (
                             <div className="space-y-2">
-                              <input className="w-full border rounded px-2 py-1" value={b.data} onChange={(e)=>updateBlock(i,{ data: e.target.value })} placeholder="data (variable)" autoComplete="off" data-lpignore="true"/>
+                              <input className="w-full border rounded px-2 py-1" value={(b as any)['data-id-read'] || (b as any).data || ''} onChange={(e)=>updateBlock(i,{ 'data-id-read': e.target.value })} placeholder="data-id-read (optional)" autoComplete="off" data-lpignore="true"/>
                               <input className="w-full border rounded px-2 py-1" value={b.topText || ''} onChange={(e)=>updateBlock(i,{ topText: e.target.value })} placeholder="topText" autoComplete="off" data-lpignore="true"/>
                               <input className="w-full border rounded px-2 py-1" value={b.bottomText || ''} onChange={(e)=>updateBlock(i,{ bottomText: e.target.value })} placeholder="bottomText" autoComplete="off" data-lpignore="true"/>
                               <select className="w-full border rounded px-2 py-1" value={b.textColor || ''} onChange={(e)=>updateBlock(i,{ textColor: e.target.value as any })}>
@@ -830,8 +801,8 @@ export default function FlowEditorSidebar(props: Props) {
                           {b.type === 'select-card-stack' && (
                             <div className="space-y-2">
                               <input className="w-full border rounded px-2 py-1" value={b.prompt || ''} onChange={(e)=>updateBlock(i,{ prompt: e.target.value })} placeholder="prompt" autoComplete="off" data-lpignore="true"/>
-                              <input className="w-full border rounded px-2 py-1" value={b.dataRead || ''} onChange={(e)=>updateBlock(i,{ dataRead: e.target.value })} placeholder="dataRead (variable name for dynamic cards)" autoComplete="off" data-lpignore="true"/>
-                              <input className="w-full border rounded px-2 py-1" value={b.dataWrite || ''} onChange={(e)=>updateBlock(i,{ dataWrite: e.target.value })} placeholder="dataWrite (variable to store selection)" autoComplete="off" data-lpignore="true"/>
+                              <input className="w-full border rounded px-2 py-1" value={(b as any)['data-id-read'] || ''} onChange={(e)=>updateBlock(i,{ 'data-id-read': e.target.value })} placeholder="data-id-read (optional - for dynamic cards)" autoComplete="off" data-lpignore="true"/>
+                              <input className="w-full border rounded px-2 py-1" value={(b as any)['data-id'] || ''} onChange={(e)=>updateBlock(i,{ 'data-id': e.target.value })} placeholder="data-id (required - to store selection)" autoComplete="off" data-lpignore="true"/>
                               <input className="w-full border rounded px-2 py-1" value={b.topText || ''} onChange={(e)=>updateBlock(i,{ topText: e.target.value })} placeholder="topText" autoComplete="off" data-lpignore="true"/>
                               <input className="w-full border rounded px-2 py-1" value={b.bottomText || ''} onChange={(e)=>updateBlock(i,{ bottomText: e.target.value })} placeholder="bottomText" autoComplete="off" data-lpignore="true"/>
                               <select className="w-full border rounded px-2 py-1" value={b.selectType || ''} onChange={(e)=>updateBlock(i,{ selectType: (e.target.value || undefined) as any })}>
@@ -996,8 +967,8 @@ export default function FlowEditorSidebar(props: Props) {
                                 autoComplete="off"
                                 data-lpignore="true"
                               />
-                              <input className="w-full border rounded px-2 py-1" value={b.dataRead} onChange={(e)=>updateBlock(i,{ dataRead: e.target.value })} placeholder="dataRead" autoComplete="off" data-lpignore="true"/>
-                              <input className="w-full border rounded px-2 py-1" value={b.dataWrite} onChange={(e)=>updateBlock(i,{ dataWrite: e.target.value })} placeholder="dataWrite" autoComplete="off" data-lpignore="true"/>
+                              <input className="w-full border rounded px-2 py-1" value={(b as any)['data-id-read'] || ''} onChange={(e)=>updateBlock(i,{ 'data-id-read': e.target.value })} placeholder="data-id-read (optional - input data)" autoComplete="off" data-lpignore="true"/>
+                              <input className="w-full border rounded px-2 py-1" value={(b as any)['data-id'] || ''} onChange={(e)=>updateBlock(i,{ 'data-id': e.target.value })} placeholder="data-id (required - output variable)" autoComplete="off" data-lpignore="true"/>
                               <select className="w-full border rounded px-2 py-1" value={b.outputType} onChange={(e)=>updateBlock(i,{ outputType: e.target.value as any })}>
                                 <option value="text">text</option>
                                 <option value="json">json</option>
@@ -1017,8 +988,8 @@ export default function FlowEditorSidebar(props: Props) {
                                 autoComplete="off"
                                 data-lpignore="true"
                               />
-                              <input className="w-full border rounded px-2 py-1" value={b.dataRead} onChange={(e)=>updateBlock(i,{ dataRead: e.target.value })} placeholder="dataRead" autoComplete="off" data-lpignore="true"/>
-                              <input className="w-full border rounded px-2 py-1" value={b.dataWrite} onChange={(e)=>updateBlock(i,{ dataWrite: e.target.value })} placeholder="dataWrite" autoComplete="off" data-lpignore="true"/>
+                              <input className="w-full border rounded px-2 py-1" value={(b as any)['data-id-read'] || ''} onChange={(e)=>updateBlock(i,{ 'data-id-read': e.target.value })} placeholder="data-id-read (optional - input data)" autoComplete="off" data-lpignore="true"/>
+                              <input className="w-full border rounded px-2 py-1" value={(b as any)['data-id'] || ''} onChange={(e)=>updateBlock(i,{ 'data-id': e.target.value })} placeholder="data-id (required - classification result)" autoComplete="off" data-lpignore="true"/>
                               <input className="w-full border rounded px-2 py-1" value={(b.options || []).join(", ")} onChange={(e)=>updateBlock(i,{ options: e.target.value.split(/\s*,\s*/) as any })} placeholder="options (comma separated)" autoComplete="off" data-lpignore="true"/>
                             </div>
                           )}
