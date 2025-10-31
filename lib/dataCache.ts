@@ -107,13 +107,16 @@ export function extractDataIdsFromString(text: string): string[] {
   const dataIds = new Set<string>();
   
   // Match ${data-id}, ${data-id[0]}, ${data-id[index]}, ${data-id[data-id.length-1]}
-  const pattern = /\$\{([^[}\]]+)(?:\[([^\]]+)\])?\}/g;
+  const pattern = /\$\{([^\[}\]]+)(?:\[([^\]]+)\])?\}/g;
   let match;
   
   while ((match = pattern.exec(text)) !== null) {
-    const dataId = match[1].trim();
-    if (dataId) {
-      dataIds.add(dataId);
+    const raw = match[1].trim();
+    if (raw) {
+      const root = raw.split('.')[0].trim();
+      if (root) {
+        dataIds.add(root);
+      }
     }
   }
   
