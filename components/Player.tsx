@@ -1292,8 +1292,8 @@ export default function Player({ data }: PlayerProps) {
         if (!element) return;
         
         if (shouldDim) {
-          // If reference block is above 50vh, latest block is full opacity, others are 20%
-          const targetOpacity = index === textBlockRefIndex ? 1 : 0.25;
+          // If reference block is above 50vh, latest block is full opacity, others are 40%
+          const targetOpacity = index === textBlockRefIndex ? 1 : 0.4;
           gsap.to(element, {
             opacity: targetOpacity,
             duration: 0.2,

@@ -1,0 +1,330 @@
+{
+  "id": "new-structure-demo",
+  "version": 2,
+  "schemaVersion": "2.0.0",
+  "createdAt": "2025-01-27T10:00:00.000Z",
+  "updatedAt": "2025-01-27T10:00:00.000Z",
+  "flowMap": {
+    "version": "1.0.0",
+    "hash": "hash-new-demo-v1",
+    "start": "node-intro",
+    "nodes": {
+      "node-intro": {
+        "key": "node-intro",
+        "displayName": "Introduction",
+        "blocks": [
+          {
+            "type": "background",
+            "key": "blk-intro-bg",
+            "displayName": "Intro Background",
+            "image": "backgrounds/morning.webp"
+          },
+          {
+            "type": "heading",
+            "key": "blk-intro-heading",
+            "displayName": "Welcome Heading",
+            "textColor": "white",
+            "topText": "New Structure Demo",
+            "mainText": "Testing V2 Architecture"
+          },
+          {
+            "type": "text",
+            "key": "blk-intro-text",
+            "displayName": "Welcome Text",
+            "content": "Welcome to the new structure demo! This showcases the updated flow engine architecture with flow-map and flow-history separation.\n\nLet's start by getting to know you better."
+          }
+        ],
+        "next": {
+          "type": "jump",
+          "target": "node-name-input"
+        }
+      },
+      "node-name-input": {
+        "key": "node-name-input",
+        "displayName": "Get User Name",
+        "blocks": [
+          {
+            "type": "background",
+            "key": "blk-name-bg",
+            "displayName": "Name Background",
+            "color": "#f0f4f8"
+          },
+          {
+            "type": "text-input",
+            "key": "blk-name-input",
+            "displayName": "Name Input",
+            "prompt": "What's your name?",
+            "inputType": "paragraph",
+            "dataWrite": "userName",
+            "dataFormat": "text"
+          }
+        ],
+        "next": {
+          "type": "jump",
+          "target": "node-greet"
+        }
+      },
+      "node-greet": {
+        "key": "node-greet",
+        "displayName": "Greet User",
+        "blocks": [
+          {
+            "type": "text",
+            "key": "blk-greet-text",
+            "displayName": "Greeting",
+            "content": "Nice to meet you, ${userName}! Let's continue."
+          }
+        ],
+        "next": {
+          "type": "jump",
+          "target": "node-question"
+        }
+      },
+      "node-question": {
+        "key": "node-question",
+        "displayName": "Ask Question",
+        "blocks": [
+          {
+            "type": "text",
+            "key": "blk-question-intro",
+            "displayName": "Question Intro",
+            "content": "Now let's dive into something more interesting."
+          },
+          {
+            "type": "select-card-stack",
+            "key": "blk-question-select",
+            "displayName": "Question Select",
+            "prompt": "What would you like to explore today?",
+            "data": "question_options",
+            "dataWrite": "selected_question",
+            "topText": "Choose",
+            "bottomText": "Your preference",
+            "selectType": "single-select"
+          }
+        ],
+        "next": {
+          "type": "jump",
+          "target": "node-ai-analysis"
+        }
+      },
+      "node-ai-analysis": {
+        "key": "node-ai-analysis",
+        "displayName": "AI Analysis",
+        "blocks": [
+          {
+            "type": "ai-process",
+            "key": "blk-ai-analysis",
+            "displayName": "Analyze Selection",
+            "prompt": "The user chose: ${selected_question}. Provide a brief, encouraging analysis (2-3 sentences) about why this topic is worth exploring.",
+            "dataRead": "selected_question",
+            "dataWrite": "ai_analysis",
+            "outputType": "text"
+          }
+        ],
+        "next": {
+          "type": "jump",
+          "target": "node-show-analysis"
+        }
+      },
+      "node-show-analysis": {
+        "key": "node-show-analysis",
+        "displayName": "Show Analysis",
+        "blocks": [
+          {
+            "type": "heading",
+            "key": "blk-analysis-heading",
+            "displayName": "Analysis Heading",
+            "topText": "Insights",
+            "mainText": "AI Perspective"
+          },
+          {
+            "type": "text",
+            "key": "blk-analysis-text",
+            "displayName": "Analysis Text",
+            "dataRead": "ai_analysis"
+          }
+        ],
+        "next": {
+          "type": "jump",
+          "target": "node-reflection"
+        }
+      },
+      "node-reflection": {
+        "key": "node-reflection",
+        "displayName": "Reflection",
+        "blocks": [
+          {
+            "type": "text",
+            "key": "blk-reflection-intro",
+            "displayName": "Reflection Intro",
+            "content": "Let's take a moment to reflect."
+          },
+          {
+            "type": "text-input",
+            "key": "blk-reflection-input",
+            "displayName": "Reflection Input",
+            "prompt": "What resonates most with you from this exploration?",
+            "inputType": "paragraph",
+            "dataWrite": "reflection",
+            "dataFormat": "text"
+          }
+        ],
+        "next": {
+          "type": "conditional",
+          "conditions": [
+            {
+              "check": "${reflection.length} > 50",
+              "target": "node-detailed-path"
+            }
+          ],
+          "default": "node-simple-path"
+        }
+      },
+      "node-detailed-path": {
+        "key": "node-detailed-path",
+        "displayName": "Detailed Path",
+        "blocks": [
+          {
+            "type": "heading",
+            "key": "blk-detailed-heading",
+            "displayName": "Detailed Heading",
+            "topText": "Deep Dive",
+            "mainText": "You're Ready"
+          },
+          {
+            "type": "text",
+            "key": "blk-detailed-text",
+            "displayName": "Detailed Text",
+            "content": "Your thoughtful reflection shows you're ready to go deeper into this topic."
+          }
+        ],
+        "next": {
+          "type": "jump",
+          "target": "node-conclusion"
+        }
+      },
+      "node-simple-path": {
+        "key": "node-simple-path",
+        "displayName": "Simple Path",
+        "blocks": [
+          {
+            "type": "text",
+            "key": "blk-simple-text",
+            "displayName": "Simple Text",
+            "content": "Thanks for engaging with this demo!"
+          }
+        ],
+        "next": {
+          "type": "jump",
+          "target": "node-conclusion"
+        }
+      },
+      "node-conclusion": {
+        "key": "node-conclusion",
+        "displayName": "Conclusion",
+        "blocks": [
+          {
+            "type": "background",
+            "key": "blk-conclusion-bg",
+            "displayName": "Conclusion Background",
+            "image": "backgrounds/morning.webp"
+          },
+          {
+            "type": "heading",
+            "key": "blk-conclusion-heading",
+            "displayName": "Conclusion Heading",
+            "textColor": "white",
+            "topText": "Demo Complete",
+            "mainText": "Thank You, ${userName}!"
+          },
+          {
+            "type": "text",
+            "key": "blk-conclusion-text",
+            "displayName": "Conclusion Text",
+            "content": "You've completed the new structure demo. This showcases:\n\n- Flow-map with immutable blueprint\n- Data-driven flow execution\n- Conditional branching\n- AI integration\n- Dynamic interpolation\n\nSession data is tracked in flow-history for perfect restoration."
+          },
+          {
+            "type": "page",
+            "key": "blk-conclusion-page",
+            "displayName": "Summary Page",
+            "pageId": "session_summary",
+            "action": "create",
+            "title": "Your Session Summary",
+            "content": "## Session Information\n\n**Name:** ${userName}\n\n**Selected Question:** ${selected_question}\n\n**AI Analysis:**\n${ai_analysis}\n\n**Your Reflection:**\n${reflection}\n\n---\n\nThis page was automatically created from your session data.",
+            "aiEditable": true
+          }
+        ],
+        "next": {
+          "type": "end"
+        }
+      }
+    }
+  },
+  "flowHistory": [],
+  "metadata": {
+    "created": 1737979200000,
+    "updated": 1737979200000,
+    "callStack": [],
+    "loopStates": {},
+    "renderedPositions": []
+  },
+  "editor": {
+    "nodePositions": {
+      "node-intro": {
+        "x": 200,
+        "y": 100
+      },
+      "node-name-input": {
+        "x": 500,
+        "y": 100
+      },
+      "node-greet": {
+        "x": 800,
+        "y": 100
+      },
+      "node-question": {
+        "x": 800,
+        "y": 300
+      },
+      "node-ai-analysis": {
+        "x": 1100,
+        "y": 300
+      },
+      "node-show-analysis": {
+        "x": 1400,
+        "y": 300
+      },
+      "node-reflection": {
+        "x": 1400,
+        "y": 500
+      },
+      "node-detailed-path": {
+        "x": 1100,
+        "y": 700
+      },
+      "node-simple-path": {
+        "x": 1400,
+        "y": 700
+      },
+      "node-conclusion": {
+        "x": 800,
+        "y": 900
+      }
+    }
+  },
+  "variables": {
+    "userName": "",
+    "selected_question": "",
+    "ai_analysis": "",
+    "reflection": "",
+    "question_options": [
+      "Career Growth",
+      "Personal Relationships",
+      "Creative Projects",
+      "Health & Wellness",
+      "Learning & Skills",
+      "Life Balance"
+    ]
+  }
+}
+
