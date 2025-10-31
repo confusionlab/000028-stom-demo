@@ -1697,6 +1697,7 @@ export default function Player({ data }: PlayerProps) {
             waitingOn,
             nodes: sessionDoc?.flowMap.nodes || {},
             startNode: sessionDoc?.flowMap.start,
+            flowHistory: sessionDoc?.flowHistory || [],
           };
         })()}
       />

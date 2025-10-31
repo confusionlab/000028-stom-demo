@@ -1140,7 +1140,7 @@ export default function FlowEditorSidebar(props: Props) {
       <VariablesModal
         isOpen={isVariablesModalOpen}
         onClose={() => setIsVariablesModalOpen(false)}
-        variables={blockVariables}
+        sessionData={sessionData}
         onZoomToBlock={onZoomToBlock}
       />
     </div>

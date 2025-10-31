@@ -1,6 +1,8 @@
 "use client";
 
 import React from 'react';
+import { buildDataCacheFromHistory, getLatestData, getAllData, type DataCache } from '../lib/dataCache';
+import { FlowHistoryEntry } from '../types/schemas';
 
 interface EngineStatusModalProps {
   isOpen: boolean;
@@ -14,6 +16,7 @@ interface EngineStatusModalProps {
     waitingOn?: string[];
     nodes?: Record<string, any>;
     startNode?: string;
+    flowHistory?: FlowHistoryEntry[];
   };
 }
 
@@ -35,7 +38,14 @@ export default function EngineStatusModal({ isOpen, onClose, status }: EngineSta
   const nodes = status.nodes || {};
   const startNode = status.startNode;
   const currentNode = status.currentNode;
-  const flowHistory: Array<any> = (status as any).flowHistory || [];
+  const flowHistory: Array<any> = status.flowHistory || [];
+  
+  // Build data cache from flowHistory (V2 format)
+  const dataCache: DataCache = flowHistory.length > 0 
+    ? buildDataCacheFromHistory(flowHistory)
+    : {};
+  
+  const dataIds = Object.keys(dataCache).sort();
 
   return (
     <div 
@@ -105,24 +115,51 @@ export default function EngineStatusModal({ isOpen, onClose, status }: EngineSta
             </section>
 
             <section className="rounded-lg border border-gray-200 dark:border-gray-700 p-4">
-              <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">Variables</h3>
-              <div className="max-h-64 overflow-auto text-sm divide-y divide-gray-100 dark:divide-gray-800 border border-gray-100 dark:border-gray-800 rounded">
-                {status.variables && Object.keys(status.variables).length > 0 ? (
-                  Object.entries(status.variables).map(([name, vs]) => (
-                    <div key={name} className="flex items-start justify-between gap-3 px-3 py-2">
-                      <div className="min-w-0">
-                        <div className="font-medium text-gray-800 dark:text-gray-200 truncate">{name}</div>
-                        <div className="text-xs text-gray-500 dark:text-gray-400">{String((vs as any).status || 'unknown')}</div>
+              <h3 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">Data Cache</h3>
+              <div className="text-xs text-gray-600 dark:text-gray-300 mb-2">
+                Runtime values from flow-history (arrays per data-id)
+              </div>
+              <div className="max-h-64 overflow-auto text-sm space-y-2">
+                {dataIds.length > 0 ? (
+                  dataIds.map((dataId) => {
+                    const values = getAllData(dataCache, dataId);
+                    const latest = getLatestData(dataCache, dataId);
+                    const count = values.length;
+                    
+                    const formatValue = (val: unknown): string => {
+                      if (val === undefined || val === null) return 'null';
+                      if (typeof val === 'string') return val.length > 80 ? val.slice(0, 80) + '...' : val;
+                      try {
+                        const json = JSON.stringify(val);
+                        return json.length > 80 ? json.slice(0, 80) + '...' : json;
+                      } catch {
+                        return String(val);
+                      }
+                    };
+                    
+                    return (
+                      <div key={dataId} className="bg-gray-50 dark:bg-gray-800 rounded p-2 border border-gray-200 dark:border-gray-700">
+                        <div className="flex items-center justify-between mb-1">
+                          <div className="font-medium text-gray-800 dark:text-gray-200 font-mono text-xs">
+                            {dataId}
+                          </div>
+                          <span className="px-2 py-0.5 text-xs font-medium rounded bg-blue-100 dark:bg-blue-900/30 text-blue-800 dark:text-blue-200">
+                            {count} value{count !== 1 ? 's' : ''}
+                          </span>
+                        </div>
+                        <div className="text-xs text-gray-600 dark:text-gray-400">
+                          Latest [{count - 1}]: {formatValue(latest)}
+                        </div>
+                        {count > 1 && (
+                          <div className="text-xs text-gray-500 dark:text-gray-500 mt-1">
+                            First [0]: {formatValue(values[0])}
+                          </div>
+                        )}
                       </div>
-                      <div className="text-xs text-gray-700 dark:text-gray-300 max-w-[50%] break-words">
-                        {(() => {
-                          try { return JSON.stringify((vs as any).value); } catch { return String((vs as any).value); }
-                        })()}
-                      </div>
-                    </div>
-                  ))
+                    );
+                  })
                 ) : (
-                  <div className="px-3 py-2 text-gray-400">(no variables)</div>
+                  <div className="px-3 py-2 text-gray-400 text-sm">(no data cache entries)</div>
                 )}
               </div>
             </section>
