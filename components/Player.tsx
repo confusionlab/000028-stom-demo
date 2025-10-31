@@ -1483,8 +1483,12 @@ export default function Player({ data }: PlayerProps) {
                 setVariables(extractVariablesFromHistory(updatedSessionDoc));
                 setSessionData(updatedSessionDoc);
                 
-                // Continue flow
-                loadNextBlocks();
+                // Clear waiting state and advance to next block
+                setIsWaitingForInput(false);
+                isLoadingRef.current = false; // Ensure clean state
+                
+                // Continue flow - await to ensure it completes
+                await loadNextBlocks();
               }
             }}
           />
