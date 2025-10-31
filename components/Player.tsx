@@ -414,37 +414,46 @@ export default function Player({ data }: PlayerProps) {
 
   // Helper to convert FlowEngineV2Result to Player format
   const convertV2Result = (result: any, flowMap: any): { blocks: Block[]; nextNode: string | null; needsInput: boolean; waiting?: boolean; waitingOn?: string[] } => {
+    // Guard against undefined/partial results
+    if (!result) {
+      return { blocks: [], nextNode: null, needsInput: false };
+    }
+
     const blocks: Block[] = [];
-    if (result.historyEntry) {
+    const historyEntry = result.historyEntry;
+
+    if (historyEntry) {
       // Filter per Ultimate-Structure.md: processing blocks are not displayed
-      if (result.historyEntry.status === 'processing') {
+      if (historyEntry.status === 'processing') {
         return {
           blocks: [],
-          nextNode: result.nextNodeKey,
-          needsInput: result.needsInput,
+          nextNode: result.nextNodeKey ?? null,
+          needsInput: !!result.needsInput,
           waiting: result.waiting,
           waitingOn: result.waitingOn,
         };
       }
       
       // Find block definition
-      let blockDef = null;
-      for (const node of Object.values(flowMap.nodes)) {
-        const block = (node as any).blocks.find((b: any) => b.key === result.historyEntry.blockKey);
+      let blockDef = null as any;
+      const nodes: any[] = flowMap?.nodes ? (Object.values(flowMap.nodes) as any[]) : [];
+      for (const node of nodes) {
+        const block = node?.blocks?.find?.((b: any) => b.key === historyEntry.blockKey);
         if (block) {
           blockDef = block;
           break;
         }
       }
       if (blockDef) {
-        const displayBlock = historyEntryToDisplayBlock(result.historyEntry, blockDef, false);
+        const displayBlock = historyEntryToDisplayBlock(historyEntry, blockDef, false);
         blocks.push(displayBlock);
       }
     }
+
     return {
       blocks,
-      nextNode: result.nextNodeKey,
-      needsInput: result.needsInput,
+      nextNode: result.nextNodeKey ?? null,
+      needsInput: !!result.needsInput,
       waiting: result.waiting,
       waitingOn: result.waitingOn,
     };
