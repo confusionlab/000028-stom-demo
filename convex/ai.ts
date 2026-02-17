@@ -38,12 +38,13 @@ export const processText = action({
       // Replace variables in the prompt (supports dot-paths like ${var.status})
       const processedPrompt = replaceVariables(args.prompt, args.variables || {});
       
-      let finalPrompt = `${processedPrompt}\n\nInput data: ${args.inputData}`;
+      // Avoid duplicating input: prompts already include interpolated values
+      let finalPrompt = processedPrompt;
       
       // Handle classification requests
       if (args.outputType === 'classification' && args.options && Array.isArray(args.options)) {
         const optionsList = args.options.map((opt, i) => `${i + 1}. ${opt}`).join('\n');
-        finalPrompt = `${processedPrompt}\n\nOptions:\n${optionsList}\n\nRespond with ONLY the option name.\n\nInput data: ${args.inputData}`;
+        finalPrompt = `${processedPrompt}\n\nOptions:\n${optionsList}\n\nRespond with ONLY the option name.`;
       }
       
       // Log the prompt before making the AI request (for debugging)

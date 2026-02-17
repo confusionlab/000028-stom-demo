@@ -595,12 +595,12 @@ export class FlowEngineV2 {
           if (hasProcessingDep) {
             snapshot.renderedContent = '';
           } else {
-            snapshot.renderedContent = interpolateVariablesV2(block.content, {
-              variables,
-              flowHistory,
-              context,
-              currentBlockKey: block.key,
-            });
+          snapshot.renderedContent = interpolateVariablesV2(block.content, {
+            variables,
+            flowHistory,
+            context,
+            currentBlockKey: block.key,
+          });
           }
         } else {
           // If no content, check for data-id-read to read from data cache
@@ -610,8 +610,8 @@ export class FlowEngineV2 {
             if (this.findLatestProcessingAIEntryForDataId(dataIdRead) !== null || this.pendingDataIds.has(dataIdRead)) {
               snapshot.renderedContent = '';
             } else {
-              const latest = this.resolveLatestValue(dataIdRead);
-              snapshot.renderedContent = this.valueToDisplayString(latest);
+            const latest = this.resolveLatestValue(dataIdRead);
+            snapshot.renderedContent = this.valueToDisplayString(latest);
             }
           }
         }
@@ -892,7 +892,7 @@ export class FlowEngineV2 {
         new Date().toISOString()
       );
     } catch {}
-
+    
     // Update history entry with AI metadata
     historyEntry.aiMetadata = {
       model: 'gpt-4', // TODO: Get from config
@@ -976,7 +976,7 @@ export class FlowEngineV2 {
     
     // Mark data-id as pending for latest value
     this.pendingDataIds.add(dataId);
-
+    
     // Queue AI task (convert data cache to variables for asyncAIService compatibility)
     // For AI processing, pass full arrays so data-id-read inputs can include all instances
     const variablesForAI = this.convertDataCacheToVariables('all');

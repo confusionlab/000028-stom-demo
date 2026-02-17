@@ -203,7 +203,7 @@ export default function Player({ data }: PlayerProps) {
         // Update variables state when entry is updated (e.g., when input is completed)
         const extractedVars = extractVariablesFromHistory(updatedSession);
         setVariables(extractedVars);
- 
+
         // Freeze the just-updated block in the displayed list to use its historical snapshot
         try {
           // Find the blockDef by key from the updated flowMap
@@ -247,7 +247,7 @@ export default function Player({ data }: PlayerProps) {
           }
         } catch (e) {
         }
- 
+
         scheduleAutoSave(updatedSession);
       },
       processWithAIAction
@@ -255,7 +255,7 @@ export default function Player({ data }: PlayerProps) {
     
     flowEngineRef.current = engine;
     setSessionData(freshSessionData);
-    // Auto-start execution for new sessions (no active/pending history)
+  // Auto-start execution for new sessions (no active/pending history)
 
     // Engine will be replaced on next session change
     return () => {
@@ -539,10 +539,13 @@ export default function Player({ data }: PlayerProps) {
           if (isBlockVisible(block)) {
             lockDimming();
           }
-          // Update displayed items with single block
+          // Update displayed items with single block (dedupe by key)
           setDisplayedItems(prev => {
-            const newItems = [...prev, block];
-            return newItems;
+            const key = (block as any)?.key;
+            if (key && prev.some((it: any) => (it as any)?.key === key)) {
+              return prev.map((it: any) => ((it as any)?.key === key ? (block as any) : it));
+            }
+            return [...prev, block];
           });
         } else {
         }
@@ -621,7 +624,13 @@ export default function Player({ data }: PlayerProps) {
               if (isBlockVisible(block)) {
                 lockDimming();
               }
-              setDisplayedItems(prev => [...prev, block]);
+              setDisplayedItems(prev => {
+                const key = (block as any)?.key;
+                if (key && prev.some((it: any) => (it as any)?.key === key)) {
+                  return prev.map((it: any) => ((it as any)?.key === key ? (block as any) : it));
+                }
+                return [...prev, block];
+              });
             } else {
             }
             
@@ -697,7 +706,13 @@ export default function Player({ data }: PlayerProps) {
             if (visible) {
               lockDimming();
             }
-            setDisplayedItems(prev => [...prev, block]);
+            setDisplayedItems(prev => {
+              const key = (block as any)?.key;
+              if (key && prev.some((it: any) => (it as any)?.key === key)) {
+                return prev.map((it: any) => ((it as any)?.key === key ? (block as any) : it));
+              }
+              return [...prev, block];
+            });
           }
           
           // Sync engine state
@@ -1112,19 +1127,26 @@ export default function Player({ data }: PlayerProps) {
             event.preventDefault();
             event.stopPropagation();
             
-            // Mark current active display block as complete
-            const sessionDoc = flowEngineRef.current.getSessionDocument();
-            const lastActiveDisplay = sessionDoc.flowHistory
-              .filter(e => e.status === 'active' && (e.type === 'heading' || e.type === 'text' || e.type === 'card-stack' || e.type === 'page'))
-              .sort((a, b) => b.historySeq - a.historySeq)[0];
+            // Use the last displayed visible block to find what to mark complete
+            const lastVisibleBlock = displayedItems
+              .slice()
+              .reverse()
+              .find((item: any) => isBlockVisible(item));
             
-            if (lastActiveDisplay) {
-              // Mark display block as complete
-              await flowEngineRef.current.markDisplayBlockComplete(lastActiveDisplay.blockKey);
-              // Update state
-              const updatedSession = flowEngineRef.current.getSessionDocument();
-              setVariables(extractVariablesFromHistory(updatedSession));
-              setSessionData(updatedSession);
+            if (lastVisibleBlock) {
+              const blockKey = (lastVisibleBlock as any)?.key;
+              if (blockKey) {
+                // Mark display block as complete
+                try {
+                  await flowEngineRef.current.markDisplayBlockComplete(blockKey);
+                  // Update state
+                  const updatedSession = flowEngineRef.current.getSessionDocument();
+                  setVariables(extractVariablesFromHistory(updatedSession));
+                  setSessionData(updatedSession);
+                } catch (e) {
+                  // Block might already be complete, just advance
+                }
+              }
             }
             
             if (!isLoadingRef.current) {

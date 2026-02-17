@@ -95,7 +95,7 @@ class AsyncAIService {
         new Date().toISOString()
       );
     } catch {}
-
+    
     this.variableStates.set(variableName, status);
     const subscribers = this.variableSubscribers.get(variableName);
     
